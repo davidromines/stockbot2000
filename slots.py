@@ -513,13 +513,28 @@ def plan(conn, cfg: dict) -> dict:
             deferred.append((slot, h["strategy_key"], why[0]))
             keep[slot] = {**h, "row": r}
 
+    # The 15% review's option B4 (prepared 2026-12-07): on the review day a holder whose own paper fund has at least
+    # `review.release_negative_paper.min_closed_trades` closed trades and a negative net is released, and is not picked
+    # again that day. Under ranking.evidence_mode backtest_first the score never reads the paper record, so without
+    # this a holder losing on paper keeps its slot (11-07: slot 2's fund 29 trades, -10.4%). Off when absent.
+    min_closed = (s["review"].get("release_negative_paper") or {}).get("min_closed_trades")
+    paper_out = set()
+    if month and min_closed:
+        for slot, h in list(keep.items()):
+            n, net = int(h["row"].get("closed_trades") or 0), h["row"].get("net_usd")
+            if n >= int(min_closed) and net is not None and float(net) < 0:
+                releases.append((slot, h, f"own paper record negative at the {month} review: "
+                                          f"{n} closed trades, net ${float(net):+.2f}"))
+                paper_out.add((h["strategy_key"], h["version"]))
+                del keep[slot]
+
     held_keys = {(h["strategy_key"], h["version"]) for h in keep.values()}
     from collections import Counter
     held_fams = Counter(h["row"]["family"] for h in keep.values())
     is_crypto = lambda k: str(k).startswith("crypto:")                      # noqa: E731
     fam_cap = lambda f: int((s.get("family_caps") or {}).get(f, s["max_per_family"]))  # noqa: E731
     held_crypto = sum(1 for h in keep.values() if is_crypto(h["strategy_key"]))
-    challengers = [r for r in eligible if (r["strategy_key"], r["version"]) not in held_keys]
+    challengers = [r for r in eligible if (r["strategy_key"], r["version"]) not in held_keys | paper_out]
 
     assigns = []
     skipped_corr = []

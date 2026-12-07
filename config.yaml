@@ -429,6 +429,10 @@ slots:
     switching_cost: 0.004       # sale + purchase, per 20 sessions held
     se_multiple: 1.0
     se_fallback: 0.01           # score standard error assumed where the dispersion is not yet measured
+    # The 15% review's option B4 (prepared 2026-12-07, for the owner to merge): at each review, release a holder whose
+    # own paper fund has at least this many closed trades and a negative net (slots.plan). Remove to turn off.
+    release_negative_paper:
+      min_closed_trades: 20
   # Stage AD3.3 (owner H7b): "raw" until the risk-adjusted order has run 20 sessions in shadow (allocator.py), then
   # "risk_adjusted". Changing it is a rule change: holders assigned before it are grandfathered to the next review.
   score_mode: raw
