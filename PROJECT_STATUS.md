@@ -1,5 +1,12 @@
 # PROJECT_STATUS
 
+**2026-12-07 (night):** the pre-registered strategy-family test (`forward_families_prospective`) is COMPLETE: **0 of 8
+families pass**, all negative and below SPY. Merged overnight: a 5-session re-entry cooldown after a stop; reconciliation
+that ignores an order in flight; the monitor sees every open position (two Runner ETFs bought after the 11-27 early
+close had been held unmanaged since 11-30 and are sold at Monday's first pass); the Runner stops entering before an
+early close; an outage message after any server restart. Prepared for the owner, not merged: basket slots in LIVE and
+the monthly-review release of holders with a negative paper record.
+
 **2026-12-07:** 6x ATR stops are live on every medium-term slot (owner; `slots.wide_stop`), the open positions
 included (OVV stop -23% of entry, NTLA -51%, PANW -33%). A second unclean VM stop, Fri 12-04 15:46 UTC to Mon 12-07
 03:03 UTC, left the rest of Friday's session unwatched; positions reconciled on restart. Account $76.08 at the 12-04
@@ -102,7 +109,7 @@ open-ended losses").
 
 | Test | Needs | Progress (10-30) | Verdict about |
 |---|---|---|---|
-| `forward_families_prospective` — 8 strategy families | 20 pooled entry dates, then 15 sessions | 12 of 20 dates | December 2026 |
+| `forward_families_prospective` — 8 strategy families | 20 pooled entry dates, then 15 sessions | **COMPLETE 12-07: FAIL, 0 of 8 pass** | done |
 | `intraday_runner_v0_prospective` — the live Runners' signals | 300 signals over 30 sessions | stock 141 / 9 sessions, mean −0.07% (t −1.2); twin 17, −0.11% | early December |
 | `market_timing_dial_shadow_v1` | 120 sessions with outcomes | 9 dates scored, 0 with outcomes yet (the first arrive mid-November) | April 2027 |
 
