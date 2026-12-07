@@ -1229,7 +1229,7 @@ def main(argv=None) -> int:
             print(f"  slot {r['slot']}: {r['action']:<5} {r.get('symbol', ''):<7} {r['status']:<14} "
                   f"{r['reason']}" + (f"  [{'; '.join(r['why'])}]" if r.get("why") else ""))
         if args.status or not out:
-            pos = _positions(conn, cfg, args.mode)
+            pos = _monitor_positions(conn, cfg, args.mode)     # every open position, Runner leftovers included
             broker, _ = _build(conn, cfg, args.mode, provider if args.mode == "LIVE" else qt.DatabaseQuotes(conn))
             ok, diffs = reconcile(conn, broker, args.mode, cfg)
             cash = broker.get_buying_power() if args.mode == "LIVE" else broker.cash

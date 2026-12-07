@@ -125,7 +125,9 @@ def _send(creds, text):
 def _positions(conn):
     try:
         from universe import load_config
-        rows = [p for _, p in slot_trader._positions(conn, load_config(), "LIVE")]   # every basket member too
+        # every open position: basket members and any Runner position the one-per-slot view hides (SSO/SPY were
+        # held unseen 11-30 to 12-07)
+        rows = [p for _, p in slot_trader._monitor_positions(conn, load_config(), "LIVE")]
     except Exception as exc:  # a status command must never take the bot down
         return ["positions unavailable: %s" % exc]
     out = []
