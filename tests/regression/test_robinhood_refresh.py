@@ -64,8 +64,18 @@ def main() -> int:
     now = 1791161400.0
     check("no warning before 20 days", rh.login_age_message(now, now + 19 * 86400) is None)
     m = rh.login_age_message(now, now + 22 * 86400)
-    check("warning from 20 days, with the days left and the fix", m and "22 days old" in m and "≤8 days left" in m
-          and "--login" in m)
+    check("a status line from 20 days: the age and the fix, and no guessed expiry (2026-12-07)",
+          m and "22 days old" in m and "days left" not in m and "--login" in m)
+    sent = []
+    import notify as _nt
+    saved_notify, saved_login_at = _nt.notify, rh.login_at
+    try:
+        _nt.notify = lambda *a, **k: sent.append(a)
+        rh.login_at = lambda *a, **k: now - 63 * 86400
+        rh._check_login_age()
+    finally:
+        _nt.notify, rh.login_at = saved_notify, saved_login_at
+    check("a successful refresh with a 63-day-old login sends no alert (only a failed refresh alerts)", sent == [])
     import notify
     check("the alert uses a notify function that exists", hasattr(notify, "notify") and callable(notify.notify))
     tok = asyncio.run(st.get_tokens())

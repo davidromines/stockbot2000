@@ -419,8 +419,11 @@ def list_tools(interactive: bool = False) -> list:
     return asyncio.run(_session_do(settings()["mcp_url"], interactive, run))
 
 
-LOGIN_WARN_DAYS = 20   # alert when the last full --login is this many days old
-LOGIN_MAX_DAYS  = 30   # assumed max lifetime of a Robinhood refresh token
+LOGIN_WARN_DAYS = 20   # the sign-in age is logged from this many days
+# No fixed lifetime is assumed for the refresh token any more. The 30-day assumption was wrong: the 2026-10-05 login was
+# still refreshing on 12-07 (63 days, through a 5.6-day outage), so a daily "renewal due (≤0 days left)" alert went to
+# the owner's phone for about a month while nothing was wrong. A refresh that FAILS alerts on its own (main
+# --refresh-token) and is the real signal; the age is now only logged.
 
 
 LOGIN_SEED = TOKEN_FILE.with_name("robinhood_login_at.txt")   # ISO time of the last known full --login
@@ -441,29 +444,24 @@ def login_at(storage: "FileTokenStorage | None" = None, seed: Path | None = None
 
 
 def login_age_message(at: float, now: float | None = None) -> str | None:
-    """The renewal warning once the last full login is LOGIN_WARN_DAYS old; None before that or when unknown."""
+    """A status line once the last full login is LOGIN_WARN_DAYS old: its age, with no expiry estimate (none is known).
+    None before that or when unknown."""
     if not at:
         return None
     days = ((now or time.time()) - at) / 86400
     if days < LOGIN_WARN_DAYS:
         return None
-    days_left = max(0, LOGIN_MAX_DAYS - int(days))
-    return (f"Robinhood sign-in is {int(days)} days old (estimated ≤{days_left} days left). "
-            f"Run: ./venv/bin/python robinhood_mcp.py --login")
+    return (f"Robinhood sign-in is {int(days)} days old and still refreshing; a failed refresh alerts "
+            f"(fix: ./venv/bin/python robinhood_mcp.py --login)")
 
 
 def _check_login_age() -> None:
-    """Alert via Telegram/desktop when the last full login is approaching its expiry.
-    Runs during --refresh (daily.sh [3c2], before the trading window) so the owner is warned
-    before trading halts. Never raises. Until 2026-10-19 this could not fire: refresh() erased
-    the login stamp and the alert called a notify function that does not exist."""
+    """Log the sign-in age after a successful refresh (daily.sh [3c2]). It used to send a "renewal due" alert on a
+    guessed 30-day lifetime; a login 63 days old was still refreshing, so it now only logs. Never raises."""
     try:
         msg = login_age_message(login_at())
-        if not msg:
-            return
-        import notify
-        notify.notify("Robinhood sign-in renewal due", msg)
-        log.warning(msg)
+        if msg:
+            log.info(msg)
     except Exception as e:  # noqa: BLE001 — never interrupt the refresh flow
         log.warning(f"login-age check failed: {type(e).__name__}: {e}")
 
