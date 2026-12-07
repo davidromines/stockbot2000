@@ -60,12 +60,19 @@ LINE_NIGHT="30 22 * * * cd $DIR && ! pgrep -f '[f]actory_pipeline.py --run' >/de
 # Addendum G: the Intraday Momentum Runner service (intraday_runner.py). Started at 13:20 and 14:20 UTC on weekdays so it
 # covers the New York session in both EDT and EST; flock keeps one instance, and the process ends itself at 16:05 New York
 # time. It does nothing unless config.yaml intraday.stage is SHADOW or LIVE (LIVE also needs risk.yaml allow_intraday: true).
-LINE_INTRADAY="20 13,14 * * 1-5 cd $DIR && flock -n /tmp/stockbot2000_intraday.lock ./venv/bin/python intraday_runner.py --serve >> $DIR/logs/intraday_runner.log 2>&1"
+# Every 10 minutes in market hours (was 13:20 and 14:20 UTC only): the lock makes it a no-op while the service runs, and
+# after a crash or a VM restart mid-session it is back within 10 minutes (it recovers open positions and exits by itself
+# at 16:05 ET). On 12-04 the VM stopped at 15:46 UTC; a restart that day would have left the Runners off until Monday.
+LINE_INTRADAY="*/10 13-20 * * 1-5 cd $DIR && flock -n /tmp/stockbot2000_intraday.lock ./venv/bin/python intraday_runner.py --serve >> $DIR/logs/intraday_runner.log 2>&1"
+LINE_INTRADAY_OLD="20 13,14 * * 1-5 cd $DIR && flock -n /tmp/stockbot2000_intraday.lock ./venv/bin/python intraday_runner.py --serve >> $DIR/logs/intraday_runner.log 2>&1"
 LINE_OUTAGE="* * * * * cd $DIR && ./venv/bin/python outage_check.py >> $DIR/logs/outage_check.log 2>&1"
 TAG="slot_trader.py --auto"
 TAG_CC="monitor.py --serve"
 case "${1:---status}" in
   --install)
+    # replaced schedules are removed first, so an old line never runs beside its successor
+    crontab -l 2>/dev/null | grep -qF "$LINE_INTRADAY_OLD" && \
+      crontab -l 2>/dev/null | grep -vF "$LINE_INTRADAY_OLD" | crontab - && echo "removed old: ${LINE_INTRADAY_OLD:0:40}..."
     for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_NIGHT" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE"; do
       if crontab -l 2>/dev/null | grep -qF "$L"; then echo "already installed: ${L:0:60}..."; else
         (crontab -l 2>/dev/null; echo "$L") | crontab - && echo "installed: $L"; fi
