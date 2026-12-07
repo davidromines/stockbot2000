@@ -336,6 +336,21 @@ def reconcile(conn, broker, mode: str, cfg: dict | None = None) -> tuple:
     return (not diffs), diffs
 
 
+def _cooling(conn, cfg, mode: str) -> set:
+    """Symbols a medium-term slot sold on a stop within the last `slots.reentry_cooldown_sessions` sessions (the stop
+    session counts once its bar is stored): no slot buys them back until then. Without it a stop realised the loss
+    but kept the exposure: OVV was bought back 6 minutes after its stop on 11-05, NTLA the next morning after 11-19,
+    each with a new, lower stop. The slot buys the strategy's next candidate (or a stand-in) instead. 0 turns it off.
+    Intraday Runner stops are not counted."""
+    n = int(((cfg or {}).get("slots") or {}).get("reentry_cooldown_sessions") or 0)
+    if n <= 0:
+        return set()
+    rows = conn.execute("SELECT symbol, MAX(at) FROM slot_trades WHERE mode=? AND action='CLOSE' "
+                        "AND reason LIKE 'stop breached%' AND strategy_key NOT LIKE 'intraday:%' GROUP BY symbol",
+                        (mode,)).fetchall()
+    return {sym for sym, at in rows if _sessions_held(conn, at) <= n}
+
+
 def _in_flight(conn, mode: str, recent_min: float = 3, pending_min: float = 15) -> set:
     """Symbols with an order in this mode sent in the last `recent_min` minutes, or still not final (APPROVED,
     SUBMITTED, PARTIALLY_FILLED, UNKNOWN) and sent in the last `pending_min`. Between the broker's fill and the slot
@@ -838,6 +853,10 @@ def trade(conn, cfg, mode: str, provider) -> list:
         return _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, bk, results)
     positions = open_positions(conn, mode)
     taken = {p["symbol"] for p in positions.values()}
+    cooling = _cooling(conn, cfg, mode)
+    if cooling:
+        log.info(f"re-entry cooldown after a stop: {', '.join(sorted(cooling))}")
+    taken |= cooling                        # skipped like a held name, by the holder and by stand-ins
     # Portfolio-level bear-market rule (regime_filter.py): in ON mode, no NEW long entries
     # while SPY is below its 200-day average; SHADOW records what it would block. Held
     # positions are untouched either way — their own stops and exits still apply.
@@ -921,6 +940,7 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
     if _has_table(conn, "orders"):
         taken |= {r[0] for r in conn.execute("SELECT DISTINCT symbol FROM orders WHERE mode=? AND session=?",
                                              (mode, _session(conn))).fetchall()}
+    taken |= _cooling(conn, cfg, mode)      # stopped-out names wait out the re-entry cooldown here too
     in_slot = {}
     for p in positions:
         in_slot.setdefault(p["slot_id"], []).append(p)
