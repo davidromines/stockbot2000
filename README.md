@@ -83,7 +83,7 @@ it through `universe_loader.load_backtest_data(conn, start, end, mode)`.
 On success the order slate and fund report go to Telegram; on failure an ALERT
 goes instead, naming the symbol-directory step specifically.
 
-`run_pipeline.sh` is the older single-run chain and is superseded by `daily.sh`.
+The older single-run chain (`run_pipeline.sh`) was superseded by `daily.sh` and deleted 2026-12-07.
 Training and backtesting are still run manually, not on cron.
 
 ## Historical data store
@@ -155,7 +155,7 @@ python train_model.py
 python position_tracking.py
 
 # 4. Set up cron for the daily scan (edit crontab -e)
-# 0 7 * * 1-5 /home/stockpicker/stockbot2000/run_pipeline.sh >> logs/pipeline.log 2>&1
+# 0 7 * * 1-5 /home/stockpicker/stockbot2000/daily.sh >> logs/daily.log 2>&1   (services.sh installs the rest)
 ```
 
 **Note on training data**: `train_model.py` needs enough history for the

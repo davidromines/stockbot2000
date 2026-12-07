@@ -97,7 +97,7 @@ names.
 ## Boundaries
 
 1. Nothing in the research layer imports `broker` or `execution`. Only the
-   execution side does: `slot_trader.py`, `run_execution.py`,
+   execution side does: `slot_trader.py`,
    `crypto_orders.py`, `robinhood_live.py` and `acceptance.py`. The league
    must not be able to place an order, so the import graph is the enforcement
    rather than a reviewer's attention.

@@ -200,7 +200,7 @@ and any strategy can be re-run from it.
 | `evolve.py` | Population loop and parallel worker pool |
 | `ledger.py` | SQLite persistence for strategies, lineage, evaluations, promotions |
 | `promote.py` | Enforces the ladder, including the once-only rule on the sealed period |
-| `lab_dashboard.py` | HTML leaderboard and lineage views |
+| ~~`lab_dashboard.py`~~ | HTML leaderboard and lineage views (deleted 2026-12-07; unused, the `/lab` view in `monitor.py` replaced it) |
 
 ---
 

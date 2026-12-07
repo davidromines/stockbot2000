@@ -1547,7 +1547,6 @@ hardcodes paths, thresholds or model parameters.
 | `killswitch.py` | Six switches. `data/KILL_SWITCH` stops everything with no code running. |
 | `broker.py` | `BrokerInterface`, `SimulatedBroker`, `RobinhoodBroker`, and the order state machine. |
 | `execution.py` | The only path from signal to broker. Duplicate check, risk, build, submit, resolve, record. |
-| `run_execution.py` | Turns the daily book into signals and runs them. SIMULATION by default; LIVE refuses. |
 
 ### The Strategy League (built 2026-09-22)
 | File | Role |
@@ -1665,7 +1664,6 @@ hardcodes paths, thresholds or model parameters.
 | `llm_report.py` | Narrative report via local Ollama (absent on this VM). |
 | `daily.sh` | Orchestrates the 7 daily stages. |
 | `lab_loop.sh` | Overnight search loop. |
-| `run_pipeline.sh` | The older single-run pipeline. |
 
 Config lives in `config.yaml`. Nothing should hardcode paths, thresholds, or
 model parameters — read them from config.
@@ -2361,7 +2359,7 @@ Key design points (do not silently change these — they were deliberate):
   200k strategies inflates the winner's apparent skill; the correction matters.
 
 Modules (all built): `genome.py`, `simulator.py`, `reward.py`, `evolve.py`,
-`ledger.py`, `promote.py`, `lab_dashboard.py`.
+`ledger.py`, `promote.py` (`lab_dashboard.py` deleted 2026-12-07, unused).
 
 ---
 
