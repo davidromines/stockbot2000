@@ -462,6 +462,22 @@ slots:
   # stop; a slot must, so this one is added: entry - 3 x ATR(14).
   value_risk:
     stop_atr_multiple: 3.0
+  # Wider stops (owner 2026-12-07, from the registered `stop_width_slots_v1`, reports/risk_sweep_2026-10-20.md): a 6x
+  # ATR stop beat each strategy's own 3-5x stop per trade for the 17 listed (2016-2019 with dead companies, paired,
+  # date-clustered t >= 2.58); stop-outs fell from 15-48% of trades to 4-21%. Every ATR stop on a medium-term slot
+  # position is at least atr_multiple x ATR below its entry, applied when the stop is checked, so open positions widen
+  # too (slot_trader._widen). Intraday Runners are not touched. scope: tested = only the strategies listed (their 6x
+  # paper copies have run since 10-22, research only); all = every holder. atr_multiple: null turns it off.
+  # Owner chose `all` (2026-12-07), knowing NTLA's strategy showed no clear gain and its stop moves to -51% of entry.
+  wide_stop:
+    atr_multiple: 6.0
+    scope: all
+    tested: [fx_debt_reduction_4359570578@v1, fx_debt_reduction_a2ac40f426@v1, fx_earnings_surprise_256905046a@v1,
+             fx_earnings_surprise_6c4be67022@v1, fx_earnings_surprise_a3aaef9318@v1, fx_earnings_surprise_a3b8ebfe6f@v1,
+             fx_earnings_surprise_bca872a46e@v1, fx_earnings_surprise_ca5b972d65@v1, fx_earnings_surprise_df32f2eb93@v2,
+             fx_earnings_surprise_e6229d3e21@v1, fx_fcf_to_price_1f0e73d4f1@v1, fx_fcf_to_price_aedd20cf42@v1,
+             fx_fcf_to_price_ca1145fb34@v1, fx_kf_factor_fbe86e6e56@v1, fx_kf_quality_511bbd4369@v1,
+             fx_kf_quality_53c233da03@v1, fx_momentum_9_1_6be9694eef@v1]
 
 # Sourced market-cap fallback (market_caps.py) for names the filings miss —
 # GEN and NWSA were refused as "unknown" on the first LIVE session. The filing
