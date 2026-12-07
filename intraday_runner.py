@@ -103,10 +103,16 @@ def assign(conn, cfg: dict, actor: str = "owner 2026-10-15", block: str = "intra
 
 # --- gates (pure) --------------------------------------------------------------------------------------------
 def in_window(ny: datetime, s: dict) -> bool:
+    """Inside the entry window. On an early-close session the window ends as long before the close as entry_end is
+    before 16:00 (14:30 -> 11:30 ET when the market closes at 13:00). Until 2026-12-07 it ignored early closes: on
+    11-27 entries were sent at 13:00-13:01 ET, after the close; Robinhood queued and filled them at the next open, and
+    two of them (SSO, SPY) were then held for a week unmanaged."""
     h0, m0 = (int(x) for x in s["entry_start"].split(":"))
     h1, m1 = (int(x) for x in s["entry_end"].split(":"))
+    end = datetime.combine(ny.date(), time(h1, m1))
+    early = datetime.combine(ny.date(), st.session_close(ny.date())) - (datetime.combine(ny.date(), time(16, 0)) - end)
     t = ny.time()
-    return time(h0, m0) <= t <= time(h1, m1)
+    return time(h0, m0) <= t <= min(end, early).time()
 
 
 def entry_gate(s: dict, ny: datetime, entries_today: int, open_n: int, daily_pnl: float, failures: int,
