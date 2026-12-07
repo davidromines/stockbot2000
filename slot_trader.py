@@ -39,7 +39,7 @@ import json
 import logging
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import broker as bk
 import execution as ex
@@ -323,12 +323,33 @@ def reconcile(conn, broker, mode: str, cfg: dict | None = None) -> tuple:
         # The real account may hold shares this system did not buy (placed by
         # hand). They are not slot positions and are never sold by it. What
         # must hold: the account has AT LEAST what the slot log says it bought.
+        # A symbol with an order in flight is left out until the log catches up (see _in_flight).
+        busy = _in_flight(conn, mode)
         diffs = [f"{s}: slots hold {q:.6f} but the account has {have.get(s, 0):.6f}"
-                 for s, q in want.items() if have.get(s, 0) + 1e-6 < q]
+                 for s, q in want.items() if have.get(s, 0) + 1e-6 < q and s not in busy]
+        skipped = sorted(s for s, q in want.items() if have.get(s, 0) + 1e-6 < q and s in busy)
+        if skipped:
+            log.info(f"reconciliation: {', '.join(skipped)} left out while an order is in flight")
         return (not diffs), diffs
     diffs = [f"{s}: log {want.get(s, 0):.6f} vs broker {have.get(s, 0):.6f}"
              for s in set(want) | set(have) if abs(want.get(s, 0) - have.get(s, 0)) > 1e-6]
     return (not diffs), diffs
+
+
+def _in_flight(conn, mode: str, recent_min: float = 3, pending_min: float = 15) -> set:
+    """Symbols with an order in this mode sent in the last `recent_min` minutes, or still not final (APPROVED,
+    SUBMITTED, PARTIALLY_FILLED, UNKNOWN) and sent in the last `pending_min`. Between the broker's fill and the slot
+    log's record the two disagree for a few seconds: on 10-28 the Runner's RWM sale was sent at 18:34:00 and confirmed
+    at 18:34:06, and this pass reconciled at 18:34:05 and halted trading. The bounds keep an order that never resolves
+    (CDNS, left SUBMITTED by the 12-04 crash) from hiding its symbol for good."""
+    if not _has_table(conn, "orders"):
+        return set()
+    now = datetime.now(timezone.utc)
+    recent = (now - timedelta(minutes=recent_min)).isoformat()
+    pending = (now - timedelta(minutes=pending_min)).isoformat()
+    return {r[0] for r in conn.execute(
+        "SELECT DISTINCT symbol FROM orders WHERE mode=? AND (created_at >= ? OR (created_at >= ? AND state NOT IN "
+        "('FILLED','CANCELLED','REJECTED','FAILED')))", (mode, recent, pending)).fetchall()}
 
 
 def _session(conn) -> str:
