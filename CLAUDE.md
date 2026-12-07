@@ -74,7 +74,20 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-11-18 — VM outage 11-12 → 11-18; whole-project audit; START HERE
+### 2026-12-07 — 6x ATR stops LIVE on every swing slot; second VM outage; START HERE
+
+- **Wider stops (owner, 12-07):** `config.yaml slots.wide_stop` (atr_multiple 6.0, scope all), applied by
+  `slot_trader._widen` when each stop is checked, so the open positions widened too; Runners untouched; stored plans
+  unchanged; `atr_multiple: null` turns it off. Evidence: `stop_width_slots_v1` (6x beat the own 3-5x stop per trade for
+  17 of 23, 2016-2019; stop-outs 15-48% -> 4-21%); the 17 paper copies since 10-22: median -1.4% vs parents -1.9%, ahead
+  in 10 of 17 (too early). The owner chose every holder over the 17 tested, knowing NTLA's strategy showed no clear gain.
+  Stops at the change: OVV 54.30 -> 47.35 (-23%), NTLA 7.34 -> 4.84 (-51%), PANW 389.00 -> 312.18 (-33%).
+- **Second outage:** the VM stopped uncleanly Fri 12-04 15:46 UTC (one minute after the PANW buy) and came back Mon
+  12-07 03:03 UTC; as on 11-12 the kernel log simply ends (host/power, not the guest). The rest of Friday's session was
+  unmonitored; positions reconciled OK on restart. The external outage alert is still not set up (owner).
+- Account $76.08 at the 12-04 close, 15.7% below the peak; the 20% entry pause fired briefly on 12-03/04.
+
+### 2026-11-18 — VM outage 11-12 → 11-18; whole-project audit
 
 - **Outage:** the VM stopped uncleanly Thu 11-12 15:02 UTC and came back Wed 11-18 03:07 UTC. Missed: 3.5 sessions of
   trading and stop checks, three daily runs (those days' listings are lost for good). No stop was crossed; sign-in
