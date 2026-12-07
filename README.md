@@ -80,8 +80,11 @@ in one. The five slots always hold the top five tradeable strategies.
 `universe_synthetic.py --build`, `universe_validate.py --run`; backtests read
 it through `universe_loader.load_backtest_data(conn, start, end, mode)`.
 
-On success the order slate and fund report go to Telegram; on failure an ALERT
-goes instead, naming the symbol-directory step specifically.
+On success nothing is sent (the manual-order slate and fund report were retired
+2026-12-07; the 21:12 UTC image report is the daily message); on failure an ALERT
+goes, naming the symbol-directory step specifically. `outage_check.py` (cron, every
+minute) sends one message after any server outage and catches up a missed day's
+listing snapshot.
 
 The older single-run chain (`run_pipeline.sh`) was superseded by `daily.sh` and deleted 2026-12-07.
 Training and backtesting are still run manually, not on cron.
