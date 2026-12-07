@@ -1,5 +1,10 @@
 # PROJECT_STATUS
 
+**2026-12-07:** 6x ATR stops are live on every medium-term slot (owner; `slots.wide_stop`), the open positions
+included (OVV stop -23% of entry, NTLA -51%, PANW -33%). A second unclean VM stop, Fri 12-04 15:46 UTC to Mon 12-07
+03:03 UTC, left the rest of Friday's session unwatched; positions reconciled on restart. Account $76.08 at the 12-04
+close, 15.7% below the peak.
+
 **2026-11-18:** the VM was down from Thu 11-12 15:02 UTC to Wed 11-18 03:07 UTC (an unclean stop: the log simply
 ends). Missed: the rest of 11-12 and the sessions of 11-13, 11-16 and 11-17 (no trading, no stop checks, no Telegram),
 and three daily runs (the listings for those days are lost for good). No stop was crossed while unwatched; the
