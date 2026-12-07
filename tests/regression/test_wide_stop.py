@@ -1,0 +1,56 @@
+"""Wider live stops (owner 2026-12-07, `slots.wide_stop`): ATR stops on medium-term slot positions are lifted to at least
+6x ATR for the strategies whose 6x cell was adoptable in `stop_width_slots_v1`. Open positions widen when checked; no
+stop is ever tightened; other rules and out-of-scope strategies are untouched; the list in config matches the
+experiment's own result."""
+import runtime  # noqa: F401
+
+import slot_trader as st
+import stop_plans
+import stop_adopt
+import risk_sweep as rsw
+from universe import load_config
+
+FAILS = []
+def check(name, ok):
+    print(("  PASS  " if ok else "  FAIL  ") + name)
+    if not ok: FAILS.append(name)
+
+TESTED = "fx_kf_quality_53c233da03"
+cfg = {"slots": {"wide_stop": {"atr_multiple": 6.0, "scope": "tested", "tested": [f"{TESTED}@v1"]}}}
+plan = [{"type": "atr", "atr_multiple": 3.0}, {"type": "time", "max_hold_days": 21}, {"type": "strategy"}]
+pos = {"strategy_key": TESTED, "version": 1}
+
+w = st._widen(plan, pos, cfg)
+check("a tested strategy's 3x ATR stop becomes 6x", w[0] == {"type": "atr", "atr_multiple": 6.0})
+check("the other rules are untouched", w[1:] == plan[1:])
+check("the stored plan is not modified", plan[0]["atr_multiple"] == 3.0)
+check("the level moves from entry - 3 ATR to entry - 6 ATR",
+      stop_plans.stop_price(plan, 100.0, atr=2.0) == 94.0 and stop_plans.stop_price(w, 100.0, atr=2.0) == 88.0)
+
+check("an untested strategy keeps its stop",
+      st._widen(plan, {"strategy_key": "fx_kf_fundamental_83270aca06", "version": 1}, cfg) == plan)
+check("another version of a tested strategy keeps its stop", st._widen(plan, {"strategy_key": TESTED, "version": 2}, cfg) == plan)
+cfg_all = {"slots": {"wide_stop": {"atr_multiple": 6.0, "scope": "all"}}}
+check("scope all widens every holder",
+      st._widen(plan, {"strategy_key": "fx_kf_fundamental_83270aca06", "version": 1}, cfg_all)[0]["atr_multiple"] == 6.0)
+check("never tightens: an 8x stop stays 8x",
+      st._widen([{"type": "atr", "atr_multiple": 8.0}], pos, cfg)[0]["atr_multiple"] == 8.0)
+check("atr_multiple null turns it off", st._widen(plan, pos, {"slots": {"wide_stop": {"atr_multiple": None}}}) == plan)
+check("no wide_stop section changes nothing", st._widen(plan, pos, {}) == plan and st._widen(plan, pos, None) == plan)
+fixed = [{"type": "atr", "atr_multiple": 3.0}, {"type": "fixed_pct", "pct": 5.0}]
+check("a fixed stop still applies (tightest wins)",
+      stop_plans.stop_price(st._widen(fixed, pos, cfg), 100.0, atr=2.0) == 95.0)
+check("the widened plan is still a valid stop plan", stop_plans.validate(w)[0])
+
+# _plan_now applies it to an open position's stored plan; with no cfg it is the old behaviour.
+pos_open = {"strategy_key": TESTED, "version": 1, "stop_plan": plan + [{"type": "take_profit", "pct": 20.0}]}
+check("_plan_now widens an open position", st._plan_now(None, pos_open, cfg)[0]["atr_multiple"] == 6.0)
+check("_plan_now without cfg is unchanged", st._plan_now(None, pos_open)[0]["atr_multiple"] == 3.0)
+
+live = (load_config().get("slots") or {}).get("wide_stop") or {}
+want = sorted(stop_adopt.winners(rsw.rows()))
+check("config lists exactly the strategies whose 6x cell was adoptable", sorted(live.get("tested") or []) == want and len(want) == 17)
+check("config is 6x for every holder (owner 2026-12-07)", live.get("atr_multiple") == 6.0 and live.get("scope") == "all")
+
+print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
+raise SystemExit(1 if FAILS else 0)

@@ -536,14 +536,32 @@ def _exit(conn, engine, mode, slot, pos, reason, reconciled, results):
                     "status": res["status"], "why": res.get("reasons")})
 
 
-def _plan_now(conn, pos) -> list:
+def _widen(plan: list, pos, cfg) -> list:
+    """
+    The owner's wider stops (2026-12-07, `slots.wide_stop`): every ATR stop is lifted to at least `atr_multiple` x ATR
+    below the entry, for a strategy in scope. Applied when the stop is checked, so positions already open widen too;
+    the stored plan stays as recorded. Never tightens a stop and never touches another rule (a fixed or trailing stop
+    still applies, and the tightest stop still wins).
+    """
+    w = ((cfg or {}).get("slots") or {}).get("wide_stop") or {}
+    mult = w.get("atr_multiple")
+    if not mult:
+        return plan
+    if w.get("scope", "tested") != "all" and f"{pos['strategy_key']}@v{pos['version']}" not in set(w.get("tested") or []):
+        return plan
+    return [dict(r, atr_multiple=max(float(r["atr_multiple"]), float(mult))) if r.get("type") == "atr" else r
+            for r in plan]
+
+
+def _plan_now(conn, pos, cfg=None) -> list:
     """
     The position's stored plan, plus the take-profit its strategy version
-    carries if the stored plan lacks it. Plans recorded before 2026-09-24 were
-    built by a from_genome that dropped take_profit_pct; the version is the
-    same (monitor checks it), so the gene is the one that was tested.
+    carries if the stored plan lacks it, with the wider ATR stop applied
+    (`_widen`). Plans recorded before 2026-09-24 were built by a from_genome
+    that dropped take_profit_pct; the version is the same (monitor checks it),
+    so the gene is the one that was tested.
     """
-    plan = list(pos["stop_plan"] or [])
+    plan = _widen(list(pos["stop_plan"] or []), pos, cfg)
     if any(r.get("type") == "take_profit" for r in plan):
         return plan
     try:
@@ -585,7 +603,7 @@ def monitor(conn, cfg, mode: str, provider, results=None, strategy_exits=None) -
         q = provider.get(pos["symbol"])
         price = q["price"] if q else None
         high = max(pos["high_since_entry"], float((q or {}).get("high") or 0), price or 0)
-        v = stop_plans.check(_plan_now(conn, pos), {"entry_price": pos["price"], "atr": pos["atr"],
+        v = stop_plans.check(_plan_now(conn, pos, cfg), {"entry_price": pos["price"], "atr": pos["atr"],
                                                 "high_since_entry": high},
                              price, _sessions_held(conn, pos["at"]),
                              strategy_exit=pos["symbol"] in (strategy_exits or {}).get(
