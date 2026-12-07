@@ -74,7 +74,30 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-07 — 6x ATR stops LIVE on every swing slot; second VM outage; START HERE
+### 2026-12-07 night — overnight work (owner: "you have approval… keep working all night"); START HERE
+
+- **Verdict:** `forward_families_prospective` reached its evaluation date and was recorded COMPLETE: **0 of 8 families
+  pass** (all negative and below SPY over 33 entry dates). The 15% review's pre-registered-fallback idea (medium-term
+  slots to SIMULATION on a fail) was never adopted and contradicts the owner's 12-07 choice to widen stops, so it was
+  NOT applied: owner decision. Runner test still interim (stock 400 signals / 25 sessions, -0.083%, decides at 30).
+- **Live fixes merged (worktree, tested, suite 197/197 on main):** re-entry cooldown of 5 sessions after a stop
+  (`slots.reentry_cooldown_sessions`); live reconciliation skips a symbol with an order in flight (`_in_flight`);
+  the monitor and reconciliation see EVERY open position (`positions_list`) and sell a Runner position left from an
+  earlier session at once — found SSO + SPY (~$10) held unmanaged since 11-30 (twin Runner buys sent after the 11-27
+  13:00 early close, filled at the next open); the Runner's entry window now ends before an early close (next: 12-24).
+- **Other:** `outage_check.py` (cron every minute) tells the owner after any outage; the false "sign-in renewal due"
+  alert removed (a 63-day-old login still refreshes; a failed refresh alerts); nightly manual-order slate and fund
+  messages retired, daily book runs once; congress loader logs failures and stops retrying after 30 days; three dead
+  scripts deleted; two unenforced factory config keys removed.
+- **Prepared, NOT merged (owner merges; the auto-mode check blocked merging LIVE baskets):** branch
+  `slots/basket-live` (basket slots in LIVE) and branch `slots/release-negative-paper` (the review's B4: release a
+  holder whose own paper record has >= 20 closed trades and a negative net at the monthly review; Jan 4 would release
+  slot 4). Merge: `git merge --ff-only <branch>` outside market hours (the second one is a normal merge).
+- **Open:** value_score experiment can never complete (value_fund.py supports one fund; two weightings never ran);
+  Kalman restatement one session late (10 trades); CDNS order left SUBMITTED by the 12-04 crash (never reached
+  Robinhood; resolve_pending skips orders without a broker id).
+
+### 2026-12-07 — 6x ATR stops LIVE on every swing slot; second VM outage
 
 - **Wider stops (owner, 12-07):** `config.yaml slots.wide_stop` (atr_multiple 6.0, scope all), applied by
   `slot_trader._widen` when each stop is checked, so the open positions widened too; Runners untouched; stored plans
