@@ -168,6 +168,17 @@ def _positions(conn, cfg, mode: str) -> list:
     return list(open_positions(conn, mode).items())
 
 
+def _monitor_positions(conn, cfg, mode: str) -> list:
+    """_positions plus every intraday Runner position the one-per-slot view hides. A Runner slot can carry several
+    OPEN rows at once (orders resolved together at the next open: SSO, SPY, QLD on 11-30), and open_positions keeps only
+    the last per slot, so the 15:55 sweep closed QLD and never saw the other two (found 2026-12-07)."""
+    out = list(_positions(conn, cfg, mode))
+    seen = {(s, p["symbol"]) for s, p in out}
+    out += [(p["slot_id"], p) for p in positions_list(conn, mode)
+            if str(p["strategy_key"]).startswith("intraday:") and (p["slot_id"], p["symbol"]) not in seen]
+    return out
+
+
 def _beta(conn, symbol: str) -> float | None:
     try:
         r = conn.execute("SELECT beta FROM risk_metrics WHERE ticker=? AND beta IS NOT NULL ORDER BY date DESC LIMIT 1",
@@ -302,7 +313,9 @@ def split_adjust(conn, broker, mode: str, cfg: dict | None = None, splits_fn=Non
 def reconcile(conn, broker, mode: str, cfg: dict | None = None) -> tuple:
     """(ok, differences) between the slot trade log and the broker's positions."""
     want = {}
-    held = positions_list(conn, mode) if basket_cfg(cfg, mode) else list(open_positions(conn, mode).values())
+    # Every open position, not one per slot: the one-per-slot view hid two intraday positions (SSO, SPY) recorded in
+    # slot 5 on 11-30, so neither the monitor nor this check saw them for a week (found 2026-12-07).
+    held = positions_list(conn, mode)
     for p in held:
         want[p["symbol"]] = want.get(p["symbol"], 0.0) + float(p["quantity"])
     have = {s: float(p["quantity"]) for s, p in broker.get_positions().items()}
@@ -588,13 +601,17 @@ def monitor(conn, cfg, mode: str, provider, results=None, strategy_exits=None) -
     if not ok:
         log.error(f"reconciliation failed, trading halts: {diffs}")
     held = slots.current(conn, cfg)
-    for slot, pos in _positions(conn, cfg, mode):
+    for slot, pos in _monitor_positions(conn, cfg, mode):
         holder = held.get(slot)
         if str(pos["strategy_key"]).startswith("intraday:"):
             # An Intraday Momentum Runner position is managed by intraday_runner.py (stops, flatten, exits), never by
             # this 5-minute pass. This is only the backstop: if one is still open at 15:55 New York time the runner
-            # has failed, and it is closed here so an intraday trade can never become a multiday holding.
-            if datetime.now(qt.NY).strftime("%H%M") >= "1555":
+            # has failed, and it is closed here so an intraday trade can never become a multiday holding. One opened
+            # on an earlier session (an order filled at the next open, or a missed sweep) is closed at once.
+            opened = datetime.fromisoformat(pos["at"]).astimezone(qt.NY).date().isoformat()
+            if opened < _session(conn):
+                _exit(conn, engine, mode, slot, pos, f"intraday position held past its session ({opened})", ok, results)
+            elif datetime.now(qt.NY).strftime("%H%M") >= "1555":
                 _exit(conn, engine, mode, slot, pos, "intraday safety sweep at 15:55 ET", ok, results)
             continue
         if holder is None or not _belongs(pos, holder):
