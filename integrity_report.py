@@ -124,7 +124,7 @@ def render(d: dict) -> str:
          (f"{fl.get('n', 0)} buys with a stored decision-time quote: average fill {f(fl.get('mean'), '{:+.3%}')} against it."
           if fl.get("n") else "no stored quotes"), "",
          "## 8. Sign-in", "",
-         (f"Last full Robinhood sign-in {d['login_days']:.0f} days ago (renewal warning from 20 days)."
+         (f"Last full Robinhood sign-in {d['login_days']:.0f} days ago (no fixed lifetime; a failed refresh alerts)."
           if d.get("login_days") is not None else "unknown"), ""]
     return "\n".join(L) + "\n"
 
