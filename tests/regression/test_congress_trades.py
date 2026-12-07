@@ -115,6 +115,19 @@ def test_fetch_year():
         check("pdf failure recorded as error", s4["errors"] == 1, s4)
         st = conn.execute("SELECT status FROM congress_docs WHERE doc_id='20012345'").fetchone()
         check("error status stored", st == ("error",), st)
+        # An error is retried only while the report is recent (filed within RETRY_DAYS); then it is left alone.
+        failing = lambda url: _fake_get(url) if url.endswith("FD.zip") else (500, b"")
+        s5 = ct.fetch_year(conn, 2024, get=failing)
+        check("an old failed report (filed 2024-01-08) is not retried", s5["errors"] == 0 and s5["reports"] == 0, s5)
+        orig_index = ct.parse_index
+        ct.parse_index = lambda xml: [dict(r, filed_date=ct.date.today().isoformat()) for r in orig_index(xml)]
+        try:
+            conn.execute("UPDATE congress_docs SET filed_date=? WHERE doc_id='20012345'", (ct.date.today().isoformat(),))
+            conn.commit()
+            s6 = ct.fetch_year(conn, 2024, get=failing)
+            check("a recent failed report is retried", s6["errors"] == 1, s6)
+        finally:
+            ct.parse_index = orig_index
     finally:
         ct.pdf_text = orig
         conn.close()

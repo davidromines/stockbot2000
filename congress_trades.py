@@ -7,6 +7,7 @@ keyed on that session, never on the transaction date or the filing day.
 import runtime  # noqa: F401  (thread limits must be set before numpy/pandas)
 
 import io
+import logging
 import re
 import sqlite3
 import sys
@@ -45,6 +46,13 @@ CREATE TABLE IF NOT EXISTS congress_docs(
     doc_id TEXT PRIMARY KEY, year INTEGER, member TEXT, state_dst TEXT,
     filed_date TEXT, status TEXT, trades INTEGER, fetched_at TEXT);
 """
+
+
+log = logging.getLogger("congress_trades")
+# A report that fails to download or parse is retried on later runs while it is recent (a PDF can appear late); after
+# this many days from its filing date it is left as 'error' for good. Until 2026-12-07 errors were retried forever
+# with no reason logged (9 reports failed every night).
+RETRY_DAYS = 30
 
 
 def init(conn):
@@ -138,8 +146,10 @@ def fetch_year(conn, year, get=None):
         conn.commit()   # per report: never hold the write lock across downloads
         return stats
 
+    give_up = (date.today() - timedelta(days=RETRY_DAYS)).isoformat()
     done = {r[0] for r in conn.execute(
-        "SELECT doc_id FROM congress_docs WHERE status IN ('ok','skipped')")}
+        "SELECT doc_id FROM congress_docs WHERE status IN ('ok','skipped') "
+        "OR (status='error' AND filed_date < ?)", (give_up,))}
     now = datetime.utcnow().isoformat(timespec="seconds")
     for f in filings:
         doc_id = f["doc_id"]
@@ -161,7 +171,8 @@ def fetch_year(conn, year, get=None):
             if status != 200:
                 raise RuntimeError("pdf status %s" % status)
             trades = parse_trades(pdf_text(content))
-        except Exception:
+        except Exception as e:                               # noqa: BLE001 — recorded, retried while recent
+            log.warning(f"report {doc_id} ({f['member']}, filed {f['filed_date']}): {type(e).__name__}: {e}")
             conn.execute(
                 "INSERT OR REPLACE INTO congress_docs VALUES (?,?,?,?,?,?,?,?)",
                 (doc_id, year, f["member"], f["state_dst"], f["filed_date"],
