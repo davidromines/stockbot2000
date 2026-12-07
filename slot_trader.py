@@ -330,6 +330,9 @@ def reconcile(conn, broker, mode: str, cfg: dict | None = None) -> tuple:
         skipped = sorted(s for s, q in want.items() if have.get(s, 0) + 1e-6 < q and s in busy)
         if skipped:
             log.info(f"reconciliation: {', '.join(skipped)} left out while an order is in flight")
+        extras = {s: q - want.get(s, 0.0) for s, q in have.items() if q > want.get(s, 0.0) + 1e-6 and s not in busy}
+        if extras:
+            _flag_unknown(conn, extras)
         return (not diffs), diffs
     diffs = [f"{s}: log {want.get(s, 0):.6f} vs broker {have.get(s, 0):.6f}"
              for s in set(want) | set(have) if abs(want.get(s, 0) - have.get(s, 0)) > 1e-6]
@@ -349,6 +352,51 @@ def _cooling(conn, cfg, mode: str) -> set:
                         "AND reason LIKE 'stop breached%' AND strategy_key NOT LIKE 'intraday:%' GROUP BY symbol",
                         (mode,)).fetchall()
     return {sym for sym, at in rows if _sessions_held(conn, at) <= n}
+
+
+def _is_production(conn) -> bool:
+    """True when `conn` is the configured market database (the one the live trader uses)."""
+    try:
+        import os
+        from universe import load_config
+        want = os.path.realpath(load_config()["database"]["market_data_path"])
+        main = [r[2] for r in conn.execute("PRAGMA database_list") if r[1] == "main"]
+        return bool(main and main[0]) and os.path.realpath(main[0]) == want
+    except Exception:                                        # noqa: BLE001
+        return False
+
+
+def _flag_unknown(conn, extras: dict, days: int = 7, send=None) -> list:
+    """Shares the account holds that no slot bought: tolerated (they may be placed by hand), but never silently. Each
+    symbol is reported once per `days` days (system_events kind 'unknown_holding' + Telegram/desktop). A lost order
+    (the CDNS buy the 12-04 crash left SUBMITTED, had it filled) or a position the log stopped tracking would otherwise
+    sit unmanaged with no stop, like SSO/SPY from 11-30 to 12-07. Never raises; returns the symbols reported."""
+    if not _has_table(conn, "system_events"):
+        return []
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    seen = {r[0] for r in conn.execute("SELECT detail FROM system_events WHERE kind='unknown_holding' AND at >= ?",
+                                       (since,)).fetchall()}
+    new = [sym for sym in sorted(extras) if not any(f'"{sym}"' in d for d in seen)]
+    if not new:
+        return []
+    text = ("Robinhood holds shares no slot bought: "
+            + ", ".join(f"{sym} {extras[sym]:.6f}" for sym in new)
+            + ". If you did not buy them by hand, the bot lost track of an order: they have no stop. "
+              "Sell them in the app or tell Claude.")
+    try:
+        for sym in new:
+            conn.execute("INSERT INTO system_events (at, kind, detail, severity) VALUES (?,?,?,?)",
+                         (_now(), "unknown_holding", json.dumps({"symbol": sym, "quantity": extras[sym]}), "warning"))
+        conn.commit()
+        log.warning(text)
+        if send is None and _is_production(conn):      # tests use other databases and must never message the owner
+            import notify
+            send = lambda body: notify.notify("Stockbot2000: shares no slot bought", body)   # noqa: E731
+        if send is not None:
+            send(text)
+    except Exception as e:                                   # noqa: BLE001 — an alert must never stop trading
+        log.warning(f"unknown-holding alert failed: {type(e).__name__}: {e}")
+    return new
 
 
 def _in_flight(conn, mode: str, recent_min: float = 3, pending_min: float = 15) -> set:
