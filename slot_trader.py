@@ -39,7 +39,7 @@ import json
 import logging
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import broker as bk
 import execution as ex
@@ -166,6 +166,17 @@ def _positions(conn, cfg, mode: str) -> list:
     if basket_cfg(cfg, mode):
         return [(p["slot_id"], p) for p in positions_list(conn, mode)]
     return list(open_positions(conn, mode).items())
+
+
+def _monitor_positions(conn, cfg, mode: str) -> list:
+    """_positions plus every intraday Runner position the one-per-slot view hides. A Runner slot can carry several
+    OPEN rows at once (orders resolved together at the next open: SSO, SPY, QLD on 11-30), and open_positions keeps only
+    the last per slot, so the 15:55 sweep closed QLD and never saw the other two (found 2026-12-07)."""
+    out = list(_positions(conn, cfg, mode))
+    seen = {(s, p["symbol"]) for s, p in out}
+    out += [(p["slot_id"], p) for p in positions_list(conn, mode)
+            if str(p["strategy_key"]).startswith("intraday:") and (p["slot_id"], p["symbol"]) not in seen]
+    return out
 
 
 def _beta(conn, symbol: str) -> float | None:
@@ -302,7 +313,9 @@ def split_adjust(conn, broker, mode: str, cfg: dict | None = None, splits_fn=Non
 def reconcile(conn, broker, mode: str, cfg: dict | None = None) -> tuple:
     """(ok, differences) between the slot trade log and the broker's positions."""
     want = {}
-    held = positions_list(conn, mode) if basket_cfg(cfg, mode) else list(open_positions(conn, mode).values())
+    # Every open position, not one per slot: the one-per-slot view hid two intraday positions (SSO, SPY) recorded in
+    # slot 5 on 11-30, so neither the monitor nor this check saw them for a week (found 2026-12-07).
+    held = positions_list(conn, mode)
     for p in held:
         want[p["symbol"]] = want.get(p["symbol"], 0.0) + float(p["quantity"])
     have = {s: float(p["quantity"]) for s, p in broker.get_positions().items()}
@@ -310,12 +323,48 @@ def reconcile(conn, broker, mode: str, cfg: dict | None = None) -> tuple:
         # The real account may hold shares this system did not buy (placed by
         # hand). They are not slot positions and are never sold by it. What
         # must hold: the account has AT LEAST what the slot log says it bought.
+        # A symbol with an order in flight is left out until the log catches up (see _in_flight).
+        busy = _in_flight(conn, mode)
         diffs = [f"{s}: slots hold {q:.6f} but the account has {have.get(s, 0):.6f}"
-                 for s, q in want.items() if have.get(s, 0) + 1e-6 < q]
+                 for s, q in want.items() if have.get(s, 0) + 1e-6 < q and s not in busy]
+        skipped = sorted(s for s, q in want.items() if have.get(s, 0) + 1e-6 < q and s in busy)
+        if skipped:
+            log.info(f"reconciliation: {', '.join(skipped)} left out while an order is in flight")
         return (not diffs), diffs
     diffs = [f"{s}: log {want.get(s, 0):.6f} vs broker {have.get(s, 0):.6f}"
              for s in set(want) | set(have) if abs(want.get(s, 0) - have.get(s, 0)) > 1e-6]
     return (not diffs), diffs
+
+
+def _cooling(conn, cfg, mode: str) -> set:
+    """Symbols a medium-term slot sold on a stop within the last `slots.reentry_cooldown_sessions` sessions (the stop
+    session counts once its bar is stored): no slot buys them back until then. Without it a stop realised the loss
+    but kept the exposure: OVV was bought back 6 minutes after its stop on 11-05, NTLA the next morning after 11-19,
+    each with a new, lower stop. The slot buys the strategy's next candidate (or a stand-in) instead. 0 turns it off.
+    Intraday Runner stops are not counted."""
+    n = int(((cfg or {}).get("slots") or {}).get("reentry_cooldown_sessions") or 0)
+    if n <= 0:
+        return set()
+    rows = conn.execute("SELECT symbol, MAX(at) FROM slot_trades WHERE mode=? AND action='CLOSE' "
+                        "AND reason LIKE 'stop breached%' AND strategy_key NOT LIKE 'intraday:%' GROUP BY symbol",
+                        (mode,)).fetchall()
+    return {sym for sym, at in rows if _sessions_held(conn, at) <= n}
+
+
+def _in_flight(conn, mode: str, recent_min: float = 3, pending_min: float = 15) -> set:
+    """Symbols with an order in this mode sent in the last `recent_min` minutes, or still not final (APPROVED,
+    SUBMITTED, PARTIALLY_FILLED, UNKNOWN) and sent in the last `pending_min`. Between the broker's fill and the slot
+    log's record the two disagree for a few seconds: on 10-28 the Runner's RWM sale was sent at 18:34:00 and confirmed
+    at 18:34:06, and this pass reconciled at 18:34:05 and halted trading. The bounds keep an order that never resolves
+    (CDNS, left SUBMITTED by the 12-04 crash) from hiding its symbol for good."""
+    if not _has_table(conn, "orders"):
+        return set()
+    now = datetime.now(timezone.utc)
+    recent = (now - timedelta(minutes=recent_min)).isoformat()
+    pending = (now - timedelta(minutes=pending_min)).isoformat()
+    return {r[0] for r in conn.execute(
+        "SELECT DISTINCT symbol FROM orders WHERE mode=? AND (created_at >= ? OR (created_at >= ? AND state NOT IN "
+        "('FILLED','CANCELLED','REJECTED','FAILED')))", (mode, recent, pending)).fetchall()}
 
 
 def _session(conn) -> str:
@@ -588,13 +637,17 @@ def monitor(conn, cfg, mode: str, provider, results=None, strategy_exits=None) -
     if not ok:
         log.error(f"reconciliation failed, trading halts: {diffs}")
     held = slots.current(conn, cfg)
-    for slot, pos in _positions(conn, cfg, mode):
+    for slot, pos in _monitor_positions(conn, cfg, mode):
         holder = held.get(slot)
         if str(pos["strategy_key"]).startswith("intraday:"):
             # An Intraday Momentum Runner position is managed by intraday_runner.py (stops, flatten, exits), never by
             # this 5-minute pass. This is only the backstop: if one is still open at 15:55 New York time the runner
-            # has failed, and it is closed here so an intraday trade can never become a multiday holding.
-            if datetime.now(qt.NY).strftime("%H%M") >= "1555":
+            # has failed, and it is closed here so an intraday trade can never become a multiday holding. One opened
+            # on an earlier session (an order filled at the next open, or a missed sweep) is closed at once.
+            opened = datetime.fromisoformat(pos["at"]).astimezone(qt.NY).date().isoformat()
+            if opened < _session(conn):
+                _exit(conn, engine, mode, slot, pos, f"intraday position held past its session ({opened})", ok, results)
+            elif datetime.now(qt.NY).strftime("%H%M") >= "1555":
                 _exit(conn, engine, mode, slot, pos, "intraday safety sweep at 15:55 ET", ok, results)
             continue
         if holder is None or not _belongs(pos, holder):
@@ -800,6 +853,10 @@ def trade(conn, cfg, mode: str, provider) -> list:
         return _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, bk, results)
     positions = open_positions(conn, mode)
     taken = {p["symbol"] for p in positions.values()}
+    cooling = _cooling(conn, cfg, mode)
+    if cooling:
+        log.info(f"re-entry cooldown after a stop: {', '.join(sorted(cooling))}")
+    taken |= cooling                        # skipped like a held name, by the holder and by stand-ins
     # Portfolio-level bear-market rule (regime_filter.py): in ON mode, no NEW long entries
     # while SPY is below its 200-day average; SHADOW records what it would block. Held
     # positions are untouched either way — their own stops and exits still apply.
@@ -883,6 +940,7 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
     if _has_table(conn, "orders"):
         taken |= {r[0] for r in conn.execute("SELECT DISTINCT symbol FROM orders WHERE mode=? AND session=?",
                                              (mode, _session(conn))).fetchall()}
+    taken |= _cooling(conn, cfg, mode)      # stopped-out names wait out the re-entry cooldown here too
     in_slot = {}
     for p in positions:
         in_slot.setdefault(p["slot_id"], []).append(p)

@@ -462,6 +462,10 @@ slots:
   # stop; a slot must, so this one is added: entry - 3 x ATR(14).
   value_risk:
     stop_atr_multiple: 3.0
+  # Re-entry cooldown (2026-12-07, the 15% review's defect 1; owner approved): after a stop sells a name, no slot buys
+  # it again for this many sessions (slot_trader._cooling). OVV was re-bought 6 minutes after its 11-05 stop and NTLA
+  # the morning after its 11-19 stop (both re-entries were in profit by 12-04: two cases, not evidence). 0 turns it off.
+  reentry_cooldown_sessions: 5
   # Wider stops (owner 2026-12-07, from the registered `stop_width_slots_v1`, reports/risk_sweep_2026-10-20.md): a 6x
   # ATR stop beat each strategy's own 3-5x stop per trade for the 17 listed (2016-2019 with dead companies, paired,
   # date-clustered t >= 2.58); stop-outs fell from 15-48% of trades to 4-21%. Every ATR stop on a medium-term slot
