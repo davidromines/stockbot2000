@@ -85,7 +85,7 @@ in a new session for anything touching orders.
 - **Second outage:** the VM stopped uncleanly Fri 12-04 15:46 UTC (one minute after the PANW buy) and came back Mon
   12-07 03:03 UTC; as on 11-12 the kernel log simply ends (host/power, not the guest). The rest of Friday's session was
   unmonitored; positions reconciled OK on restart. The external outage alert is still not set up (owner).
-- Account $76.08 at the 12-04 close, 15.7% below the peak; the 20% entry pause fired briefly on 12-03/04.
+- Account $76.08 at the 12-04 close, 15.7% below the peak; the 20% entry pause fired on 11-19 (drawdown 20.1%) and lifted as the account recovered.
 
 ### 2026-11-18 — VM outage 11-12 → 11-18; whole-project audit
 
