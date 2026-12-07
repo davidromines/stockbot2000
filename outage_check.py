@@ -18,7 +18,7 @@ import json
 import logging
 import sqlite3
 import sys
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -60,6 +60,27 @@ def missed(start: datetime, end: datetime) -> dict:
     return {"sessions": sessions, "daily_runs": runs}
 
 
+def catch_up_listings(now: datetime, snap_dir: Path = Path("data/symbol_snapshots"), run=None,
+                      today: date | None = None) -> bool:
+    """After an outage: record today's symbol directory now if the nightly run's slot has passed on a weekday and
+    today's snapshot is missing (daily.sh step 1, ~3 s). A missed day's delistings are lost for good, so a machine back
+    at 10:00 UTC must not also lose that day. Same date convention as universe.py (the VM's local date)."""
+    today = today or date.today()
+    if today.weekday() >= 5 or now.astimezone(timezone.utc).time() < DAILY_UTC:
+        return False
+    if (snap_dir / f"{today.isoformat()}_nasdaqlisted.txt").exists():
+        return False
+    if run is None:
+        import subprocess
+        run = lambda: subprocess.run([sys.executable, "universe.py", "--record"], timeout=300, check=False)  # noqa: E731
+    try:
+        run()
+        return True
+    except Exception as e:                                       # noqa: BLE001 — the alert still goes out
+        log.warning(f"listing catch-up failed: {type(e).__name__}: {e}")
+        return False
+
+
 def _span(td: timedelta) -> str:
     h = int(td.total_seconds() // 3600)
     return f"{h // 24} d {h % 24} h" if h >= 24 else f"{h} h {int(td.total_seconds() // 60) % 60} min"
@@ -80,8 +101,9 @@ def message(start: datetime, end: datetime, cost: dict) -> str:
     return "\n".join(lines)
 
 
-def check(now: datetime | None = None, path: Path = HEARTBEAT, send=None, conn=None) -> dict | None:
-    """Stamp `path`; return (and send) the outage report when the previous stamp is more than GAP_MIN minutes old."""
+def check(now: datetime | None = None, path: Path = HEARTBEAT, send=None, conn=None, catch_up=None) -> dict | None:
+    """Stamp `path`; return (and send) the outage report when the previous stamp is more than GAP_MIN minutes old.
+    `catch_up` (default catch_up_listings) runs once on an outage."""
     now = now or datetime.now(timezone.utc)
     prev = _read(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -90,6 +112,8 @@ def check(now: datetime | None = None, path: Path = HEARTBEAT, send=None, conn=N
         return None
     cost = missed(prev, now)
     text = message(prev, now, cost)
+    if (catch_up or catch_up_listings)(now):
+        text += "\nToday's listing snapshot was missing and has been recorded now."
     if send is None:
         import notify
         send = lambda body: notify.notify("Stockbot2000: server was offline", body)
