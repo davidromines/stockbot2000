@@ -183,7 +183,6 @@ run "[5d/10] Kalman pair step" $PY kalman_pair.py --step
 # 5. The daily book: best candidate from every system, sell signals on open
 #    picks, and both recorded so the forward record builds itself.
 run "[6/10] Daily book" $PY daily_picks.py --report --record
-$PY daily_picks.py --report --record > data/daily_book.txt 2>/dev/null || true
 
 # 6. Where every fund stands. Runs from the database, because cron holds no
 #    broker credentials — share counts come from the recorded fills, so the
@@ -323,13 +322,12 @@ run "[10/10] Backup" $PY backup.py
 # 6. Tell someone. A report nobody reads is worth the same as no report, and
 #    a FAILURE nobody hears about is how this project lost eight days of price
 #    data and three hours of a stalled search without noticing.
-$PY orders.py --build > data/orders_today.txt 2>/dev/null || true
+#    Retired 2026-12-07 (owner approved the audit's list): the manual-order slate (orders.py --build +
+#    notify.py --slate) and the fund-standings message. Orders have been placed by the slot trader since 2026-09-24,
+#    so the slate told the owner to place September's trades by hand every night. The daily image report
+#    (daily_snapshot.py, 21:12 UTC) is the success message; a failure still alerts below.
 if [ "$fail" -eq 0 ]; then
     say "Daily capture complete"
-    $PY notify.py --slate >/dev/null 2>&1 || true
-    # Orders first, then standings: the slate is the actionable message and
-    # should not be the second thing read on a phone.
-    $PY fund_report.py --live data/live.json --notify >/dev/null 2>&1 || true
 else
     say "Daily capture finished WITH FAILURES — see above"
     $PY notify.py --alert "Daily capture FAILED. Check logs/daily.log — the symbol directory step is the one that must not be missed, because a skipped day loses that day's delistings permanently." >/dev/null 2>&1 || true
