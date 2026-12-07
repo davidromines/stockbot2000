@@ -93,6 +93,11 @@ in a new session for anything touching orders.
   `slots/basket-live` (basket slots in LIVE) and branch `slots/release-negative-paper` (the review's B4: release a
   holder whose own paper record has >= 20 closed trades and a negative net at the monthly review; Jan 4 would release
   slot 4). Merge: `git merge --ff-only <branch>` outside market hours (the second one is a normal merge).
+- **Verified at the 12-07 open (14:35 UTC):** SSO and SPY sold at the first pass ("held past its session"); OVV sold
+  on its 21-session time exit (+$0.50); slot 1 bought CRC ($20, 6x stop $35.07, -22%); stops checked at 6x (NTLA
+  $4.84, PANW $312.18); reconciled OK. Also overnight: the Runner service starts every 10 min in market hours (back
+  within 10 min after a crash); outage_check catches up a missed listing snapshot; status and Telegram /positions
+  list every position; shares no slot bought are reported (alert only). Nightly run 12-07: no failures, 1 h 55 min.
 - **Open:** value_score experiment can never complete (value_fund.py supports one fund; two weightings never ran);
   Kalman restatement one session late (10 trades); CDNS order left SUBMITTED by the 12-04 crash (never reached
   Robinhood; resolve_pending skips orders without a broker id).
