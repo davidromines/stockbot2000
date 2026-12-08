@@ -129,11 +129,14 @@ def open_positions(conn, mode: str) -> dict:
     return out
 
 
-def entries_allowed(cfg: dict | None, mode: str) -> bool:
-    """Whether the medium-term slots may BUY in `mode` (config.yaml slots.entry_modes; absent = every mode). Exits never
-    depend on it. Owner 2026-12-08: "stop real money on swing" -> LIVE left out; the Intraday Runners are separate."""
+def entries_allowed(cfg: dict | None, mode: str, slot: int | None = None) -> bool:
+    """Whether the medium-term slots may BUY in `mode` (config.yaml slots.entry_modes; absent = every mode); a slot the
+    owner pinned (slots.pinned) always may. Exits never depend on it. Owner 2026-12-08: "stop real money on swing" ->
+    LIVE left out, then the Nasdaq and Energy switching funds pinned to slots 1 and 4 to trade real money."""
     modes = ((cfg or {}).get("slots") or {}).get("entry_modes")
-    return modes is None or mode.upper() in [str(m).upper() for m in modes]
+    if modes is None or mode.upper() in [str(m).upper() for m in modes]:
+        return True
+    return slot is not None and int(slot) in slots.pinned(cfg)
 
 
 def basket_cfg(cfg: dict | None, mode: str) -> dict | None:
@@ -897,12 +900,15 @@ def trade(conn, cfg, mode: str, provider) -> list:
     import killswitch as ks
     if ks.global_engaged():
         return results                      # emergency handled in monitor(); no entries
-    if not entries_allowed(cfg, mode):
-        # Owner 2026-12-08: no real-money swing buys. Stops, time limits, strategy exits, reconciliation and the Runner
-        # backstop above all still run; held positions leave by their own rules.
-        results.append({"slot": "-", "action": "NONE", "status": "no_action",
+    blocked = [s_ for s_ in cands_by_slot if not entries_allowed(cfg, mode, s_)]
+    if blocked:
+        # Owner 2026-12-08: no real-money swing buys outside the pinned slots. Stops, time limits, strategy exits,
+        # reconciliation and the Runner backstop above all still run; held positions leave by their own rules.
+        results.append({"slot": ",".join(str(s_) for s_ in blocked), "action": "NONE", "status": "no_action",
                         "reason": f"medium-term entries are off in {mode} (slots.entry_modes)"})
-        return results
+        cands_by_slot = {s_: v for s_, v in cands_by_slot.items() if s_ not in blocked}
+        if not cands_by_slot:
+            return results
     wait = entry_wait(cfg)
     if wait:
         results.append({"slot": "-", "action": "NONE", "reason": wait, "status": "waiting"})
@@ -938,7 +944,7 @@ def trade(conn, cfg, mode: str, provider) -> list:
         cands, g = cands_by_slot[slot]
         picks = [str(t) for t in cands["ticker"] if str(t) not in taken][:MAX_TRIES] if len(cands) else []
         buyer = h
-        if not picks:
+        if not picks and slot not in slots.pinned(cfg):    # a pinned slot trades only its owner's strategy
             # Owner, 2026-09-28: the slot's own strategy has no buy signal, so the best
             # eligible strategy not in a slot that does fills it (the reassessment's
             # stand-in list). The position belongs to the stand-in: its stop plan and exit
@@ -1025,7 +1031,7 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
         cands, g = cands_by_slot[slot]
         picks = [str(t) for t in cands["ticker"] if str(t) not in taken][:MAX_TRIES * 2] if len(cands) else []
         buyer = h
-        if not picks:
+        if not picks and slot not in slots.pinned(cfg):    # a pinned slot trades only its owner's strategy
             sb_ = _standin(conn, cfg, held, taken, slot, mode, used_standins)
             if sb_:
                 buyer, cands, g, picks = sb_

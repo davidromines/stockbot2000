@@ -474,6 +474,44 @@ def intraday_reserved(cfg: dict | None) -> set:
     return out
 
 
+def pinned(cfg: dict | None) -> dict:
+    """slot -> (strategy_key, version, reason) the OWNER pinned (config.yaml slots.pinned). A pinned slot is the owner's,
+    like a Runner's reserved slot: the ranking never releases, replaces, fills or counts it (owner 2026-12-08: the
+    Nasdaq and Energy switching funds, which have no backtest and so are never eligible under backtest_first)."""
+    out = {}
+    for e in (((cfg or {}).get("slots") or {}).get("pinned") or []):
+        out[int(e["slot"])] = (str(e["key"]), int(e.get("version", 1)), str(e.get("reason", "pinned by the owner")))
+    return out
+
+
+def reserved(cfg: dict | None) -> set:
+    """Slots the medium-term ranking must leave alone: the Runners' and the owner's pinned slots."""
+    return intraday_reserved(cfg) | set(pinned(cfg))
+
+
+def apply_pins(conn, cfg: dict, mode: str = "LIVE", actor: str = "owner") -> list:
+    """Give each pinned slot its pinned holder (RELEASE the old one, then ASSIGN). Idempotent: a slot already holding its
+    pin is left alone. The trader then sells the old holder's position ("slot released or reassigned") and buys the
+    pinned strategy's. Returns [(slot, key)] assigned."""
+    init(conn)
+    held, done, at = current(conn, cfg), [], _now()
+    cap = float(settings(cfg)["capital_per_slot"])
+    for slot, (key, ver, why) in sorted(pinned(cfg).items()):
+        h = held.get(slot)
+        if h and (h["strategy_key"], int(h["version"])) == (key, ver):
+            continue
+        if h:
+            conn.execute("INSERT INTO slot_assignments (at, slot_id, action, strategy_key, version, capital_usd, mode, "
+                         "reason) VALUES (?,?,?,?,?,?,?,?)",
+                         (at, slot, "RELEASE", h["strategy_key"], h["version"], None, mode, f"owner pinned the slot to {key}"))
+        conn.execute("INSERT INTO slot_assignments (at, slot_id, action, strategy_key, version, capital_usd, mode, reason, "
+                     "evidence) VALUES (?,?,?,?,?,?,?,?,?)",
+                     (at, slot, "ASSIGN", key, ver, cap, mode, f"{why} ({actor})", json.dumps({"pinned": True})))
+        done.append((slot, key))
+    conn.commit()
+    return done
+
+
 def plan(conn, cfg: dict) -> dict:
     """What the slots should be, and the releases and assignments that implies."""
     s = settings(cfg)
@@ -481,8 +519,8 @@ def plan(conn, cfg: dict) -> dict:
     held = current(conn, cfg)
     # Slots reserved for the Intraday Momentum Runner (config.yaml intraday.slots, while intraday.stage is not OFF)
     # are invisible to the medium-term machinery: never released, replaced, filled or counted here.
-    reserved = intraday_reserved(cfg)
-    held = {k: v for k, v in held.items() if k not in reserved}
+    reserved_ = reserved(cfg)              # the Runners' slots and the owner's pinned slots
+    held = {k: v for k, v in held.items() if k not in reserved_}
     ranked = assess(conn, cfg)
     by_key = {(r["strategy_key"], r["version"]): r for r in ranked}
     eligible = [r for r in ranked if r["eligible"]]
@@ -660,6 +698,7 @@ def apply(conn, cfg: dict, mode: str = "SIMULATION", actor: str = "slots") -> di
     """Record the plan. Releases first, so a slot is free before it is refilled."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
+    apply_pins(conn, cfg)                   # the owner's pinned slots first; plan() then leaves them alone
     p = plan(conn, cfg)
     s = p["settings"]
     at = _now()

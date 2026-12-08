@@ -147,7 +147,7 @@ def run(conn, cfg: dict, record: bool = False) -> dict:
         if r.get("fund_kind") in (None, "paper") and r.get("fund_id"):
             f, d = honest_forward(conn, r["fund_id"])
             r["honest_forward"], r["honest_dates"] = f, d
-    reserved = slots.intraday_reserved(cfg)
+    reserved = slots.reserved(cfg)          # Runner and owner-pinned slots
     held = {k: v for k, v in slots.current(conn, cfg).items() if k not in reserved}
     try:
         import strategy_diversity as sd
