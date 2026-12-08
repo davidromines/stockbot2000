@@ -94,10 +94,14 @@ finally:
 check("a pinned slot with no signal never asks for a stand-in", 1 not in called, called)
 
 live = load_config()
-check("live config pins slot 1 to Nasdaq only (Energy removed 12-08)",
-      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {1: "pair:nasdaq_1x"})
-check("live config: the pinned slot may buy in LIVE, the others may not",
-      st.entries_allowed(live, "LIVE", 1) and not st.entries_allowed(live, "LIVE", 4) and not st.entries_allowed(live, "LIVE", 2))
+check("live config pins Nasdaq to slot 1 and the five Lab strategies to slots 2-6 (owner 12-08)",
+      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {
+          1: "pair:nasdaq_1x", 2: "paper:4aa94ad90f91", 3: "paper:3bbab8aa2d72", 4: "paper:cb04bcd1e73a",
+          5: "paper:904909908df5", 6: "paper:b6a27e9712c6"})
+check("live config: every pinned slot may buy in LIVE", all(st.entries_allowed(live, "LIVE", s_) for s_ in range(1, 7)))
+check("live config: 6 slots of $12.50", slots.settings(live)["count"] == 6 and slots.settings(live)["capital_per_slot"] == 12.5)
+check("live config: both Runners in SHADOW (scan and log, no real orders)",
+      live["intraday"]["stage"] == "SHADOW" and live["intraday_twin"]["stage"] == "SHADOW")
 
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

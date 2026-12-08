@@ -405,8 +405,8 @@ capital:
   stocks_usd: 100.0
 
 slots:
-  count: 5
-  capital_per_slot: 20.0
+  count: 6                 # owner 2026-12-08: Nasdaq + the five Lab strategies, ~$12.50 each (was 5 x $20)
+  capital_per_slot: 12.5
   # Owner 2026-12-08: "stop real money on swing". Medium-term slots BUY only in the modes listed (slot_trader.
   # entries_allowed); LIVE left out, so no new real-money swing positions. LIVE still runs stops, time limits, strategy
   # exits, reconciliation and the Runner backstop, so held positions leave by their own rules. SIMULATION keeps trading
@@ -420,6 +420,14 @@ slots:
   # (slots.pair_risk) lifted to 6x by wide_stop. Remove an entry to unpin.
   pinned:
     - {slot: 1, key: "pair:nasdaq_1x", version: 1, reason: "owner pinned the Nasdaq switching fund (2026-12-08)"}
+    # Owner 2026-12-08 "implement these in real money": the five Lab strategies whose own paper record since 09-28 is
+    # above zero in both halves (reports/what_is_profitable_2026-12-08.md). Each slot holds up to 4 of the strategy's
+    # current picks (basket), with the strategy's OWN stop, take-profit and time limit (wide_stop.skip_pinned).
+    - {slot: 2, key: "paper:4aa94ad90f91", version: 1, reason: "owner: Lab 94f5c5 (143 trades, +2.61%/trade on paper)"}
+    - {slot: 3, key: "paper:3bbab8aa2d72", version: 1, reason: "owner: Lab 64fab4 (51 trades, +3.71%/trade on paper)"}
+    - {slot: 4, key: "paper:cb04bcd1e73a", version: 1, reason: "owner: Lab d47b08 (60 trades, +2.76%/trade on paper)"}
+    - {slot: 5, key: "paper:904909908df5", version: 1, reason: "owner: Lab 599684 (89 trades, +1.93%/trade on paper)"}
+    - {slot: 6, key: "paper:b6a27e9712c6", version: 1, reason: "owner: Lab 757dd5 (142 trades, +1.05%/trade on paper)"}
     # slot 4 (Energy switching) removed by the owner later 12-08: pair_stop_study_v1 found the rule lost ~28%/yr from 2020
   max_per_family: 1   # owner 2026-09-28: one slot per strategy family (was 4; two earnings-surprise variants at corr 0.65 got in)
   # Owner's rule 2026-09-24: slots always hold the top five of the ranking;
@@ -499,6 +507,7 @@ slots:
   wide_stop:
     atr_multiple: 6.0
     scope: all
+    skip_pinned: true          # pinned slots keep the stops they were tested with (owner 2026-12-08)
     tested: [fx_debt_reduction_4359570578@v1, fx_debt_reduction_a2ac40f426@v1, fx_earnings_surprise_256905046a@v1,
              fx_earnings_surprise_6c4be67022@v1, fx_earnings_surprise_a3aaef9318@v1, fx_earnings_surprise_a3b8ebfe6f@v1,
              fx_earnings_surprise_bca872a46e@v1, fx_earnings_surprise_ca5b972d65@v1, fx_earnings_surprise_df32f2eb93@v2,
@@ -577,7 +586,7 @@ ranking:
 # config/risk.yaml allow_intraday: true). To stop it: stage: SHADOW or OFF here, or touch data/KILL_SWITCH.
 # The v0 entry rule is PRE-DECLARED and UNCALIBRATED (intraday_momentum.py); the plan's evidence gates are waived by the owner.
 intraday:
-  stage: LIVE
+  stage: SHADOW                       # owner 2026-12-08: Runners off real money (124 trades, -$0.20); still scan and log
   slots: [3]                           # slot 5 moved to the twin-ETF Runner (owner 2026-10-16); the stock Runner keeps slot 3
   position_dollars: 5.0                # owner 2026-10-19: $5 a trade (was $20) so ~$21 of buying power funds several Runner trades
   max_entries_per_session: 3
@@ -602,7 +611,7 @@ intraday:
 # whichever leg of a pair is trending (the bull leg when the index breaks up, the inverse leg when it breaks down) and never
 # shorts. v0, pre-declared, uncalibrated. Same stage switch: OFF | SHADOW | LIVE (LIVE also needs risk.yaml allow_intraday).
 intraday_twin:
-  stage: LIVE
+  stage: SHADOW                       # owner 2026-12-08: Runners off real money (124 trades, -$0.20); still scan and log
   slots: [5]
   position_dollars: 5.0                # owner 2026-10-19: $5 a trade (was $20)
   max_entries_per_session: 3
