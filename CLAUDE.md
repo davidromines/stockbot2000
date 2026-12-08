@@ -74,6 +74,17 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
+### 2026-12-08 — REAL-MONEY SWING BUYS STOPPED (owner: "stop real money on swing"); START HERE
+
+- `config.yaml slots.entry_modes: [SIMULATION, SHADOW]` (`slot_trader.entries_allowed`): the medium-term slots buy
+  nothing in LIVE. LIVE still runs stops (6x ATR), time limits, strategy exits, reconciliation and the Runner backstop,
+  so CRC, NTLA and PANW leave by their own rules. SIMULATION keeps trading the slots on paper. Add LIVE to resume.
+- The Intraday Runners stay LIVE at $5 a trade (124 live trades, -$0.20; prospective test interim -0.086%/signal,
+  t -2.31, decides at 30 sessions, about 12-11).
+- Why: the owner asked "is it working or not?" — the account is -13% since launch vs SPY -5%; the swing slots lost
+  $13.89 on 27 closed trades; `forward_families_prospective` FAILED 0 of 8.
+- Merged by the owner earlier 12-08: baskets in LIVE (now moot for buys) and the negative-paper release rule.
+
 ### 2026-12-07 night — overnight work (owner: "you have approval… keep working all night"); START HERE
 
 - **Verdict:** `forward_families_prospective` reached its evaluation date and was recorded COMPLETE: **0 of 8 families
