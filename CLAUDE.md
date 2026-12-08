@@ -84,6 +84,14 @@ in a new session for anything touching orders.
 - Why: the owner asked "is it working or not?" — the account is -13% since launch vs SPY -5%; the swing slots lost
   $13.89 on 27 closed trades; `forward_families_prospective` FAILED 0 of 8.
 - Merged by the owner earlier 12-08: baskets in LIVE (now moot for buys) and the negative-paper release rule.
+- **Later 12-08 (owner): the Nasdaq and Energy switching funds PINNED to real-money slots 1 and 4** (`slots.pinned`,
+  `slots.apply_pins`; the ranking never touches a pinned slot; pinned slots may buy in LIVE; no stand-ins). CRC and PANW
+  are sold at the next live pass; slot 1 buys PSQ; slot 4 waits in cash while Energy holds ERY (under the $100M floor;
+  owner: wait for ERX). NTLA stays in slot 2.
+- **`pair_stop_study_v1` COMPLETE** (`reports/pair_stop_study_2026-12-08.md`): the funds have no stop; the slot adds a
+  fixed 3x ATR stop, lifted to 6x. Nasdaq: no stop variant beats the live 6x in both periods (fund +7.4%/+7.1% a year;
+  trailing stops worse). Energy: the rule made 0%/yr in 2010-2019 and LOST 28%/yr from 2020 (98% drawdown) under every
+  stop; "trailing 8x" passes on a 0.2-point difference. Told the owner; unpinning Energy is the owner's call.
 
 ### 2026-12-07 night — overnight work (owner: "you have approval… keep working all night"); START HERE
 
