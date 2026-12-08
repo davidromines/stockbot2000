@@ -130,18 +130,20 @@ def main():
         tb.poll(conn, creds, seconds=0.2, get_updates=fake_get, reply=reply)
         check("re-run skips handled updates", seen[-1] == 42)
 
-        # /positions renders slot_trader.open_positions' real shape ({slot: position}).
+        # /positions renders the real position shape, whichever view the live config selects: one per slot
+        # (open_positions, {slot: position}) or every position (positions_list, a list; baskets in LIVE since 12-08).
         import slot_trader
-        real_op = slot_trader.open_positions
-        slot_trader.open_positions = lambda c, m: {1: {"slot_id": 1, "symbol": "SNDK", "quantity": 0.01069,
-                                                      "price": 1801.6}}
+        real_op, real_pl = slot_trader.open_positions, slot_trader.positions_list
+        pos = {"slot_id": 1, "symbol": "SNDK", "quantity": 0.01069, "price": 1801.6, "strategy_key": "fx_a"}
+        slot_trader.open_positions = lambda c, m: {1: pos}
+        slot_trader.positions_list = lambda c, m: [pos]
         try:
             upd = {"update_id": 99, "message": {"message_id": 1, "date": int(time.time()),
                                                  "chat": {"id": 555}, "from": {"id": 555}, "text": "/positions"}}
             out = tb.handle(conn, upd, creds, reply=lambda t: None)
             check("/positions lists the real position dict", "slot 1 SNDK 0.01069 @ 1801.6" in (out or ""), out)
         finally:
-            slot_trader.open_positions = real_op
+            slot_trader.open_positions, slot_trader.positions_list = real_op, real_pl
         check("the bot token never reaches a log line",
               tb._scrub("HTTPSConnectionPool: /botSECRET123/getUpdates", {"token": "SECRET123"}).count("SECRET123") == 0)
     finally:
