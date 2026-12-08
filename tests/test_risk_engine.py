@@ -54,9 +54,13 @@ held = {**PORTFOLIO, "positions": {"AAPL": {"value": 25.0}}}
 r = E.validate(sig(), held, GOOD_QUOTE, {})
 check("position already at cap is rejected", not r.approved, str(r.reasons))
 
-full = {**PORTFOLIO, "positions": {f"S{i}": {"value": 20.0} for i in range(5)}}
-r = E.validate(sig(), full, GOOD_QUOTE, {})
-check("open-position cap enforced", not r.approved, str(r.reasons))
+# The cap's mechanism, on a cap of its own: production's max_open_positions is the owner's setting (24 since 2026-12-08).
+E5 = RiskEngine({**LIMITS, "max_open_positions": 5})
+full = {**PORTFOLIO, "positions": {f"S{i}": {"value": 2.0} for i in range(5)}}
+r = E5.validate(sig(), full, GOOD_QUOTE, {})
+check("open-position cap enforced", not r.approved and any("position" in x.lower() for x in r.reasons), str(r.reasons))
+r = E5.validate(sig(), {**full, "positions": {f"S{i}": {"value": 2.0} for i in range(4)}}, GOOD_QUOTE, {})
+check("one under the cap is allowed", r.approved, str(r.reasons))
 
 broke = {**PORTFOLIO, "buying_power": 0.50}
 r = E.validate(sig(), broke, GOOD_QUOTE, {})
