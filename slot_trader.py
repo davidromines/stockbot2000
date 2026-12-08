@@ -129,6 +129,13 @@ def open_positions(conn, mode: str) -> dict:
     return out
 
 
+def entries_allowed(cfg: dict | None, mode: str) -> bool:
+    """Whether the medium-term slots may BUY in `mode` (config.yaml slots.entry_modes; absent = every mode). Exits never
+    depend on it. Owner 2026-12-08: "stop real money on swing" -> LIVE left out; the Intraday Runners are separate."""
+    modes = ((cfg or {}).get("slots") or {}).get("entry_modes")
+    return modes is None or mode.upper() in [str(m).upper() for m in modes]
+
+
 def basket_cfg(cfg: dict | None, mode: str) -> dict | None:
     """Stage AD2.1/AD3.1 (owner H6/H7a, 2026-10-19): the basket settings when `mode` trades slots as baskets, else None.
     config.yaml slots.basket: {k, weighting: inverse_vol | equal, min_dollars, modes: [...]}. A mode not listed keeps
@@ -890,6 +897,12 @@ def trade(conn, cfg, mode: str, provider) -> list:
     import killswitch as ks
     if ks.global_engaged():
         return results                      # emergency handled in monitor(); no entries
+    if not entries_allowed(cfg, mode):
+        # Owner 2026-12-08: no real-money swing buys. Stops, time limits, strategy exits, reconciliation and the Runner
+        # backstop above all still run; held positions leave by their own rules.
+        results.append({"slot": "-", "action": "NONE", "status": "no_action",
+                        "reason": f"medium-term entries are off in {mode} (slots.entry_modes)"})
+        return results
     wait = entry_wait(cfg)
     if wait:
         results.append({"slot": "-", "action": "NONE", "reason": wait, "status": "waiting"})
