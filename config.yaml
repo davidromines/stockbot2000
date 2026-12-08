@@ -440,11 +440,16 @@ slots:
   # capital split by inverse volatility (equal risk per name at an ATR stop). Runs in the modes listed. SIMULATION is the
   # shadow; LIVE is added after the 20-session freeze (H4) and the basket's shadow record, by the owner. Reports that read
   # one position per slot (live_pnl, daily_snapshot, eod_report) must be checked before LIVE is listed.
+  # LIVE added 2026-12-07 (owner's H6 choice of 10-19, the freeze over, the owner's approval of the open changes): the
+  # SIMULATION baskets ran from 11-05 without a mechanical fault (7 closed, +$0.18 on $29: too few to judge returns).
+  # Single-name positions held today keep their slot until their own exit; the slot then refills as a basket. With
+  # 6x ATR stops (wide_stop below) a basket name of ~$5 risks about a quarter of what a $20 single name does.
+  # Remove LIVE from modes to go back to one name per slot.
   basket:
     k: 4
     weighting: inverse_vol
     min_dollars: 1.0            # Robinhood's fractional minimum
-    modes: [SIMULATION]
+    modes: [SIMULATION, LIVE]
   # Stage AD3.4 (owner H7b): no purchase may lift the medium-term book's dollar-weighted beta to SPY above this (all
   # modes, LIVE included: a risk limit that only ever refuses a purchase). Intraday Runner positions are not counted.
   book:
