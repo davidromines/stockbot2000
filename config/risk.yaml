@@ -34,7 +34,7 @@ max_trade_dollars: 25.0          # one order
 max_position_dollars: 25.0       # one symbol, total
 max_position_percent: 30.0       # one symbol as % of portfolio
 max_portfolio_exposure: 100.0    # % of equity that may be deployed
-max_open_positions: 5
+max_open_positions: 24           # owner 2026-12-08: 6 slots x up to 4 stocks (the plan the owner chose); was 5. Dollars unchanged (~$75)
 
 # --- loss limits -----------------------------------------------------------
 # Breaching either trips a kill switch; see killswitch.py. They are checked
