@@ -23,6 +23,6 @@ a, why = ar.check_buy({"equity": 84.0, "buying_power": 50.0, "unsettled_proceeds
 check("a cash account's settled-funds rule is untouched by the switch", a == 5.0)
 lim = yaml.safe_load(open("config/risk.yaml"))
 check("production risk.yaml has the switch off", lim.get("enforce_day_trade_limit") is False)
-check("other risk limits are untouched", lim["max_daily_loss_dollars"] == 15.0 and lim["max_drawdown_percent"] == 35.0 and lim["max_open_positions"] == 5)
+check("other risk limits are untouched", lim["max_daily_loss_dollars"] == 15.0 and lim["max_drawdown_percent"] == 35.0 and lim["max_open_positions"] == 24)   # 24: owner 2026-12-08 (6 slots x 4)
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)
