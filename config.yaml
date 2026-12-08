@@ -412,6 +412,15 @@ slots:
   # exits, reconciliation and the Runner backstop, so held positions leave by their own rules. SIMULATION keeps trading
   # the slots on paper. The Intraday Runners (intraday.stage / intraday_twin.stage) are separate. Add LIVE to resume.
   entry_modes: [SIMULATION, SHADOW]
+  # Owner 2026-12-08: "turn those into real money slots and start trading them" — the two bull/bear switching funds
+  # that made money on paper (09-16 -> 12-04: Nasdaq +3.5%, Energy +3.4%, one switch each). A pinned slot belongs to
+  # the owner: the ranking never releases, replaces or refills it (slots.reserved), it may buy in LIVE although
+  # swing buys are off, it never takes a stand-in, and it keeps the ordinary risk checks: Energy waits in cash while
+  # its fund holds ERY (fund size $47M, under the $100M minimum; owner: wait for ERX). Stop: the slot's 3x ATR
+  # (slots.pair_risk) lifted to 6x by wide_stop. Remove an entry to unpin.
+  pinned:
+    - {slot: 1, key: "pair:nasdaq_1x", version: 1, reason: "owner pinned the Nasdaq switching fund (2026-12-08)"}
+    - {slot: 4, key: "pair:energy_2x", version: 1, reason: "owner pinned the Energy switching fund (2026-12-08)"}
   max_per_family: 1   # owner 2026-09-28: one slot per strategy family (was 4; two earnings-surprise variants at corr 0.65 got in)
   # Owner's rule 2026-09-24: slots always hold the top five of the ranking;
   # paper evidence moves strategies up and down continuously. A holder is
