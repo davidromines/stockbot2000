@@ -66,6 +66,8 @@ LINE_NIGHT="30 22 * * * cd $DIR && ! pgrep -f '[f]actory_pipeline.py --run' >/de
 LINE_INTRADAY="*/10 13-20 * * 1-5 cd $DIR && flock -n /tmp/stockbot2000_intraday.lock ./venv/bin/python intraday_runner.py --serve >> $DIR/logs/intraday_runner.log 2>&1"
 LINE_INTRADAY_OLD="20 13,14 * * 1-5 cd $DIR && flock -n /tmp/stockbot2000_intraday.lock ./venv/bin/python intraday_runner.py --serve >> $DIR/logs/intraday_runner.log 2>&1"
 LINE_OUTAGE="* * * * * cd $DIR && ./venv/bin/python outage_check.py >> $DIR/logs/outage_check.log 2>&1"
+# Owner 2026-12-08: the real-money report on the pinned strategies after Friday's close (16:20 ET in winter).
+LINE_LABREPORT="20 21 * * 5 cd $DIR && ./venv/bin/python lab_live_report.py --send >> $DIR/logs/lab_live_report.log 2>&1"
 TAG="slot_trader.py --auto"
 TAG_CC="monitor.py --serve"
 case "${1:---status}" in
@@ -73,7 +75,7 @@ case "${1:---status}" in
     # replaced schedules are removed first, so an old line never runs beside its successor
     crontab -l 2>/dev/null | grep -qF "$LINE_INTRADAY_OLD" && \
       crontab -l 2>/dev/null | grep -vF "$LINE_INTRADAY_OLD" | crontab - && echo "removed old: ${LINE_INTRADAY_OLD:0:40}..."
-    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_NIGHT" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE"; do
+    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_NIGHT" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LABREPORT"; do
       if crontab -l 2>/dev/null | grep -qF "$L"; then echo "already installed: ${L:0:60}..."; else
         (crontab -l 2>/dev/null; echo "$L") | crontab - && echo "installed: $L"; fi
     done ;;
