@@ -407,6 +407,11 @@ capital:
 slots:
   count: 5
   capital_per_slot: 20.0
+  # Owner 2026-12-08: "stop real money on swing". Medium-term slots BUY only in the modes listed (slot_trader.
+  # entries_allowed); LIVE left out, so no new real-money swing positions. LIVE still runs stops, time limits, strategy
+  # exits, reconciliation and the Runner backstop, so held positions leave by their own rules. SIMULATION keeps trading
+  # the slots on paper. The Intraday Runners (intraday.stage / intraday_twin.stage) are separate. Add LIVE to resume.
+  entry_modes: [SIMULATION, SHADOW]
   max_per_family: 1   # owner 2026-09-28: one slot per strategy family (was 4; two earnings-surprise variants at corr 0.65 got in)
   # Owner's rule 2026-09-24: slots always hold the top five of the ranking;
   # paper evidence moves strategies up and down continuously. A holder is
