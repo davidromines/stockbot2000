@@ -223,6 +223,8 @@ def main(argv=None) -> int:
     if not e:
         er.create(conn, EXPERIMENT, HYPOTHESIS, "Claude (owner request 2026-12-08)", SPEC)
         er.register(conn, EXPERIMENT)
+    if er.get(conn, EXPERIMENT)["status"] == er.REGISTERED:
+        er.start(conn, EXPERIMENT)           # REGISTERED -> RUNNING; complete() needs RUNNING
     rows = run(conn, cfg)
     v = verdicts(rows)
     text = render(rows, v)
