@@ -1,5 +1,9 @@
 # PROJECT_STATUS
 
+**2026-12-08: real-money swing buys stopped (owner).** The medium-term slots no longer buy with real money
+(`slots.entry_modes`); the three held stocks leave by their own stops and exit rules, and the slots keep trading on
+paper in SIMULATION. The Intraday Runners stay live at $5 a trade (124 trades, -$0.20).
+
 **2026-12-07 (night):** the pre-registered strategy-family test (`forward_families_prospective`) is COMPLETE: **0 of 8
 families pass**, all negative and below SPY. Merged overnight: a 5-session re-entry cooldown after a stop; reconciliation
 that ignores an order in flight; the monitor sees every open position (two Runner ETFs bought after the 11-27 early
