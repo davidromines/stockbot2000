@@ -654,6 +654,8 @@ def _widen(plan: list, pos, cfg) -> list:
     mult = w.get("atr_multiple")
     if not mult:
         return plan
+    if w.get("skip_pinned") and pos.get("slot_id") is not None and int(pos["slot_id"]) in slots.pinned(cfg):
+        return plan                          # an owner-pinned slot keeps the stops its strategy was tested with
     if w.get("scope", "tested") != "all" and f"{pos['strategy_key']}@v{pos['version']}" not in set(w.get("tested") or []):
         return plan
     return [dict(r, atr_multiple=max(float(r["atr_multiple"]), float(mult))) if r.get("type") == "atr" else r

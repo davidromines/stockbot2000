@@ -47,10 +47,18 @@ pos_open = {"strategy_key": TESTED, "version": 1, "stop_plan": plan + [{"type": 
 check("_plan_now widens an open position", st._plan_now(None, pos_open, cfg)[0]["atr_multiple"] == 6.0)
 check("_plan_now without cfg is unchanged", st._plan_now(None, pos_open)[0]["atr_multiple"] == 3.0)
 
+pin_cfg = {"slots": {"wide_stop": {"atr_multiple": 6.0, "scope": "all", "skip_pinned": True},
+                     "pinned": [{"slot": 2, "key": "paper:x", "version": 1}]}}
+check("skip_pinned: a pinned slot keeps its own tested stop",
+      st._widen(plan, {"strategy_key": "paper:x", "version": 1, "slot_id": 2}, pin_cfg) == plan)
+check("skip_pinned: an unpinned slot is still widened",
+      st._widen(plan, {"strategy_key": "fx_y", "version": 1, "slot_id": 3}, pin_cfg)[0]["atr_multiple"] == 6.0)
+
 live = (load_config().get("slots") or {}).get("wide_stop") or {}
 want = sorted(stop_adopt.winners(rsw.rows()))
 check("config lists exactly the strategies whose 6x cell was adoptable", sorted(live.get("tested") or []) == want and len(want) == 17)
-check("config is 6x for every holder (owner 2026-12-07)", live.get("atr_multiple") == 6.0 and live.get("scope") == "all")
+check("config is 6x for every unpinned holder (owner 2026-12-07/08)", live.get("atr_multiple") == 6.0
+      and live.get("scope") == "all" and live.get("skip_pinned") is True)
 
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)
