@@ -94,10 +94,10 @@ finally:
 check("a pinned slot with no signal never asks for a stand-in", 1 not in called, called)
 
 live = load_config()
-check("live config pins slot 1 to Nasdaq and slot 4 to Energy",
-      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {1: "pair:nasdaq_1x", 4: "pair:energy_2x"})
-check("live config: pinned slots may buy in LIVE, the others may not",
-      st.entries_allowed(live, "LIVE", 1) and st.entries_allowed(live, "LIVE", 4) and not st.entries_allowed(live, "LIVE", 2))
+check("live config pins slot 1 to Nasdaq only (Energy removed 12-08)",
+      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {1: "pair:nasdaq_1x"})
+check("live config: the pinned slot may buy in LIVE, the others may not",
+      st.entries_allowed(live, "LIVE", 1) and not st.entries_allowed(live, "LIVE", 4) and not st.entries_allowed(live, "LIVE", 2))
 
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

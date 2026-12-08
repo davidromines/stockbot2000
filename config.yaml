@@ -420,7 +420,7 @@ slots:
   # (slots.pair_risk) lifted to 6x by wide_stop. Remove an entry to unpin.
   pinned:
     - {slot: 1, key: "pair:nasdaq_1x", version: 1, reason: "owner pinned the Nasdaq switching fund (2026-12-08)"}
-    - {slot: 4, key: "pair:energy_2x", version: 1, reason: "owner pinned the Energy switching fund (2026-12-08)"}
+    # slot 4 (Energy switching) removed by the owner later 12-08: pair_stop_study_v1 found the rule lost ~28%/yr from 2020
   max_per_family: 1   # owner 2026-09-28: one slot per strategy family (was 4; two earnings-surprise variants at corr 0.65 got in)
   # Owner's rule 2026-09-24: slots always hold the top five of the ranking;
   # paper evidence moves strategies up and down continuously. A holder is
