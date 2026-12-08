@@ -4,8 +4,8 @@
 families pass**, all negative and below SPY. Merged overnight: a 5-session re-entry cooldown after a stop; reconciliation
 that ignores an order in flight; the monitor sees every open position (two Runner ETFs bought after the 11-27 early
 close had been held unmanaged since 11-30 and are sold at Monday's first pass); the Runner stops entering before an
-early close; an outage message after any server restart. Prepared for the owner, not merged: basket slots in LIVE and
-the monthly-review release of holders with a negative paper record.
+early close; an outage message after any server restart. Merged by the owner on 12-08: basket slots in LIVE (single names held today keep their slot until
+their own exit) and the monthly-review release of holders with a negative paper record (first review 2027-01-04).
 
 **2026-12-07:** 6x ATR stops are live on every medium-term slot (owner; `slots.wide_stop`), the open positions
 included (OVV stop -23% of entry, NTLA -51%, PANW -33%). A second unclean VM stop, Fri 12-04 15:46 UTC to Mon 12-07
