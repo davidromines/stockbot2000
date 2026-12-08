@@ -89,7 +89,7 @@ in a new session for anything touching orders.
   alert removed (a 63-day-old login still refreshes; a failed refresh alerts); nightly manual-order slate and fund
   messages retired, daily book runs once; congress loader logs failures and stops retrying after 30 days; three dead
   scripts deleted; two unenforced factory config keys removed.
-- **Prepared, NOT merged (owner merges; the auto-mode check blocked merging LIVE baskets):** branch
+- **MERGED BY THE OWNER 2026-12-08 03:15 UTC (were prepared overnight; the auto-mode check had blocked Claude):** branch
   `slots/basket-live` (basket slots in LIVE) and branch `slots/release-negative-paper` (the review's B4: release a
   holder whose own paper record has >= 20 closed trades and a negative net at the monthly review; Jan 4 would release
   slot 4). Merge: `git merge --ff-only <branch>` outside market hours (the second one is a normal merge).
