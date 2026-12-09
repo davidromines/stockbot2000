@@ -497,6 +497,11 @@ slots:
   # too (slot_trader._widen). Intraday Runners are not touched. scope: tested = only the strategies listed (their 6x
   # paper copies have run since 10-22, research only); all = every holder. atr_multiple: null turns it off.
   # Owner chose `all` (2026-12-07), knowing NTLA's strategy showed no clear gain and its stop moves to -51% of entry.
+  # Owner 2026-12-09 ("fix this"): owner slots (pinned + profit rotation) judge stops, take-profits and time limits on
+  # the daily CLOSE and sell at the next open, exactly as the paper record that earned them; a midday dip or spike
+  # decides nothing. Safety net on the live price: a fall of emergency_stop_multiple x the stop distance sells at once.
+  close_basis_exits: true
+  emergency_stop_multiple: 2.0
   wide_stop:
     atr_multiple: 6.0
     scope: all
