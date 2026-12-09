@@ -189,13 +189,41 @@ def _monitor_positions(conn, cfg, mode: str) -> list:
     return out
 
 
+_BETA_CACHE: dict = {}
+
+
 def _beta(conn, symbol: str) -> float | None:
+    """The stored beta (risk_metrics, common stocks), else one MEASURED from the symbol's own last 252 daily closes
+    against SPY (at least 60 shared sessions), else None. risk_metrics holds no ETF betas, so before 2026-12-09 every
+    ETF fell to assume_unknown_beta 1.5: the cap refused PSQ, an inverse ETF whose beta is about -1, as if it raised the
+    book's beta (the pinned Nasdaq slot could not buy on 12-08)."""
+    if symbol in _BETA_CACHE:
+        return _BETA_CACHE[symbol]
     try:
         r = conn.execute("SELECT beta FROM risk_metrics WHERE ticker=? AND beta IS NOT NULL ORDER BY date DESC LIMIT 1",
                          (symbol,)).fetchone()
     except sqlite3.Error:
+        r = None
+    out = float(r[0]) if r else _measured_beta(conn, symbol)
+    _BETA_CACHE[symbol] = out
+    return out
+
+
+def _measured_beta(conn, symbol: str, n: int = 252, min_n: int = 60) -> float | None:
+    try:
+        rows = conn.execute("SELECT a.close, b.close FROM prices a JOIN prices b ON b.date = a.date AND b.ticker='SPY' "
+                            "WHERE a.ticker=? AND a.close > 0 AND b.close > 0 ORDER BY a.date DESC LIMIT ?",
+                            (symbol, n + 1)).fetchall()
+    except sqlite3.Error:
         return None
-    return float(r[0]) if r else None
+    if len(rows) < min_n + 1:
+        return None
+    rows = rows[::-1]
+    x = [rows[i][1] / rows[i - 1][1] - 1 for i in range(1, len(rows))]
+    y = [rows[i][0] / rows[i - 1][0] - 1 for i in range(1, len(rows))]
+    mx, my = sum(x) / len(x), sum(y) / len(y)
+    var = sum((v - mx) ** 2 for v in x)
+    return None if var <= 0 else sum((a - mx) * (b - my) for a, b in zip(x, y)) / var
 
 
 def beta_block(conn, cfg, held_positions: list, symbol: str, dollars: float) -> str | None:
