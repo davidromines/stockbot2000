@@ -74,7 +74,26 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-08 — REAL-MONEY SWING BUYS STOPPED (owner: "stop real money on swing"); START HERE
+### 2026-12-09 — FIVE LAB STRATEGIES + NASDAQ TRADE REAL MONEY (pinned slots); Friday report scheduled; START HERE
+
+- **Owner 2026-12-08:** "implement these in real money" and chose 6 slots x $12.50 (`slots.count` 6). Pinned
+  (`slots.pinned`): slot 1 `pair:nasdaq_1x`; slots 2-6 Lab 94f5c5 `paper:4aa94ad90f91`, Lab 64fab4 `paper:3bbab8aa2d72`,
+  Lab d47b08 `paper:cb04bcd1e73a`, Lab 599684 `paper:904909908df5`, Lab 757dd5 `paper:b6a27e9712c6` (v1). Why these:
+  `reports/what_is_profitable_2026-12-08.md` (own paper records since 09-28 above zero in both halves; nothing that
+  day-trades is profitable). Each slot is a basket of up to 4 current picks with the strategy's OWN stop, take-profit
+  and time limit (`wide_stop.skip_pinned`). Energy switching was pinned then removed (`pair_stop_study_v1`: lost ~28%/yr
+  from 2020). `config/risk.yaml max_open_positions` 24 (was 5; dollars unchanged). Runners: `stage: SHADOW` (no real
+  orders; still scan and log, so `intraday_runner_v0_prospective` keeps accruing). Swing buys stay off for unpinned
+  slots (`slots.entry_modes`).
+- **Owner rule (memory):** profitable = net > 0.00%; never compare with the S&P/SPY.
+- **Friday report:** `lab_live_report.py --send`, cron Fridays 21:20 UTC; first one 2026-12-11 (the owner raises funding if
+  the strategies are profitable). Every real fill per pinned strategy since 12-08, open positions at their last mark.
+- **12-08 (day one):** CRC, NTLA, PANW sold; slot 3 IONS, slot 4 DOX/HLIO/XPEL, slot 5 NBIS/HOOD/IREN/ASTS (ASTS hit its
+  +3.2% take-profit). Slots 1 and 2 bought nothing: **bug fixed 12-09** — the book beta cap assumed 1.5 for every ETF
+  (risk_metrics stores stock betas only), so it refused PSQ (inverse, measured -1.46); `slot_trader._beta` now measures a
+  missing beta from 252 daily closes vs SPY. With PSQ in the book, Lab 94f5c5's picks fit under the cap.
+
+### 2026-12-08 — REAL-MONEY SWING BUYS STOPPED (owner: "stop real money on swing")
 
 - `config.yaml slots.entry_modes: [SIMULATION, SHADOW]` (`slot_trader.entries_allowed`): the medium-term slots buy
   nothing in LIVE. LIVE still runs stops (6x ATR), time limits, strategy exits, reconciliation and the Runner backstop,
