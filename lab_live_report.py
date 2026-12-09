@@ -56,13 +56,20 @@ def account(conn, since: str) -> tuple:
 
 
 def build(conn, cfg, since: str = START) -> dict:
-    pins = slots.pinned(cfg)
+    # Every strategy that held an owner slot (pinned or profit rotation) since `since`: the current holders plus any the
+    # rotation replaced, each reported on the slot it last held.
+    owned = sorted(slots.owner_slots(cfg))
+    held = {sl: h["strategy_key"] for sl, h in slots.current(conn, cfg).items() if h and sl in owned}
+    for sl, key in conn.execute("SELECT slot_id, strategy_key FROM slot_assignments WHERE action='ASSIGN' AND at >= ? "
+                                "ORDER BY id", (since,)).fetchall():
+        if sl in owned and key not in held.values():
+            held[f"{sl}*"] = key
     names = {k: (conn.execute("SELECT name FROM league_strategies WHERE strategy_key=? ORDER BY version LIMIT 1",
-                              (k,)).fetchone() or [k])[0] for k, _, _ in pins.values()}
+                              (k,)).fetchone() or [k])[0] for k in held.values()}
     cap = float(slots.settings(cfg)["capital_per_slot"])
-    rows = trades(conn, {k for k, _, _ in pins.values()}, since)
+    rows = trades(conn, set(held.values()), since)
     per = []
-    for slot, (key, _, _) in sorted(pins.items()):
+    for slot, key in sorted(held.items(), key=lambda x: (int(str(x[0]).rstrip("*")), str(x[0]))):
         t = [x for x in rows if x["key"] == key]
         closed = [x for x in t if not x["open"]]
         real = sum(x["usd"] for x in closed)

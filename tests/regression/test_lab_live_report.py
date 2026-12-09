@@ -38,6 +38,9 @@ t("2026-12-08T14:36:00", 2, "paper:aaa", "BBB", "OPEN", 1.0, 3.0)            # s
 t("2026-12-08T14:37:00", 3, "paper:bbb", "CCC", "OPEN", 2.0, 2.0)
 t("2026-12-10T15:00:00", 3, "paper:bbb", "CCC", "CLOSE", 2.0, 1.8, "stop breached: 1.8 <= 1.85")
 t("2026-12-08T14:38:00", 5, "intraday:momentum_runner", "NVDA", "OPEN", 0.03, 180.0)   # not pinned: left out
+for sl, k in ((2, "paper:aaa"), (3, "paper:bbb")):                        # what apply_pins records
+    c.execute("INSERT INTO slot_assignments (at, slot_id, action, strategy_key, version, capital_usd, mode, reason) "
+              "VALUES ('2026-12-08T04:00:00', ?, 'ASSIGN', ?, 1, 12.5, 'LIVE', 'pin')", (sl, k))
 c.execute("INSERT INTO slot_marks (at, mode, slot_id, symbol, price, high, stop, verdict) VALUES "
           "('2026-12-11T20:59:00','LIVE',2,'BBB',2.9,3.1,2.5,'within plan')")
 c.commit()
