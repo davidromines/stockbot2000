@@ -387,7 +387,8 @@ def _cooling(conn, cfg, mode: str) -> set:
     if n <= 0:
         return set()
     rows = conn.execute("SELECT symbol, MAX(at) FROM slot_trades WHERE mode=? AND action='CLOSE' "
-                        "AND reason LIKE 'stop breached%' AND strategy_key NOT LIKE 'intraday:%' GROUP BY symbol",
+                        "AND (reason LIKE 'stop breached%' OR reason LIKE 'emergency stop%') "
+                        "AND strategy_key NOT LIKE 'intraday:%' GROUP BY symbol",
                         (mode,)).fetchall()
     return {sym for sym, at in rows if _sessions_held(conn, at) <= n}
 
@@ -709,6 +710,49 @@ def _plan_now(conn, pos, cfg=None) -> list:
     return plan + [r for r in stop_plans.from_genome(g) if r["type"] == "take_profit"]
 
 
+def _last_close(conn, symbol: str, entry_at: str) -> tuple:
+    """(close, highest high since entry, date) of the newest stored session on or after the entry session; (None, None,
+    None) before the entry session's bar is stored (the nightly run stores each session's bar)."""
+    d0 = datetime.fromisoformat(entry_at).astimezone(qt.NY).date().isoformat()
+    r = conn.execute("SELECT date, close FROM prices WHERE ticker=? AND date >= ? AND close > 0 ORDER BY date DESC LIMIT 1",
+                     (symbol, d0)).fetchone()
+    if not r:
+        return None, None, None
+    h = conn.execute("SELECT MAX(high) FROM prices WHERE ticker=? AND date >= ?", (symbol, d0)).fetchone()[0]
+    return float(r[1]), float(h or r[1]), r[0]
+
+
+def _verdict(conn, cfg, slot, pos, price, high, strategy_exit: bool) -> dict:
+    """Should this position be exited now? Ordinary slots: on the live quote (checked every 5 minutes). Owner slots with
+    slots.close_basis_exits (owner 2026-12-09, "fix this"): stops, take-profits and time limits are judged on the latest
+    stored DAILY CLOSE, as the paper record that earned the slot judges them, so an exit decided on a close is sold at
+    the next open and a midday dip or spike decides nothing. One safety net stays on the live price: a fall of
+    slots.emergency_stop_multiple times the stop distance below the entry sells at once."""
+    plan = _plan_now(conn, pos, cfg)
+    entry, atr = float(pos["price"]), pos["atr"]
+    sessions = _sessions_held(conn, pos["at"])
+    sc = (cfg or {}).get("slots") or {}
+    if not (sc.get("close_basis_exits") and int(slot) in slots.owner_slots(cfg)):
+        return stop_plans.check(plan, {"entry_price": entry, "atr": atr, "high_since_entry": high}, price, sessions,
+                                strategy_exit=strategy_exit)
+    c_px, c_high, c_date = _last_close(conn, pos["symbol"], pos["at"])
+    if c_px is not None:
+        v = stop_plans.check(plan, {"entry_price": entry, "atr": atr, "high_since_entry": c_high}, c_px, sessions,
+                             strategy_exit=strategy_exit)
+        if v["exit"] and v["kind"] in ("stop", "take_profit", "time"):
+            v = {**v, "reason": f"{v['reason']} (on the {c_date} close)"}
+    else:
+        v = {"exit": False, "reason": "within plan (no close since entry yet)", "kind": None,
+             "stop_price": stop_plans.stop_price(plan, entry, atr, entry)}
+    mult = float(sc.get("emergency_stop_multiple") or 0)
+    if not v["exit"] and mult and price is not None and v.get("stop_price"):
+        floor = entry - mult * (entry - float(v["stop_price"]))
+        if price <= floor:
+            v = {"exit": True, "kind": "stop", "stop_price": v["stop_price"],
+                 "reason": f"emergency stop: {price:.4f} <= {floor:.4f} ({mult:g}x the stop distance, intraday)"}
+    return v
+
+
 def monitor(conn, cfg, mode: str, provider, results=None, strategy_exits=None) -> list:
     """Stops only (I6). Risk exits outrank any strategy HOLD (§17)."""
     init(conn)
@@ -744,11 +788,9 @@ def monitor(conn, cfg, mode: str, provider, results=None, strategy_exits=None) -
         q = provider.get(pos["symbol"])
         price = q["price"] if q else None
         high = max(pos["high_since_entry"], float((q or {}).get("high") or 0), price or 0)
-        v = stop_plans.check(_plan_now(conn, pos, cfg), {"entry_price": pos["price"], "atr": pos["atr"],
-                                                "high_since_entry": high},
-                             price, _sessions_held(conn, pos["at"]),
-                             strategy_exit=pos["symbol"] in (strategy_exits or {}).get(
-                                 (slot, pos["strategy_key"]), (strategy_exits or {}).get(slot, set())))
+        v = _verdict(conn, cfg, slot, pos, price, high,
+                     pos["symbol"] in (strategy_exits or {}).get((slot, pos["strategy_key"]),
+                                                                 (strategy_exits or {}).get(slot, set())))
         conn.execute("INSERT INTO slot_marks (at, mode, slot_id, symbol, price, high, stop, verdict) "
                      "VALUES (?,?,?,?,?,?,?,?)", (_now(), mode, slot, pos["symbol"], price, high,
                                                   v["stop_price"], v["reason"]))
