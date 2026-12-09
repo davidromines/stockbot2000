@@ -420,14 +420,7 @@ slots:
   # (slots.pair_risk) lifted to 6x by wide_stop. Remove an entry to unpin.
   pinned:
     - {slot: 1, key: "pair:nasdaq_1x", version: 1, reason: "owner pinned the Nasdaq switching fund (2026-12-08)"}
-    # Owner 2026-12-08 "implement these in real money": the five Lab strategies whose own paper record since 09-28 is
-    # above zero in both halves (reports/what_is_profitable_2026-12-08.md). Each slot holds up to 4 of the strategy's
-    # current picks (basket), with the strategy's OWN stop, take-profit and time limit (wide_stop.skip_pinned).
-    - {slot: 2, key: "paper:4aa94ad90f91", version: 1, reason: "owner: Lab 94f5c5 (143 trades, +2.61%/trade on paper)"}
-    - {slot: 3, key: "paper:3bbab8aa2d72", version: 1, reason: "owner: Lab 64fab4 (51 trades, +3.71%/trade on paper)"}
-    - {slot: 4, key: "paper:cb04bcd1e73a", version: 1, reason: "owner: Lab d47b08 (60 trades, +2.76%/trade on paper)"}
-    - {slot: 5, key: "paper:904909908df5", version: 1, reason: "owner: Lab 599684 (89 trades, +1.93%/trade on paper)"}
-    - {slot: 6, key: "paper:b6a27e9712c6", version: 1, reason: "owner: Lab 757dd5 (142 trades, +1.05%/trade on paper)"}
+    # Slots 2-6 were pinned to five Lab strategies on 12-08; since 12-09 the nightly profit rotation (below) owns them.
     # slot 4 (Energy switching) removed by the owner later 12-08: pair_stop_study_v1 found the rule lost ~28%/yr from 2020
   max_per_family: 1   # owner 2026-09-28: one slot per strategy family (was 4; two earnings-surprise variants at corr 0.65 got in)
   # Owner's rule 2026-09-24: slots always hold the top five of the ranking;
@@ -514,6 +507,21 @@ slots:
              fx_earnings_surprise_e6229d3e21@v1, fx_fcf_to_price_1f0e73d4f1@v1, fx_fcf_to_price_aedd20cf42@v1,
              fx_fcf_to_price_ca1145fb34@v1, fx_kf_factor_fbe86e6e56@v1, fx_kf_quality_511bbd4369@v1,
              fx_kf_quality_53c233da03@v1, fx_momentum_9_1_6be9694eef@v1]
+
+# The nightly profit rotation (profit_rotation.py, daily.sh [9k8]; owner 2026-12-08: "a system that will always find the
+# next best model and move it into the real money system"). Each paper strategy is judged on its OWN closed paper
+# trades since `since` (next-open fills, after costs): it qualifies with >= min_trades trades on >= min_days separate
+# days, above zero overall and in both halves. The rotation slots hold the best qualifiers; a holder that stops
+# qualifying is replaced by the next best (at most max_changes releases a night); a holder that still qualifies is
+# never swapped for a slightly better one (forced selling was October's main loss). Every change goes to Telegram.
+# Rotation slots behave like pinned ones: they buy in LIVE, take no stand-ins, keep their strategies' own stops.
+profit_rotation:
+  enabled: true
+  slots: [2, 3, 4, 5, 6]
+  since: "2026-09-28"        # the Lab survivors' entries before this were a replay (audit A4)
+  min_trades: 30
+  min_days: 10
+  max_changes: 2
 
 # Sourced market-cap fallback (market_caps.py) for names the filings miss —
 # GEN and NWSA were refused as "unknown" on the first LIVE session. The filing
