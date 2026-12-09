@@ -94,10 +94,9 @@ finally:
 check("a pinned slot with no signal never asks for a stand-in", 1 not in called, called)
 
 live = load_config()
-check("live config pins Nasdaq to slot 1 and the five Lab strategies to slots 2-6 (owner 12-08)",
-      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {
-          1: "pair:nasdaq_1x", 2: "paper:4aa94ad90f91", 3: "paper:3bbab8aa2d72", 4: "paper:cb04bcd1e73a",
-          5: "paper:904909908df5", 6: "paper:b6a27e9712c6"})
+check("live config: Nasdaq pinned to slot 1; slots 2-6 belong to the profit rotation (12-09)",
+      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {1: "pair:nasdaq_1x"}
+      and slots.rotation_slots(live) == {2, 3, 4, 5, 6})
 check("live config: every pinned slot may buy in LIVE", all(st.entries_allowed(live, "LIVE", s_) for s_ in range(1, 7)))
 check("live config: 6 slots of $12.50", slots.settings(live)["count"] == 6 and slots.settings(live)["capital_per_slot"] == 12.5)
 check("live config: both Runners in SHADOW (scan and log, no real orders)",

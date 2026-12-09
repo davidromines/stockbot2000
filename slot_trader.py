@@ -136,7 +136,7 @@ def entries_allowed(cfg: dict | None, mode: str, slot: int | None = None) -> boo
     modes = ((cfg or {}).get("slots") or {}).get("entry_modes")
     if modes is None or mode.upper() in [str(m).upper() for m in modes]:
         return True
-    return slot is not None and int(slot) in slots.pinned(cfg)
+    return slot is not None and int(slot) in slots.owner_slots(cfg)
 
 
 def basket_cfg(cfg: dict | None, mode: str) -> dict | None:
@@ -682,7 +682,7 @@ def _widen(plan: list, pos, cfg) -> list:
     mult = w.get("atr_multiple")
     if not mult:
         return plan
-    if w.get("skip_pinned") and pos.get("slot_id") is not None and int(pos["slot_id"]) in slots.pinned(cfg):
+    if w.get("skip_pinned") and pos.get("slot_id") is not None and int(pos["slot_id"]) in slots.owner_slots(cfg):
         return plan                          # an owner-pinned slot keeps the stops its strategy was tested with
     if w.get("scope", "tested") != "all" and f"{pos['strategy_key']}@v{pos['version']}" not in set(w.get("tested") or []):
         return plan
@@ -974,7 +974,7 @@ def trade(conn, cfg, mode: str, provider) -> list:
         cands, g = cands_by_slot[slot]
         picks = [str(t) for t in cands["ticker"] if str(t) not in taken][:MAX_TRIES] if len(cands) else []
         buyer = h
-        if not picks and slot not in slots.pinned(cfg):    # a pinned slot trades only its owner's strategy
+        if not picks and slot not in slots.owner_slots(cfg):    # a pinned/rotation slot trades only its own strategy
             # Owner, 2026-09-28: the slot's own strategy has no buy signal, so the best
             # eligible strategy not in a slot that does fills it (the reassessment's
             # stand-in list). The position belongs to the stand-in: its stop plan and exit
@@ -1061,7 +1061,7 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
         cands, g = cands_by_slot[slot]
         picks = [str(t) for t in cands["ticker"] if str(t) not in taken][:MAX_TRIES * 2] if len(cands) else []
         buyer = h
-        if not picks and slot not in slots.pinned(cfg):    # a pinned slot trades only its owner's strategy
+        if not picks and slot not in slots.owner_slots(cfg):    # a pinned/rotation slot trades only its own strategy
             sb_ = _standin(conn, cfg, held, taken, slot, mode, used_standins)
             if sb_:
                 buyer, cands, g, picks = sb_
