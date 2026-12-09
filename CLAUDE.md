@@ -74,7 +74,23 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-09 — FIVE LAB STRATEGIES + NASDAQ TRADE REAL MONEY (pinned slots); Friday report scheduled; START HERE
+### 2026-12-09 (later) — nightly PROFIT ROTATION owns slots 2-6; owner slots exit on the daily close; START HERE
+
+- **`profit_rotation.py` (daily.sh [9k8], config `profit_rotation`):** each night every paper strategy is judged on its own
+  closed paper trades since 09-28 (>= 30 trades on >= 10 days, above zero overall and in both halves; ranked by
+  date-clustered t). Slots 2-6 hold the best qualifiers; a holder that stops qualifying is released and replaced by the
+  next best (max 2 releases a night); a qualifying holder is never swapped (forced selling was October's loss); Telegram
+  on every change. 12-09 dry run: 2,623 checked, 31 qualify, all five holders kept. `slots.owner_slots()` = pinned +
+  rotation slots (LIVE buys, no stand-ins, own stops). The Friday report follows every strategy that held an owner slot.
+- **`slots.close_basis_exits` (owner "fix this"):** owner slots judge stops, take-profits and time limits on the latest
+  stored daily close (as the paper records do) and sell at the next open; safety net: a live fall of 2x the stop
+  distance sells at once (`emergency_stop_multiple`).
+- **`nasdaq_turning_points_v1` COMPLETE** (`reports/nasdaq_turning_2026-12-09.md`; owner asked whether the Nasdaq slot can
+  anticipate turns): live 120-day rule +11.0%/+7.3% a year (2007-2019 / 2020-latest); Goulding-Harvey-Mazzoleni state
+  rule (PSQ only when 12-month AND 1-month returns are both down, decided monthly) +11.6%/+12.7%, fewer switches: passes.
+  It currently holds QQQ (12-month +3.8%, a "Correction"), the live rule PSQ. Switching slot 1's rule is the owner's call.
+
+### 2026-12-09 — FIVE LAB STRATEGIES + NASDAQ TRADE REAL MONEY (pinned slots); Friday report scheduled
 
 - **Owner 2026-12-08:** "implement these in real money" and chose 6 slots x $12.50 (`slots.count` 6). Pinned
   (`slots.pinned`): slot 1 `pair:nasdaq_1x`; slots 2-6 Lab 94f5c5 `paper:4aa94ad90f91`, Lab 64fab4 `paper:3bbab8aa2d72`,
