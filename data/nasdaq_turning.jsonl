@@ -1,0 +1,10 @@
+{"rule": "baseline", "period": "2007-2019", "cagr": 0.10993333696185914, "final": 387.6649985550706, "max_dd": 0.36843786948847523, "switches": 35, "cash_share": 0.0}
+{"rule": "ghm_blend", "period": "2007-2019", "cagr": 0.04115345888614508, "final": 168.86352656875906, "max_dd": 0.3110706225496278, "switches": 75, "cash_share": 0.3821461326811373}
+{"rule": "ghm_state", "period": "2007-2019", "cagr": 0.11623404081789346, "final": 417.2472546421367, "max_dd": 0.4261089581657731, "switches": 13, "cash_share": 0.03760317945582391}
+{"rule": "sma_50_200", "period": "2007-2019", "cagr": 0.0544018653259124, "final": 199.0102489571651, "max_dd": 0.3838629239592636, "switches": 17, "cash_share": 0.019871598899419137}
+{"rule": "sma_10_50", "period": "2007-2019", "cagr": -0.05786291768363261, "final": 46.10134599765508, "max_dd": 0.7334637940068249, "switches": 84, "cash_share": 0.0}
+{"rule": "baseline", "period": "2020-latest", "cagr": 0.0733906648388194, "final": 163.3564482734285, "max_dd": 0.4720398522261364, "switches": 18, "cash_share": 0.0}
+{"rule": "ghm_blend", "period": "2020-latest", "cagr": 0.09051470762735958, "final": 182.2920298055979, "max_dd": 0.3417420930219396, "switches": 37, "cash_share": 0.31878230901780585}
+{"rule": "ghm_state", "period": "2020-latest", "cagr": 0.12730197135657084, "final": 229.41036945017044, "max_dd": 0.4331473814002085, "switches": 9, "cash_share": 0.0}
+{"rule": "sma_50_200", "period": "2020-latest", "cagr": 0.15131948646748428, "final": 265.4952162460385, "max_dd": 0.2855937763426134, "switches": 7, "cash_share": 0.0}
+{"rule": "sma_10_50", "period": "2020-latest", "cagr": 0.013491522964338198, "final": 109.73130070343389, "max_dd": 0.39899262826134807, "switches": 46, "cash_share": 0.0}
