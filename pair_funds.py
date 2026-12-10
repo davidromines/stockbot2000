@@ -254,6 +254,31 @@ def render(conn) -> str:
     return "\n".join(L)
 
 
+def compare(conn, names: list, since: str | None = None) -> str:
+    """Each fund's return and switches from `since` (default: the newest fund's start) to its latest mark — the owner's
+    review of the Nasdaq rule change (2026-12-10: GHM in slot 1, the old rule kept on paper). Both start from the same
+    date, so a fund opened earlier is measured from its mark on that date, not from its own start."""
+    fs = {r["name"]: dict(r) for r in conn.execute("SELECT * FROM pair_funds")}
+    names = [n for n in names if n in fs]
+    if not names:
+        return "PAIR COMPARE  no such funds"
+    since = since or max(fs[n]["started_on"] for n in names)
+    L = [f"PAIR COMPARE  since {since}"]
+    for n in names:
+        f = fs[n]
+        base = conn.execute("SELECT equity_usd, switches FROM pair_fund_equity WHERE name=? AND date<=? "
+                            "ORDER BY date DESC LIMIT 1", (n, since)).fetchone()
+        b_eq, b_sw = (base[0], base[1]) if base and f["started_on"] < since else (float(f["capital_usd"]), 0)
+        last = conn.execute("SELECT date, equity_usd, switches, held FROM pair_fund_equity WHERE name=? "
+                            "ORDER BY date DESC LIMIT 1", (n,)).fetchone()
+        if not last or last[0] <= since:
+            L.append(f"    {f['label']:<28} not yet marked after {since}")
+            continue
+        L.append(f"    {f['label']:<28}{(last[1] / b_eq - 1) * 100:>+7.2f}%  switches {last[2] - b_sw}  "
+                 f"holding {last[3]}  to {last[0]}  {f['method']}({f['param']})")
+    return "\n".join(L)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -262,6 +287,8 @@ def main():
     ap.add_argument("--step", action="store_true")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--capital", type=float, default=100.0)
+    ap.add_argument("--compare", nargs="+", metavar="FUND", help="e.g. --compare nasdaq_1x nasdaq_ghm")
+    ap.add_argument("--since", help="start date for --compare (default: the newest fund's start)")
     a = ap.parse_args()
     cfg = load_config(); runtime.be_nice()
     conn = storage.connect(cfg["database"]["market_data_path"])
@@ -281,7 +308,9 @@ def main():
         open_funds(conn, cfg, a.capital)
     if a.step:
         step(conn, cfg)
-    if a.report or not any((a.search, a.open, a.step)):
+    if a.compare:
+        print(compare(conn, a.compare, a.since))
+    if a.report or not any((a.search, a.open, a.step, a.compare)):
         print("\n" + render(conn))
     conn.close()
 

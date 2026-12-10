@@ -102,6 +102,14 @@ def main():
     r = dict(c.execute("SELECT * FROM pair_funds").fetchone())
     check("step() records the replay's curve", e and abs(e[0] - pair_funds.replay(c, CFG, r)["final"]) < 1e-9
           and e[1] >= 1, tuple(e) if e else None)
+    c.execute("INSERT INTO pair_fund_equity VALUES ('sp500_1x', ?, 110.0, 'SPY', 0)", (days[20],))   # the mark on `since`
+    c.execute("INSERT INTO pair_funds (name,label,bull,bear,signal,method,param,min_hold,capital_usd,started_on,status) "
+              "VALUES ('later','Later','SPY','SH','SPY','roc',3,1,100.0,?,'open')", (days[20],))
+    c.execute("INSERT INTO pair_fund_equity VALUES ('later', ?, 99.0, 'SH', 1)", (days[-1],))
+    txt = pair_funds.compare(c, ["sp500_1x", "later"])
+    want = f"{(e[0] / 110.0 - 1) * 100:+.2f}%"
+    check("compare: both measured from the newer fund's start (old fund from its mark that day)",
+          f"since {days[20]}" in txt and want in txt and "-1.00%" in txt, txt)
 
     # A pair holder's slot rules and stop plan.
     g = slots.genome_for(None, "pair:sp500_1x", 1)
