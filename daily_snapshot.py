@@ -217,7 +217,7 @@ def _caption(data: dict, evidence: list | None = None) -> str:
 
 
 def evidence_lines(conn, data: dict, mode: str) -> list:
-    """eod_report's VS THE MARKET / EVIDENCE lines, so the image and the text report say the same thing."""
+    """eod_report's MONEY / EVIDENCE lines, so the image and the text report say the same thing."""
     try:
         import eod_report
         day = (data.get("account") or {}).get("latest_date")

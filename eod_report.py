@@ -26,7 +26,7 @@ LINE_WIDTH = 60
 DISCOVERY_TARGET_CAP = 5
 
 HEADINGS = [
-    ("evidence", "VS THE MARKET / EVIDENCE"),
+    ("evidence", "MONEY / EVIDENCE"),
     ("account", "ACCOUNT"),
     ("real_account", "REAL ACCOUNT SINCE START"),
     ("pnl", "P&L"),
@@ -511,34 +511,17 @@ def _section_real_account(conn, mode):
         return []
 
 
-def _spy_today(conn, day):
-    """SPY's move today: the previous session's stored close (the account's base too) to the last collected minute
-    bar; the day's first minute open stands in when no previous close is stored. None without minute bars."""
-    r = _one(conn, "SELECT (SELECT open FROM minute_bars WHERE ticker='SPY' AND substr(ts,1,10)=? ORDER BY ts LIMIT 1), "
-                   "(SELECT close FROM minute_bars WHERE ticker='SPY' AND substr(ts,1,10)=? ORDER BY ts DESC LIMIT 1)",
-             (day, day))
-    if not r or not r[0] or not r[1]:
-        return None
-    base = None
-    try:
-        p = _one(conn, "SELECT close FROM prices WHERE ticker='SPY' AND date < ? ORDER BY date DESC LIMIT 1", (day,))
-        base = float(p[0]) if p and p[0] else None
-    except sqlite3.Error:
-        base = None
-    return float(r[1]) / (base or float(r[0])) - 1
-
-
 def _section_evidence(conn, day, mode):
-    """Stage AD9 (owner 2026-10-19: prove a simple profit before adding capital): the account against the market, and
-    how far each pre-registered test is from a verdict. Each line fails alone; the section never raises."""
+    """Stage AD9 (owner 2026-10-19: prove a simple profit before adding capital): what the account made, and how far
+    each pre-registered test is from a verdict. No market comparison (owner 2026-12-08: profitable = above zero, never
+    measured against the S&P). Each line fails alone; the section never raises."""
     out = []
     try:
         import live_attribution as la
         r = la.build(conn, mode)
         a = r.get("account") or {}
         if a:
-            out.append("since %s: account %+.1f%%, SPY %+.1f%% same days" % (
-                a["first_at"][:10], 100 * a["change"] / a["first"], 100 * (a.get("spy_since_first") or 0)))
+            out.append("since %s: account %+.1f%%" % (a["first_at"][:10], 100 * a["change"] / a["first"]))
     except Exception:                                     # noqa: BLE001
         pass
     try:
@@ -546,10 +529,8 @@ def _section_evidence(conn, day, mode):
         last = _one(conn, "SELECT equity FROM live_equity WHERE session=? ORDER BY at DESC LIMIT 1", (day,))
         prev = _one(conn, "SELECT equity FROM live_equity WHERE session<? ORDER BY at DESC LIMIT 1", (day,))
         base = (prev or first)
-        spy = _spy_today(conn, day)
         if base and last and base[0]:
-            out.append("today: account %+.2f%%%s" % (100 * (float(last[0]) / float(base[0]) - 1),
-                                                    "" if spy is None else ", SPY %+.2f%%" % (100 * spy)))
+            out.append("today: account %+.2f%%" % (100 * (float(last[0]) / float(base[0]) - 1)))
     except Exception:                                     # noqa: BLE001
         pass
     try:
@@ -681,7 +662,7 @@ def render(report):
             _emit(lines, "  cash")
         _emit(lines, "  predicted %s per 20 days" % pred)
 
-    head("evidence", "VS THE MARKET / EVIDENCE")
+    head("evidence", "MONEY / EVIDENCE")
     for line in report.get("evidence") or ["no data"]:
         _emit(lines, line)
 
