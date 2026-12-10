@@ -74,7 +74,23 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-09 (later) — nightly PROFIT ROTATION owns slots 2-6; owner slots exit on the daily close; START HERE
+### 2026-12-10 — SLOT 1 SWITCHED TO THE NASDAQ GHM RULE (owner); old rule kept on paper for review; START HERE
+
+- **Owner 12-10:** "lets do the new rule. But, I want to keep the data from the old rule and we can look at this again".
+  Slot 1 pinned to `pair:nasdaq_ghm` (pair fund `nasdaq_ghm`, method `erx_momentum.m_ghm_state`, param 252, min_hold 1,
+  opened at the 2026-12-09 close, league PAPER, parent `pair:nasdaq_1x`): PSQ only when QQQ's 252- AND 21-session
+  returns are both <= 0 at a month-end close; mid-month bars never decide. It holds QQQ (since 2023-03). The first live
+  pass on 12-10 sells slot 1's PSQ (`pair:nasdaq_1x`, released) and buys QQQ at $12.50 (the slot had been $20).
+- **Old rule kept:** fund `nasdaq_1x` (roc 120, min_hold 20) stays open and stepped daily. Review with
+  `./venv/bin/python pair_funds.py --compare nasdaq_1x nasdaq_ghm` (both from 2026-12-09; first marks after the 12-11
+  daily run).
+- **Correction to the 12-09 figures below:** the study's 2007-2019 row started before PSQ's 252-day signal existed (the
+  new rule sat in cash for H1 2007). Same windows from 2007-07-01: old rule +10.5%/yr (35 switches) vs GHM +12.0% (13);
+  2020-2026-12-08: +7.2% (18) vs +12.9% (9). The experiment's verdict (passes) is unchanged.
+- **Fixed:** `pair_funds.next_leg` returned nothing on a fund's opening day (one bar, no curve), so a new switching
+  fund's slot would sit in cash a session while the fund's record bought. It now names the leg the fund buys.
+
+### 2026-12-09 (later) — nightly PROFIT ROTATION owns slots 2-6; owner slots exit on the daily close
 
 - **`profit_rotation.py` (daily.sh [9k8], config `profit_rotation`):** each night every paper strategy is judged on its own
   closed paper trades since 09-28 (>= 30 trades on >= 10 days, above zero overall and in both halves; ranked by
