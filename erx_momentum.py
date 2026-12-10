@@ -104,7 +104,26 @@ def m_macd_sign(px: pd.Series, n: int) -> pd.Series:
     return fast > slow
 
 
+def m_ghm_state(px: pd.Series, n: int = 252, fast: int = 21) -> pd.Series:
+    """Goulding, Harvey & Mazzoleni (2023), "Momentum Turning Points" (JFE 149), the rule that passed the registered
+    nasdaq_turning_points_v1 (owner chose it 2026-12-10): at each MONTH-END close, bearish only when both the slow
+    (n-session) and the fast (21-session) returns are at or below zero (a Bear); Bull, Correction and Rebound are
+    bullish. The state holds until the next month-end. A session is a month-end when the next trading session is in a
+    new month (trading_calendar for the newest bar), so a mid-month latest bar never decides."""
+    import trading_calendar as tc
+    slow_r, fast_r = px.pct_change(n), px.pct_change(fast)
+    idx = [str(d)[:10] for d in px.index]
+    nxt = idx[1:] + [str(tc.next_session(idx[-1]))[:10] if idx else ""]
+    out, cur = [], None
+    for d, n_d, a, b in zip(idx, nxt, slow_r, fast_r):
+        if n_d[:7] != d[:7] and not (np.isnan(a) or np.isnan(b)):
+            cur = not (a <= 0 and b <= 0)
+        out.append(cur)
+    return pd.Series(out, index=px.index, dtype=object).astype(float).fillna(np.nan) > 0.5
+
+
 METHODS = {
+    "ghm_state": (m_ghm_state, (252,)),
     "sma_cross": (m_sma_cross, (10, 20, 50, 100, 150, 200)),
     "roc":       (m_roc,       (5, 10, 20, 40, 60, 120)),
     "dual_sma":  (m_dual_sma,  (5, 10, 20, 30, 50)),
