@@ -419,7 +419,10 @@ slots:
   # its fund holds ERY (fund size $47M, under the $100M minimum; owner: wait for ERX). Stop: the slot's 3x ATR
   # (slots.pair_risk) lifted to 6x by wide_stop. Remove an entry to unpin.
   pinned:
-    - {slot: 1, key: "pair:nasdaq_1x", version: 1, reason: "owner pinned the Nasdaq switching fund (2026-12-08)"}
+    # Owner 2026-12-10: slot 1 trades the Goulding-Harvey-Mazzoleni rule (pair:nasdaq_ghm, nasdaq_turning_points_v1:
+    # PSQ only when QQQ's 12-month AND 1-month returns are both down at a month-end; fewer switches). The old rule
+    # (pair:nasdaq_1x, roc 120 / min_hold 20) keeps its paper fund open so the two records can be compared later.
+    - {slot: 1, key: "pair:nasdaq_ghm", version: 1, reason: "owner chose the GHM turning-point rule (2026-12-10); old rule nasdaq_1x kept on paper for review"}
     # Slots 2-6 were pinned to five Lab strategies on 12-08; since 12-09 the nightly profit rotation (below) owns them.
     # slot 4 (Energy switching) removed by the owner later 12-08: pair_stop_study_v1 found the rule lost ~28%/yr from 2020
   max_per_family: 1   # owner 2026-09-28: one slot per strategy family (was 4; two earnings-surprise variants at corr 0.65 got in)
