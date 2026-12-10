@@ -204,7 +204,8 @@ RUNNER_NAMES = {"intraday:momentum_runner": "Momentum Runner (stocks)",
 
 def _caption(data: dict, evidence: list | None = None) -> str:
     """The photo's caption: the headline, then the evidence lines the end-of-day report leads with (account vs SPY,
-    progress of each pre-registered test). Telegram allows 1,024 characters."""
+    progress of each pre-registered test). notify.send_telegram_photo spaces it for a phone and sends what does not fit
+    in Telegram's 1,024 characters as a follow-up message."""
     acct = data["account"]
     date = data["generated_at"][:10]
     if not acct:
@@ -212,7 +213,7 @@ def _caption(data: dict, evidence: list | None = None) -> str:
     verdict = "PROFITABLE" if acct["pnl_usd"] > 0 else ("LOSING" if acct["pnl_usd"] < 0 else "FLAT")
     head = f"Stockbot2000 — {date} — {verdict} {acct['pnl_usd']:+.2f} ({acct['pnl_pct']:+.1f}%)"
     lines = [x.strip() for x in (evidence or []) if x and x.strip()]
-    return "\n".join([head] + lines)[:1024]
+    return "\n".join([head] + lines)
 
 
 def evidence_lines(conn, data: dict, mode: str) -> list:

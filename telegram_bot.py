@@ -113,13 +113,9 @@ def authorized(update, creds):
 
 
 def _send(creds, text):
-    token = creds["token"]
-    url = API.format(token=token, method="sendMessage")
-    requests.post(
-        url,
-        json={"chat_id": creds["chat_id"], "text": text[:MAX_REPLY]},
-        timeout=20,
-    )
+    url = API.format(token=creds["token"], method="sendMessage")
+    for part in notify.chunks(notify.for_phone(text), MAX_REPLY):     # spaced for a phone, split, never cut mid-line
+        requests.post(url, json={"chat_id": creds["chat_id"], "text": part}, timeout=20)
 
 
 def _positions(conn):

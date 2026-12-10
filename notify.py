@@ -74,9 +74,47 @@ def _telegram_creds():
     return None
 
 
+TELEGRAM_MAX = 4000           # Telegram's limit is 4,096 characters a message
+CAPTION_MAX = 1024            # and 1,024 a photo caption
+MAX_PARTS = 6                 # a longer message is cut, never sent as a flood
+
+
+_PART = re.compile(r"(?<!&lt)(?<!&gt)(?<!&amp)(?<!&quot); ")   # '; ' joins data points; an HTML entity's ';' does not
+
+
+def for_phone(text) -> str:
+    """One data point per paragraph (owner 2026-12-10: "paragraph spaces between each data point so its easier to see
+    on a cell phone"): every line, and every '; '-joined part of a line, becomes its own paragraph with a blank line
+    between. Indentation and runs of blank lines are dropped; a phone has no fixed-width columns to keep."""
+    parts = [p.strip() for line in str(text or "").splitlines() for p in _PART.split(line)]
+    return "\n\n".join(p for p in parts if p)
+
+
+def chunks(text: str, limit: int = TELEGRAM_MAX, max_parts: int = MAX_PARTS) -> list:
+    """Split at paragraph breaks into pieces of at most `limit` characters (a paragraph longer than that is cut), at
+    most `max_parts` of them; the last says so when anything was left out."""
+    out, cur = [], ""
+    for para in text.split("\n\n"):
+        para = para[:limit]
+        if cur and len(cur) + 2 + len(para) > limit:
+            out.append(cur)
+            cur = para
+        else:
+            cur = f"{cur}\n\n{para}" if cur else para
+    if cur:
+        out.append(cur)
+    if len(out) > max_parts:
+        note = "\n\n(cut: message too long for Telegram)"
+        out = out[:max_parts]
+        out[-1] = out[-1][:limit - len(note)] + note
+    return out
+
+
 def send_telegram(text: str, parse_mode: str | None = None) -> bool:
     """
-    Post one message. `parse_mode` is HTML where the body carries markup.
+    Post a message, spaced for a phone (for_phone) and split at paragraph breaks
+    when it is longer than Telegram allows. `parse_mode` is HTML where the body
+    carries markup. True only if every part arrived.
 
     A malformed tag makes Telegram reject the whole message with a 400, so a
     parsed send that fails is retried once as plain text with the tags stripped.
@@ -85,9 +123,12 @@ def send_telegram(text: str, parse_mode: str | None = None) -> bool:
     c = _telegram_creds()
     if not c:
         return False
+    return all([_send_one(c, part, parse_mode) for part in chunks(for_phone(text))])
 
+
+def _send_one(c: dict, text: str, parse_mode: str | None) -> bool:
     def _post(body, mode):
-        payload = {"chat_id": c["chat_id"], "text": body[:4000],
+        payload = {"chat_id": c["chat_id"], "text": body[:TELEGRAM_MAX],
                    "disable_web_page_preview": True}
         if mode:
             payload["parse_mode"] = mode
@@ -111,22 +152,28 @@ def send_telegram(text: str, parse_mode: str | None = None) -> bool:
 
 def send_telegram_photo(path: str, caption: str | None = None) -> bool:
     """
-    Post one photo (e.g. the daily snapshot image). Telegram's caption is plain
-    text, max 1024 chars — a longer one is truncated rather than rejected.
+    Post one photo (e.g. the daily snapshot image) with its caption spaced for a
+    phone. Telegram's caption is plain text, max 1,024 characters: what does not
+    fit follows as a text message, so nothing is cut.
     """
     c = _telegram_creds()
     if not c:
         return False
+    head, rest = "", ""
+    if caption:
+        parts = chunks(for_phone(caption), CAPTION_MAX, max_parts=10**6)
+        head, rest = parts[0], "\n\n".join(parts[1:])
     try:
         with open(path, "rb") as f:
             data = {"chat_id": c["chat_id"]}
-            if caption:
-                data["caption"] = caption[:1024]
+            if head:
+                data["caption"] = head
             r = requests.post(f"https://api.telegram.org/bot{c['token']}/sendPhoto",
                               data=data, files={"photo": f}, timeout=60)
         if r.status_code != 200:
             log.warning(f"telegram photo: HTTP {r.status_code} {r.text[:200]}")
-        return r.status_code == 200
+            return False
+        return send_telegram(rest) if rest else True
     except (requests.RequestException, OSError) as e:
         log.warning(f"telegram photo: {type(e).__name__}")
         return False
