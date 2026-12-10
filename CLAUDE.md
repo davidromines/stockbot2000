@@ -74,7 +74,23 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-10 — SLOT 1 SWITCHED TO THE NASDAQ GHM RULE (owner); old rule kept on paper for review; START HERE
+### 2026-12-10 (later) — CODE REVIEW wave 1 (Stage AE); Telegram spaced for the phone; START HERE
+
+- **Telegram (owner: "paragraph spaces between each data point"):** every message goes through `notify.for_phone`
+  (a blank line between lines and between '; '-joined parts) and `notify.chunks` (split at paragraph breaks, never cut;
+  photo captions over 1,024 continue as a message); the bot's replies too. The daily snapshot's evidence lines no longer
+  compare with SPY (owner rule), section renamed MONEY / EVIDENCE.
+- **Code review (owner: review all the code, improve it, fewer files):** findings and the wave plan in
+  `docs/CODE_REVIEW.md`, roadmap row AE. Wave 1 done: 27 modules nothing ran + 8 of their tests retired (258 -> 231
+  top-level modules, 807 -> 712 tracked files), 48 unused imports removed (`slot_trader` loads in 0.28 s, was 0.76 s;
+  `slots.py` had been importing the factory pipeline), 52 old `data/*.log` files and the daily integrity report
+  untracked, nightly log rotation (`ops/logrotate.conf`, cron line in `services.sh`, 06:30 UTC).
+- **Found, not yet fixed:** options paper books report impossible P&L (−$41k realised on a $1,000 book of long options)
+  — research only (AE1-fix); the Features stage rewrites all ~33M feature rows every morning to add one day (AE2).
+- **Owner:** delete the stale Robinhood token copy `~/.config/stockbot2000/robinhood_oauth.json.bak-1003`; decide the
+  CLAUDE.md history split (AE5).
+
+### 2026-12-10 — SLOT 1 SWITCHED TO THE NASDAQ GHM RULE (owner); old rule kept on paper for review
 
 - **Owner 12-10:** "lets do the new rule. But, I want to keep the data from the old rule and we can look at this again".
   Slot 1 pinned to `pair:nasdaq_ghm` (pair fund `nasdaq_ghm`, method `erx_momentum.m_ghm_state`, param 252, min_hold 1,
@@ -1568,6 +1584,8 @@ server-side; Claude has no direct database access.
 
 Grouped by what each module is for. Everything reads `config.yaml`; nothing
 hardcodes paths, thresholds or model parameters.
+Modules retired in the 2026-12-10 code review (27, nothing ran them) are listed with their restore
+commit in `docs/CODE_REVIEW.md`.
 
 ### Core plumbing
 | File | Role |
@@ -1599,11 +1617,6 @@ hardcodes paths, thresholds or model parameters.
 | `reconstruct_universe.py` | Replays Internet Archive captures of the symbol directory. |
 | `bias_benchmark.py` | Quantifies the bias in %/year against Ken French's CRSP-based series. |
 | `bias_exposure.py` | Scores a strategy's dependence on deeply drawn-down names; gates the sealed stage. |
-| `synthetic_delistings.py` | Generates delisting price paths from researched patterns. |
-| `synthetic_validate.py` | Checks synthetic paths against the real delistings we do hold. |
-| `retest_synthetic.py` | Re-scores strategies against panels augmented with synthetic failures. |
-| `stress_test.py` | Bounds how much a result depends on the missing companies. |
-| `mc_1m.py` | The million-path Monte Carlo over delisting families. |
 
 ### The Strategy Lab
 | File | Role |
@@ -1724,13 +1737,11 @@ hardcodes paths, thresholds or model parameters.
 | File | Role |
 |---|---|
 | `control_center.py` / `control_center.html` | The Control Center (Addendum D N1): read-only live view, served by `monitor.py --serve` on :8787. |
-| `exit_adopt.py` | Winning profit exits from experiment `exit_rules` become new strategies with their own paper funds. |
 | `dead_evidence.py` | Stage M2: exit type, delisting date and evidence for dead companies from SEC filings. |
 | `distress_donors.py` | Stage M3: real distress paths from our own prices, for synthetic failures to copy. |
 | `universe_synthetic_v5.py` | Stage M4: generator v5 — evidence-first; what the backtests use. |
 | `validate_v5.py` | Stage M5: realism per exit type, held out, one synthetic per real template. |
 | `knowledge_library.py` | Stage O1-O2: the Knowledge Strategy Library and its importers. |
-| `knowledge_translate.py` | Stage O3/O4: data feasibility and family mapping for documented strategies. |
 
 ### Built 2026-09-27 (Stages S, T, O rev 2, O-ins, P4-P5, Q3, R6)
 | File | Role |
@@ -1749,17 +1760,14 @@ hardcodes paths, thresholds or model parameters.
 |---|---|
 | `train_model.py` | Trains the XGBoost classifier. Owns `FEATURE_COLS`. |
 | `walk_forward.py` | 31 rolling retrains; the out-of-sample prediction series. |
-| `score.py` | Ranks the universe, writes the scoresheet. |
 | `stop_loss.py` | ATR-based stop levels. |
 | `position_tracking.py` | SQLite trade ledger. |
 | `backtest.py` | Portfolio simulation over the scoring strategy. `--fill` switches convention. |
-| `check_exits.py` | Evaluates open positions against stop/exit rules. |
 | `daily_picks.py` | **The daily book** — best candidate from every system, sell signals, the size floor. |
 | `orders.py` | The morning slate, `--record-fills`, and reconciliation. |
 | `claude_fund.py` | The discretionary fund: positions chosen by judgement, not by the screens. |
 | `fund_report.py` | One status line per fund across everything. |
 | `experiments.py` | The experiment ledger CLI. |
-| `llm_report.py` | Narrative report via local Ollama (absent on this VM). |
 | `daily.sh` | Orchestrates the 7 daily stages. |
 | `lab_loop.sh` | Overnight search loop. |
 
