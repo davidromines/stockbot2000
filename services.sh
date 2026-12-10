@@ -68,6 +68,8 @@ LINE_INTRADAY_OLD="20 13,14 * * 1-5 cd $DIR && flock -n /tmp/stockbot2000_intrad
 LINE_OUTAGE="* * * * * cd $DIR && ./venv/bin/python outage_check.py >> $DIR/logs/outage_check.log 2>&1"
 # Owner 2026-12-08: the real-money report on the pinned strategies after Friday's close (16:20 ET in winter).
 LINE_LABREPORT="20 21 * * 5 cd $DIR && ./venv/bin/python lab_live_report.py --send >> $DIR/logs/lab_live_report.log 2>&1"
+# Code review 2026-12-10: rotate any log over 20 MB (3 compressed copies kept), before the 07:00 daily job.
+LINE_LOGROTATE="30 6 * * * cd $DIR && /usr/sbin/logrotate -s $DIR/logs/.logrotate.state $DIR/ops/logrotate.conf >> $DIR/logs/logrotate.log 2>&1"
 TAG="slot_trader.py --auto"
 TAG_CC="monitor.py --serve"
 case "${1:---status}" in
@@ -75,7 +77,7 @@ case "${1:---status}" in
     # replaced schedules are removed first, so an old line never runs beside its successor
     crontab -l 2>/dev/null | grep -qF "$LINE_INTRADAY_OLD" && \
       crontab -l 2>/dev/null | grep -vF "$LINE_INTRADAY_OLD" | crontab - && echo "removed old: ${LINE_INTRADAY_OLD:0:40}..."
-    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_NIGHT" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LABREPORT"; do
+    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_NIGHT" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LABREPORT" "$LINE_LOGROTATE"; do
       if crontab -l 2>/dev/null | grep -qF "$L"; then echo "already installed: ${L:0:60}..."; else
         (crontab -l 2>/dev/null; echo "$L") | crontab - && echo "installed: $L"; fi
     done ;;

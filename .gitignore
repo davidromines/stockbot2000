@@ -23,6 +23,8 @@ data/symbol_snapshots/
 data/archive_snapshots/
 data/french/
 logs/*.log
+logs/*.log.*
+logs/.logrotate.state
 models/*.json
 .env
 
