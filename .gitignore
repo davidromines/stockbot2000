@@ -15,7 +15,7 @@ data/daily_book.txt
 # Written by lab_loop.sh; the watchdog reads it for liveness.
 data/lab_loop.pid
 data/stop_sweep.json
-data/lab_loop_summary.log
+data/*.log
 data/*.html
 data/*.db
 data/raw/
