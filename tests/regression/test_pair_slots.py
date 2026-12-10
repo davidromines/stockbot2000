@@ -75,7 +75,7 @@ def main():
 
     # Prediction == what the replay actually holds one bar later, at every step.
     agree = True
-    for k in range(20, len(days)):
+    for k in range(11, len(days)):               # from the opening day (one bar, days[10]) on
         pred = pair_funds.next_leg(db(days, spy, upto=k), CFG, "sp500_1x")
         r = dict(db(days, spy, upto=k + 1).execute("SELECT * FROM pair_funds").fetchone())
         res = pair_funds.replay(db(days, spy, upto=k + 1), CFG, r)

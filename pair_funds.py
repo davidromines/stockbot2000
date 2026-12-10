@@ -165,6 +165,17 @@ def next_leg(conn, cfg, name: str) -> dict | None:
     r = dict(zip([d[0] for d in cur.description], r))
     latest = conn.execute("SELECT MAX(date) FROM prices").fetchone()[0]
     res = replay(conn, cfg, r, latest)
+    if res is None and str(r["started_on"])[:10] == str(latest)[:10]:
+        # Opened at the newest close: one bar, no curve yet. The replay's first move is to buy the leg that close's
+        # signal picks at the next open, so the slot buys it too, the same day the fund does.
+        w = load_pair(conn, r["bull"], r["bear"], r["signal"], "2005-01-01", latest)
+        if w.empty or str(w.index[-1])[:10] != str(latest)[:10]:
+            return None
+        sig = METHODS[r["method"]][0](w["close_XLE"], r["param"])
+        if sig.isna().iloc[-1]:
+            return None
+        return {"leg": r["bull"] if bool(sig.iloc[-1]) else r["bear"], "held": None, "bull": r["bull"],
+                "bear": r["bear"], "as_of": str(w.index[-1]), "switching": False}
     if not res or res.get("held") is None:
         return None
     if res["as_of"] != latest:
