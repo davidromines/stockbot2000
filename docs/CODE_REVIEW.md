@@ -1,0 +1,115 @@
+# Code base review — Stage AE (owner 2026-12-10)
+
+Owner's request: *"review all of the code. act as an expert in software engineering. apply best practices for code
+efficiency, security, readability. make improvements to the code and decrease the number of individual python files and
+other files. ensure everything is as efficient as possible and runs efficiently."*
+
+This file is both the review's findings and its plan. Each wave lands as its own commits, merged outside market hours
+(14:30–21:00 UTC), never near the 07:00 UTC daily job, from a worktree (`git worktree add ~/sb2k-<name> -b <branch>`),
+with the full suite passing. A live-path change (anything `slot_trader.py`, `intraday_runner.py`, the risk engine or the
+broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the merge.
+
+## How the review was done
+
+- **What actually runs:** an import graph of every top-level module, rooted at the scheduled entry points (crontab,
+  `daily.sh`, `services.sh`, the other shell scripts), including modules named as `x.py` strings. A module nothing
+  scheduled reaches is either a hand-run tool, a finished one-off, or dead.
+- **Static scan without new dependencies** (no linter is installed; adding one is AE6): unused imports, bare `except`,
+  mutable default arguments, top-level functions never referenced anywhere, helpers copied between modules.
+- **Security checks:** `shell=True`, `eval`/`exec`, `pickle`/`yaml.load`, TLS verification off, HTTP calls without a
+  timeout, secrets in the repository, secret-file permissions, what the Control Center and the Telegram bot expose.
+- **Run time:** every stage of the 2026-12-09 daily run, from `logs/daily.log`.
+
+## Baseline and where it stands
+
+| | before (12-10 morning) | after wave 1 |
+|---|---:|---:|
+| top-level Python modules | 258 | **231** |
+| tracked Python files (incl. tests) | 469 | **434** |
+| tracked files | 807 | **712** |
+| Python lines | 99,487 | **93,499** |
+| unused imports | 49 | **0** |
+| `slot_trader` import time (every 5 min) | 0.76 s | **0.28 s** |
+| logs rotated | none (daily.log 55 MB, control_center.log 60 MB) | **> 20 MB, 3 kept** |
+
+## Findings
+
+### Correctness (found in passing; fix before anything else in this area)
+
+1. **Options paper books report impossible numbers.** `options_lab.py --step` (daily [5c]) shows `opt_signal_call`
+   at −$41,439 realised on a $1,000 book and `opt_smirk_put` at +$136,994. A long single-contract option cannot lose more
+   than its premium, so either sizing ignores the book or exits are priced on the wrong (adjusted vs unadjusted) basis.
+   Options are off for real money and every strategy already fails its backtest, so nothing live is affected; the
+   record is wrong. **AE1-fix.**
+
+### Efficiency — the daily run (111 min on 12-09)
+
+| stage | min | finding | plan |
+|---|---:|---|---|
+| [5c] Options paper | 21.6 | slowest stage, for research whose accounting is broken (above) | fix the accounting, then profile; AE3 |
+| [9f] Factory pipeline | 15.0 | budget-bound backtests | measure per-strategy cost; AE3 |
+| [2] Price top-up | 13.0 | network-bound yfinance batches | batch size / concurrency check; AE3 |
+| [5] Paper step | 11.5 | ~1,440 funds | profile; AE3 |
+| [3] Features | 11.3 | **recomputes and rewrites all history for ~10,100 tickers (~33M rows) to add one day** | incremental: last ~400 bars, write only new dates; must equal a full rebuild (EWM-based RSI/ATR/ADX converge in 400 bars; OBV is a running sum and needs its last value as the seed). AE2 |
+| [9f2] Survivorship | 8.7 | | AE3 |
+| [9f5] Correlations | 6.2 | | AE3 |
+
+Other: the database is ~21 GB (features 8 GB); a periodic `ANALYZE` and a one-off `VACUUM` after the features change
+(AE3). `slots.py` loaded the whole factory pipeline on every trader run (fixed in wave 1).
+
+### Security — good baseline, three small items
+
+Good: secrets live outside the repo in mode-600 files (`~/.telegram`, `~/.alphavantage_key`, `~/.deepseek_key`,
+`~/.config/stockbot2000/`); no `shell=True`, `eval`/`exec`, unsafe `pickle`/`yaml.load` or `verify=False`; every HTTP
+call that runs has a timeout; the Control Center binds to 127.0.0.1 only; the Telegram bot answers only the owner's user
+in the owner's chat, has no order commands and never executes message text; real-money orders go only through the risk
+engine.
+
+1. A stale Robinhood token copy, `~/.config/stockbot2000/robinhood_oauth.json.bak-1003` (2026-09-24). **Owner deletes it**
+   (credentials; Claude does not delete them).
+2. SQL is built with f-strings in many modules. Every case checked takes table/column names from code constants and
+   values as `?` parameters; the Telegram bot passes no message text into SQL. Rule for new code: values always as
+   parameters. AE6 adds a check.
+3. `llm_report.py` called its LLM endpoint without a timeout — retired in wave 1.
+
+### Readability and structure
+
+- **231 flat top-level modules.** Clusters that are one subsystem split across many small files:
+  crypto (12 files, ~3,300 lines), intraday (9), factory (8, of which five `factory_families_*.py` total 448 lines),
+  universe (7), stop (5), strategy (5), knowledge (4), edgar (4), live (4).
+- **Helpers copied between modules:** `_now` in 19 modules, `_rows` 7, `_iso`/`_pct`/`_num`/`_fmt` 5 each — one shared
+  home (`timefmt.py` already exists for times).
+- **26 top-level functions are never referenced anywhere** (e.g. the old `position_tracking.py` ledger functions,
+  `stop_loss.check_*`, `killswitch.release_strategy`, `storage.tickers_by_type`). Some are hand-run maintenance
+  (`storage.flag_price_anomalies`); each is checked before removal. AE4.
+- **CLAUDE.md is ~1,500 lines**, mostly dated session history; the current state is hard to find. Proposal: keep the
+  current state and the rules in CLAUDE.md and move the dated history to `docs/HISTORY.md` (owner's call). AE5.
+- **Generated outputs were versioned:** 52 old run logs under `data/` and the daily research-integrity report (dirty tree
+  every day) — untracked in wave 1. Still versioned on purpose: `backups/` (the off-VM copy).
+- **95 ADO task specs in `tasks/`**, almost all finished: archive the finished ones into one file. AE4.
+
+## Plan
+
+| wave | what | risk | state |
+|---|---|---|---|
+| **AE1** | retire unreached modules and finished one-offs; unused imports; log rotation; untrack generated outputs | low (nothing scheduled used them) | **done 2026-12-10** |
+| AE1-fix | options paper accounting | research only | open |
+| AE2 | incremental features build, verified equal to a full rebuild on a copy of the database | daily data; every consumer reads `features` | open |
+| AE3 | profile and speed up the slow stages (table above); `ANALYZE`/`VACUUM` | daily run | open |
+| AE4 | merge clusters into fewer modules (start with `factory_families_*` → one file, then crypto, intraday, stop); shared helpers; remove never-referenced functions; archive finished `tasks/` | imports change; live modules last, one per merge | open |
+| AE5 | CLAUDE.md split: current state + rules vs dated history | docs only | owner's call |
+| AE6 | a linter in `requirements.txt` (pyflakes or ruff) and a test that fails on unused imports and on SQL values not passed as parameters | none | open |
+
+## Retired in wave 1 (restore any with `git show 69c7fd4:<file>`)
+
+| module | what it was |
+|---|---|
+| `nasdaq_turning_study.py`, `pair_stop_study.py` | registered experiments `nasdaq_turning_points_v1`, `pair_stop_study_v1` (COMPLETE; results in the registry and `reports/`) |
+| `crypto_swing_study.py`, `earnings_call_test.py`, `options_liquid_test.py` | registered experiments, all FAIL, COMPLETE |
+| `stop_study.py`, `experience_experiment.py`, `external_benchmark.py`, `analog_eval.py` | finished studies (Stage AD3.6, Addendum F E3, AD8.1, Stage P) |
+| `audit_execution.py`, `audit_portfolio.py`, `audit_ranking.py`, `audit_survivorship.py` | Addendum F phases B–D, done 2026-10-13 (findings in `docs/AUDIT_*`) |
+| `synthetic_delistings.py`, `synthetic_validate.py`, `retest_synthetic.py`, `stress_test.py`, `mc_1m.py`, `french_calibration.py` | the pre-Stage-M synthetic delisting generator and its users; superseded by `universe_synthetic_v5.py` |
+| `score.py`, `check_exits.py` | the original smoke-test loop; replaced by `slot_trader.py` |
+| `exit_adopt.py`, `knowledge_translate.py`, `backtest_first_shadow.py`, `fundamental_audit.py`, `data_audit.py`, `llm_report.py` | one-off adoption/translation/audit tools and the unused LLM narrative report |
+| `ops/pipeline_loop.sh` | one-off backlog loop of 2026-09-27 |
+| tests | `test_analog_eval`, `test_audit_phase_d`, `test_crypto_swing_study`, `test_earnings_call_test`, `test_experience_experiment`, `test_external_benchmark`, `test_options_liquid_test`, `test_stop_study` (their modules retired); `test_audit_phase_bc` keeps its capital-gate and funnel checks |
