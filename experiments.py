@@ -20,7 +20,6 @@ Usage:
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
-import json
 
 import storage
 from universe import load_config

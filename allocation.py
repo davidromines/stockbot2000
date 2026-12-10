@@ -23,12 +23,10 @@ Nothing here places an order.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
-import json
 import logging
 from datetime import datetime, timezone
 
 import eligibility
-import league as lg
 import scoreboard as sb
 import storage
 from universe import load_config

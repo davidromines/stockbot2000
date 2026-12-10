@@ -54,7 +54,6 @@ exactly one day, in the direction that flatters results.
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
 import logging
-from functools import lru_cache
 
 import storage
 from universe import load_config

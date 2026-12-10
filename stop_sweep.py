@@ -54,7 +54,6 @@ import numpy as np
 
 import benchmark as bench
 import costs as costs_mod
-import genome as gn
 import reward
 import simulator
 import storage

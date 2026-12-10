@@ -35,7 +35,6 @@ import json
 import logging
 import math
 
-import numpy as np
 
 import benchmark as bench
 import bias_exposure as bias

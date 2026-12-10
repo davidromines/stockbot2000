@@ -31,17 +31,12 @@ needs and what a book assembled from five screens cannot say.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
-import json
 import logging
-from datetime import datetime, timezone
 from pathlib import Path
 
 import allocation
 import killswitch
-import league as lg
 import promotion_policy as pp
-import roster as rst
-import signals as sg
 import storage
 from universe import load_config
 

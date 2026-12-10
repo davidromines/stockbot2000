@@ -10,7 +10,6 @@ import json
 import gc
 import logging
 
-import pandas as pd
 import xgboost as xgb
 
 import storage

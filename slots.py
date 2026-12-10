@@ -50,7 +50,6 @@ import sys
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-import factory_pipeline
 import killswitch
 import league
 import leagues

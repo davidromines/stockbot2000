@@ -26,8 +26,6 @@ price: an index ETF moves a fraction of a stock's intraday range, so a 1 % stop 
 import runtime  # noqa: F401  — must precede numpy/pandas
 import math
 
-import numpy as np
-import pandas as pd
 
 import intraday_momentum as mom
 import intraday_runner as ir

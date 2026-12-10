@@ -47,7 +47,6 @@ import logging
 import numpy as np
 
 import costs as costs_mod
-import genome as gn
 import simulator
 import storage
 from train_model import FEATURE_COLS

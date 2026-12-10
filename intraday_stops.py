@@ -18,7 +18,7 @@ trigger and the execution price separately.
 Worked example (plan section 3.5): entry $100, highest $103, 1 % trail -> trigger $101.97.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 

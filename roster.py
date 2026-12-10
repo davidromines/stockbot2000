@@ -25,7 +25,6 @@ everything: readiness, eligibility, an open slot, and the correlation veto.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
-import json
 import logging
 from datetime import datetime, timezone
 

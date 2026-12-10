@@ -53,7 +53,6 @@ drift apart through two implementations of one strategy.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
-import itertools
 import logging
 
 import numpy as np

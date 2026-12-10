@@ -25,7 +25,6 @@ import datetime as dt
 import sqlite3
 import sys
 
-import numpy as np
 import pandas as pd
 
 from audit_forward import attach_prices

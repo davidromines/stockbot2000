@@ -14,7 +14,7 @@ import sqlite3
 import sys
 import time
 import zipfile
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 import numpy as np

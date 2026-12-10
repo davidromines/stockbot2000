@@ -12,7 +12,7 @@ import runtime  # noqa: F401  (thread limits must be set before numpy/pandas)
 import argparse
 import sqlite3
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pandas as pd
 

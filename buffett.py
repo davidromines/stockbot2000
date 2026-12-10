@@ -59,7 +59,6 @@ import logging
 import numpy as np
 import pandas as pd
 
-import storage
 from universe import load_config
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

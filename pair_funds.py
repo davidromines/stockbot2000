@@ -36,14 +36,13 @@ Usage:
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
-import json
 import logging
 from datetime import date
 
 import costs as costs_mod
 import storage
-from erx_momentum import METHODS, random_null, run_switch
-from pair_momentum import best_method, buy_and_hold, load_pair
+from erx_momentum import METHODS, run_switch
+from pair_momentum import best_method, load_pair
 from universe import load_config
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

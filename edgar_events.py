@@ -36,12 +36,10 @@ Usage:
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
-import datetime as dt
 import logging
 import time
 
 import numpy as np
-import pandas as pd
 import requests
 
 import storage

@@ -53,7 +53,6 @@ from pathlib import Path
 
 import eligibility
 import league as lg
-import scoreboard as sb
 import storage
 from universe import load_config
 

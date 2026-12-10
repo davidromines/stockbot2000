@@ -14,7 +14,6 @@ the green-dashboard failure the promotion policy already had to fix.
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
 import html
-import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
