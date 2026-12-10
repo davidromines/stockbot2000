@@ -1,5 +1,5 @@
-"""Addendum F phases B and C: ranking audit estimators, the shadow capital gate, the funnel and the portfolio helpers.
-Synthetic data only; no production database."""
+"""Addendum F phases B and C: the shadow capital gate and the funnel (the one-off ranking and portfolio audits were
+retired in the 2026-12-10 code review). Synthetic data only; no production database."""
 import runtime  # noqa: F401
 import inspect
 import sqlite3
@@ -7,33 +7,12 @@ import numpy as np
 import pandas as pd
 
 import audit_pipeline as ap
-import audit_portfolio as apo
-import audit_ranking as ar
 import capital_gate as cg
 
 FAILS = []
 def check(name, ok):
     print(("  PASS  " if ok else "  FAIL  ") + name)
     if not ok: FAILS.append(name)
-
-rng = np.random.default_rng(7)
-
-# --- audit_ranking.eb_estimates / outcomes ---
-rows = []
-for r in range(40):                                       # 40 funds, 10 dates each, true mean 0.3
-    for d in range(10):
-        rows.append({"run_id": f"r{r}", "ticker": "A", "entry_date": f"2026-10-{d + 1:02d}", "net_pct": rng.normal(0.3, 2.0)})
-rows.append({"run_id": "one", "ticker": "B", "entry_date": "2026-10-01", "net_pct": 90.0})   # one lucky date
-rows.append({"run_id": "good", "ticker": "C", "entry_date": "2026-10-01", "net_pct": 5.0})
-tr = pd.DataFrame(rows)
-for d in range(2, 12):                                    # a steady winner on 10 dates
-    tr = pd.concat([tr, pd.DataFrame([{"run_id": "steady", "ticker": "S", "entry_date": f"2026-10-{d:02d}", "net_pct": 3.0 + rng.normal(0, .2)}])])
-eb = ar.eb_estimates(tr, "2026-11-01")
-pool = tr.groupby(["run_id", "entry_date"])["net_pct"].mean().mean() / 100
-check("a single lucky date (+90%) is shrunk and winsorised far below its raw value", eb["one"] < 0.03 and eb["one"] < 0.9 / 10)
-check("a steady winner on many dates keeps most of its mean", eb["steady"] > 0.02 and eb["steady"] > eb["one"])
-tr2 = tr.copy(); later = ar.outcomes(tr2, "2026-10-08")
-check("outcomes need >= 3 later trades", (later["later_trades"] >= ar.MIN_LATER).all())
 
 # --- capital_gate: UNKNOWN blocks, no live import, shadow only ---
 conn = sqlite3.connect(":memory:")
@@ -70,18 +49,6 @@ fr = ap.funnel(c2, s)
 d = {r["stage"][:25]: r["strategies"] for r in fr}
 check("backtest chain is cumulative (3 backtested, 2 positive, 1 as_is, 1 zero, 1 unseen)", [r["strategies"] for r in fr[2:8]] == [3, 2, 1, 1, 1, 3] or [r["strategies"] for r in fr[2:7]] == [3, 2, 1, 1, 1])
 check("forward chain restarts from all funds (3 funds, 2 with >=20 trades, 2 positive, 1 with 20+ dates)", [r["strategies"] for r in fr[7:]] == [3, 2, 2, 1])
-
-# --- audit_portfolio helpers ---
-sess = [f"2026-10-{d:02d}" for d in range(1, 11)]
-h = apo.hold_sessions(pd.DataFrame({"entry_date": ["2026-10-01", "2026-10-02"], "exit_date": ["2026-10-04", "2026-10-02"]}), sess)
-check("hold = sessions between entry and exit, minimum 1", list(h) == [3, 1])
-c3 = sqlite3.connect(":memory:")
-c3.execute("CREATE TABLE slot_trades (id INTEGER PRIMARY KEY, at TEXT, mode TEXT, slot_id INT, symbol TEXT, action TEXT, quantity REAL, price REAL)")
-for i, (sl, a, sym) in enumerate([(1, "OPEN", "AAA"), (2, "OPEN", "BBB"), (1, "CLOSE", "AAA"), (1, "OPEN", "CCC")], 1):
-    c3.execute("INSERT INTO slot_trades VALUES (?,?,?,?,?,?,?,?)", (i, "2026-10-0%d" % i, "LIVE", sl, sym, a, 1, 10.0))
-c3.execute("INSERT INTO slot_trades VALUES (9,'2026-10-09','SHADOW',3,'ZZZ','OPEN',1,10)")
-lh = apo.live_holdings(c3)
-check("live holdings = latest OPEN without a later CLOSE, LIVE rows only", sorted(lh["symbol"]) == ["BBB", "CCC"])
 
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)
