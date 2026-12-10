@@ -94,8 +94,8 @@ finally:
 check("a pinned slot with no signal never asks for a stand-in", 1 not in called, called)
 
 live = load_config()
-check("live config: Nasdaq pinned to slot 1; slots 2-6 belong to the profit rotation (12-09)",
-      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {1: "pair:nasdaq_1x"}
+check("live config: Nasdaq GHM pinned to slot 1 (owner 12-10); slots 2-6 belong to the profit rotation (12-09)",
+      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {1: "pair:nasdaq_ghm"}
       and slots.rotation_slots(live) == {2, 3, 4, 5, 6})
 check("live config: every pinned slot may buy in LIVE", all(st.entries_allowed(live, "LIVE", s_) for s_ in range(1, 7)))
 check("live config: 6 slots of $12.50", slots.settings(live)["count"] == 6 and slots.settings(live)["capital_per_slot"] == 12.5)
