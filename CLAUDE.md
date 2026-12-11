@@ -74,7 +74,17 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-10 (later) — CODE REVIEW wave 1 (Stage AE); Telegram spaced for the phone; START HERE
+### 2026-12-11 — `slot_stops_v1` COMPLETE: no tighter stop helps any real-money slot; START HERE
+
+- Owner: "the best way to profit is to minimize losses" / "run it". Registered experiment `slot_stops_v1`
+  (`risk_sweep.py --slots`, report `reports/slot_stops_2026-12-11.md`): each profit-rotation holder's own stop vs 2x /
+  1.5x ATR, an 8% / 5% loss cap and a 2x ATR trailing stop; 2016-2019 and 2020-2022 backtests (dead companies in, sealed
+  window untouched) plus a replay of each holder's paper trades since 09-28. **Adoptable: none.** Every tighter rule
+  lowered net return per trade in both windows for every slot (one cell +0.01%); a tighter stop shrinks the average
+  loss (slot 5: −10.7% -> −6.8% at a 5% cap) but stops 2-3x as many trades (11% -> 32%), most of which would have
+  recovered. Nothing live changed; the slots keep their own stops.
+
+### 2026-12-10 (later) — CODE REVIEW wave 1 (Stage AE); Telegram spaced for the phone
 
 - **Telegram (owner: "paragraph spaces between each data point"):** every message goes through `notify.for_phone`
   (a blank line between lines and between '; '-joined parts) and `notify.chunks` (split at paragraph breaks, never cut;
