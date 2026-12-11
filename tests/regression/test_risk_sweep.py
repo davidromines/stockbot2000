@@ -88,5 +88,43 @@ check("with_stop changes only the stop multiple and leaves the original untouche
 check("about_earnings: a rule reading sue is about earnings; rsi is not",
       rs.about_earnings({"entry": {"col": "sue"}}) and not rs.about_earnings(g))
 
+# --- slot_stops_v1 (owner 2026-12-11) ---
+import forward_stats as fs
+path = pd.DataFrame({"date": ["d1", "d2", "d3", "d4"], "open": [100, 99, 93, 96], "close": [98, 94, 95, 97]})
+check("cap5: the first close 5% below entry exits at the next open", rs.replay(path, 100.0, 2.0, "cap5") == 93.0)
+check("cap8: never breached -> the real exit stands", rs.replay(path, 100.0, 2.0, "cap8") is None)
+check("atr2: entry - 2x ATR = 96; first close <= 96 is d2 -> next open", rs.replay(path, 100.0, 2.0, "atr2") == 93.0)
+check("a breach on the real exit's own decision day keeps the real exit",
+      rs.replay(pd.DataFrame({"date": ["a", "b"], "open": [100, 99], "close": [99, 90]}), 100.0, 2.0, "cap5") is None)
+up = pd.DataFrame({"date": list("abcd"), "open": [100, 109, 111, 104], "close": [108, 112, 105, 106]})
+check("trail2: 2x ATR below the highest close (112 - 4 = 108); 105 breaches -> next open",
+      rs.replay(up, 100.0, 2.0, "trail2") == 104.0)
+check("an ATR rule without an ATR keeps the real exit", rs.replay(path, 100.0, float("nan"), "atr2") is None)
+gc_ = rs.with_cell(g, "cap5")
+check("with_cell: a cap is a per-trade stop column; the ATR stop and the original stay as they were",
+      gc_["risk"]["stop_pct_col"] == rs.cap_column(0.05) and gc_["risk"]["stop_atr_multiple"] == 3.0
+      and "stop_pct_col" not in g["risk"] and rs.with_cell(g, "trail2")["risk"]["trailing_atr_multiple"] == 2.0)
+rng2 = np.random.default_rng(3)
+dd = rng2.normal(0.001, 0.02, 600)
+dts2 = np.array([f"2017-{1 + i % 12:02d}-{1 + i % 27:02d}" for i in range(600)])
+check("clustered_t from per-date sums equals forward_stats.cluster_stats",
+      abs(rs.clustered_t(rs.date_sums(dd, dts2)) - fs.cluster_stats(dd, dts2)["t"]) < 1e-9)
+ls = rs.loss_stats([0.05, -0.02, -0.10, 0.01], ["exit_rule", "stop_loss", "trailing_stop", "take_profit"])
+check("loss_stats: mean, avg loss, share stopped", abs(ls["mean"] + 0.015) < 1e-12 and abs(ls["avg_loss"] + 0.06) < 1e-12
+      and ls["stopped"] == 0.5)
+H = {"k": {"risk": {"stop_atr_multiple": 3.0}}}
+cell = lambda dm, agg: {"d_mean": dm, "agg": agg, "mean": 0.0}
+good_agg = {f"2017-01-{i:02d}": [0.01, 1] for i in range(1, 29)}
+rows_ = [{"strategy": "k", "window": "2016-2019", "cells": {"cap5": cell(0.01, good_agg)}},
+         {"strategy": "k", "window": "2020-2022", "cells": {"cap5": cell(0.01, {f"2021-01-{i:02d}": [0.012, 1] for i in range(1, 29)})}},
+         {"strategy": "k", "window": "forward", "cap5": {"d_mean": 0.0}}]
+v = rs.slot_verdicts(rows_, H)["k"]
+check("adoptable: better in both windows with a strong pooled t and not worse forward", v["cap5"]["adoptable"])
+rows_[2]["cap5"]["d_mean"] = -0.001
+check("not adoptable when the forward trades get worse", not rs.slot_verdicts(rows_, H)["k"]["cap5"]["adoptable"])
+rows_[2]["cap5"]["d_mean"] = 0.0
+rows_[1]["cells"]["cap5"]["d_mean"] = -0.001
+check("not adoptable when one backtest window gets worse", not rs.slot_verdicts(rows_, H)["k"]["cap5"]["adoptable"])
+
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)
