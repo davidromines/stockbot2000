@@ -237,6 +237,38 @@ def main():
     check("sig_insider_call: returns insider buy signals from insider_trades", isinstance(ins_result, list) and len(ins_result) > 0, ins_result)
     ol.liquid = real_liq
 
+    # --- 2026-12-12: stock splits and book cash ------------------------------------------------------------------
+    leg = {"spot_open": 1756.0, "adj_open": 175.6}                       # chain (unadjusted) vs ours (adjusted) at entry
+    check("split_factor: a 10-for-1 split since opening", ol.split_factor(leg, 73.6, 73.6) == 10.0)
+    check("split_factor: an ordinary 58% fall is not a split", ol.split_factor(leg, 736.0, 73.6) == 1.0)
+    check("split_factor: a 1-for-10 reverse split", abs(ol.split_factor({"spot_open": 10.0, "adj_open": 100.0}, 100.0, 100.0) - 0.1) < 1e-12)
+    check("split_factor: a leg without the opening record (old trades, backtests) is taken as is",
+          ol.split_factor({}, 73.6, 73.6) == 1.0 and ol.split_factor(leg, None, 73.6) == 1.0)
+    real_spot, real_adj = ol._spot_on_or_before, ol._adj_close
+    ol._spot_on_or_before = lambda conn, sym, d, days=7: 73.6
+    ol._adj_close = lambda conn, sym, d: 73.6
+    put = [{"exp": "2024-06-14", "strike": 1200.0, "cp": "P", "spot_open": 1756.0, "adj_open": 175.6}]
+    v_split, _ = ol.value(None, "S", put, "2024-06-14")
+    v_raw, _ = ol.value(None, "S", [{"exp": "2024-06-14", "strike": 1200.0, "cp": "P"}], "2024-06-14")
+    check("a $1,200 put held through a 10-for-1 split settles on the adjusted contract: (1,200 - 736) not (1,200 - 73.6)",
+          abs(v_split - (1200 - 736.0)) < 1e-6 and abs(v_raw - (1200 - 73.6)) < 1e-6, (v_split, v_raw))
+    ol._spot_on_or_before, ol._adj_close = real_spot, real_adj
+
+    c5 = sqlite3.connect(":memory:")
+    ol.init(c5)
+    c5.execute("INSERT INTO option_funds VALUES ('opt_signal_call', 1000.0, '2024-01-01', 'open')")
+    p5 = ol.STRATEGIES["opt_signal_call"]
+    cfg5 = {"options": {"stake_usd": 100.0, "max_contract_cost_usd": None, "tradeable_legs": [p5["legs"]]}}
+    s5 = ol.settings(cfg5)
+    c5.execute("INSERT INTO option_trades (mode, strategy, symbol, legs, opened, cost) VALUES ('PAPER_V2','opt_signal_call','A','[]','2024-01-02',6.0)")
+    c5.execute("INSERT INTO option_trades (mode, strategy, symbol, legs, opened, cost, closed, value, ret, usd) VALUES "
+               "('PAPER_V2','opt_signal_call','B','[]','2024-01-02',2.0,'2024-01-09',1.0,-0.5,-100.0)")
+    c5.execute("INSERT INTO option_trades (mode, strategy, symbol, legs, opened, cost) VALUES ('PAPER','opt_signal_call','C','[]','2024-01-02',9.0)")
+    check("committed_usd: a real contract ties up its premium; a research spec its stake",
+          ol.committed_usd(p5, 6.0, s5, cfg5) == 600.0 and ol.committed_usd({"legs": "x", "short": True}, 6.0, s5, cfg5) == 100.0)
+    check("book_cash = capital + realised - open premium, in its own mode only (1000 - 100 - 600)",
+          abs(ol.book_cash(c5, cfg5, "opt_signal_call", p5, "PAPER_V2") - 300.0) < 1e-9)
+
     print()
     if FAILED:
         print(f"  {len(FAILED)} FAILED")

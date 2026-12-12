@@ -338,7 +338,7 @@ def rank(conn, cfg: dict) -> list:
                 ev["position_usd"] = float(ev["capital_usd"]) / ev["open_positions"]
         elif ev.get("fund_kind") == "option":
             import options_lab
-            r = conn.execute("SELECT COUNT(*) FROM option_trades WHERE mode='PAPER' AND strategy=? AND "
+            r = conn.execute("SELECT COUNT(*) FROM option_trades WHERE mode='PAPER_V2' AND strategy=? AND "
                              "closed IS NULL", (ev["fund_id"],)).fetchone()
             ev["open_positions"] = int(r[0]) if r else 0
             ev["position_usd"] = options_lab.settings(cfg)["stake_usd"]

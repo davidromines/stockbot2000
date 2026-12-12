@@ -53,6 +53,10 @@ log = logging.getLogger("options_lab")
 DEFAULTS = {"stake_usd": 100.0, "max_spread_frac": 0.5, "min_ask": 0.05, "liquid_universe": 50,
             "max_contract_cost_usd": 100.0, "tradeable_legs": ("C", "P")}
 CONTRACT = 100
+# The paper books' record. "PAPER" (2026-09-25 -> 12-11) is kept as booked; "PAPER_V2" is the same funds replayed from
+# their start on the stored chains with the 2026-12-12 fixes (book cash checked; stock splits priced), and is what every
+# reader uses from then on. Its equity is option_fund_equity; the original curve was copied to option_fund_equity_v1.
+PAPER_MODE = "PAPER_V2"
 
 STRATEGIES = {
     "opt_signal_call": {"rule": "stock_signal", "legs": "C", "dte": (21, 60, 35), "hold": 14, "per_day": 1,
@@ -393,7 +397,11 @@ def spot(conn, symbol: str, date: str) -> float | None:
     put-call parity at the strike where call and put mids are closest: S ~ K + C - P.
     Never our price table: it is split- and dividend-ADJUSTED (NVDA's January 2024 close
     reads ~$48 there against a $485 strike) and would misvalue every expiry."""
-    rows = od.chain(conn, symbol, date)
+    return _parity(od.chain(conn, symbol, date))
+
+
+def _parity(rows: list) -> float | None:
+    """spot()'s put-call parity on chain rows already loaded."""
     by = {}
     for r in rows:
         if r["bid"] is not None and r["ask"] is not None and r["ask"] > 0:
@@ -427,22 +435,56 @@ def _bs(spot_px: float, k: float, t: float, iv: float, cp: str) -> float:
     return spot_px * n(d1) - k * n(d2) if cp == "C" else k * n(-d2) - spot_px * n(-d1)
 
 
+def _adj_close(conn, symbol: str, date: str) -> float | None:
+    try:
+        r = conn.execute("SELECT close FROM prices WHERE ticker=? AND date<=? ORDER BY date DESC LIMIT 1",
+                         (symbol, date)).fetchone()
+    except sqlite3.Error:
+        return None
+    return float(r[0]) if r and r[0] else None
+
+
+def split_factor(leg: dict, spot_now: float | None, adj_now: float | None) -> float:
+    """How many of today's shares one share at the leg's opening became: 10 after a 10-for-1 split, 0.1 after a
+    1-for-10 reverse split, otherwise 1. A split re-strikes a listed option (OCC divides the strike and multiplies the
+    deliverable), so a contract bought before it is worth what an option on factor x today's price at the original
+    strike is worth. Measured from the leg's own record: the chain's unadjusted price against our split-adjusted close
+    at opening (`spot_open` / `adj_open`, stored at entry since 2026-12-12) and now, rounded to a whole split ratio;
+    within +-50% it is 1 (dividend adjustments drift by a few %). A leg without those fields is taken as is.
+    Found 2026-12-12: an SNDK $1,200 put bought before a 10-for-1 split was valued against the post-split price."""
+    so, ao = leg.get("spot_open"), leg.get("adj_open")
+    if not (so and ao and spot_now and adj_now):
+        return 1.0
+    f = (so / ao) / (spot_now / adj_now)
+    if f >= 1.5:
+        return float(round(f))
+    if f <= 1 / 1.5:
+        return 1.0 / round(1 / f)
+    return 1.0
+
+
 def value(conn, symbol: str, legs: list, date: str, allow_model: bool = False) -> tuple:
     """(current value of the position on `date`, modelled?).
     Long legs: bid price (what we'd receive selling). Short legs: ask price (cost to close).
     At/after expiration: intrinsic value against the unadjusted spot — the amount owed to
-    the buyer (long) or owed by us (short); caller handles sign convention."""
+    the buyer (long) or owed by us (short); caller handles sign convention. A leg held through a stock split is
+    priced as the adjusted contract (split_factor)."""
     tot, modelled = 0.0, False
+    rows = od.chain(conn, symbol, date) if any(date < leg["exp"] for leg in legs) else []
+    spot_now = _parity(rows) if rows else None
+    adj_now = _adj_close(conn, symbol, date) if any(leg.get("spot_open") for leg in legs) else None
     for leg in legs:
         is_short = leg.get("short", False)
         if date >= leg["exp"]:
             px = _spot_on_or_before(conn, symbol, leg["exp"])
             if px is None:
                 return None, False
+            px *= split_factor(leg, px, _adj_close(conn, symbol, leg["exp"]) if leg.get("spot_open") else None)
             tot += max(px - leg["strike"], 0.0) if leg["cp"] == "C" else max(leg["strike"] - px, 0.0)
             continue
-        q = next((r for r in od.chain(conn, symbol, date) if r["expiration"] == leg["exp"]
-                  and r["strike"] == leg["strike"] and r["cp"] == leg["cp"]), None)
+        f = split_factor(leg, spot_now, adj_now)
+        q = next((r for r in rows if r["expiration"] == leg["exp"] and r["strike"] == leg["strike"]
+                  and r["cp"] == leg["cp"]), None) if f == 1.0 else None   # after a split the strike is another contract
         if q is not None:
             price = q["ask"] if is_short else q["bid"]
             if price is not None:
@@ -450,13 +492,13 @@ def value(conn, symbol: str, legs: list, date: str, allow_model: bool = False) -
                 continue
         if not allow_model:
             return None, False
-        px = spot(conn, symbol, date)
+        px = spot_now
         iv = conn.execute("SELECT iv_current FROM option_vol WHERE symbol=? AND date=?", (symbol, date)).fetchone()
         if px is None or not iv or not iv[0]:
             return None, False
         t = _days(date, leg["exp"]) / 365.0
         hs = leg.get("hs", 0.0)
-        bs = _bs(px, leg["strike"], t, float(iv[0]), leg["cp"])
+        bs = _bs(px * f, leg["strike"], t, float(iv[0]), leg["cp"])     # BS(f.S, K) = f.BS(S, K/f): the adjusted contract
         tot += bs * (1 + hs if is_short else 1 - hs)
         modelled = True
     return tot, modelled
@@ -505,6 +547,26 @@ def one_contract(cost: float, s: dict) -> bool:
     choice 2026-10-22) allows any price — the contract is still one contract."""
     cap = s.get("max_contract_cost_usd")
     return cap is None or cost * CONTRACT <= float(cap)
+
+
+def committed_usd(p: dict, cost: float, s: dict, cfg: dict | None = None) -> float:
+    """Dollars a position ties up in its book: one real contract's premium where the rule allows a real trade, the
+    research stake otherwise (the same basis trade_usd measures it on)."""
+    if tradeable(p, cfg) and one_contract(cost, s):
+        return cost * CONTRACT
+    return float(s["stake_usd"])
+
+
+def book_cash(conn, cfg: dict, name: str, p: dict, mode: str) -> float:
+    """What a paper book can still spend: its capital plus realised dollars minus what its open positions tie up.
+    Until 2026-12-12 nothing checked this, so $1,000 books held up to ~$60,000 of options at once."""
+    s = settings(cfg)
+    cap = conn.execute("SELECT capital_usd FROM option_funds WHERE name=?", (name,)).fetchone()
+    real = conn.execute("SELECT COALESCE(SUM(usd),0) FROM option_trades WHERE mode=? AND strategy=? AND ret IS NOT NULL",
+                        (mode, name)).fetchone()[0]
+    tied = sum(committed_usd(p, c, s, cfg) for (c,) in conn.execute(
+        "SELECT cost FROM option_trades WHERE mode=? AND strategy=? AND closed IS NULL", (mode, name)))
+    return (float(cap[0]) if cap else 0.0) + float(real) - tied
 
 
 def trade_usd(p: dict, v: float, cost: float, s: dict, cfg: dict | None = None) -> float:
@@ -991,6 +1053,11 @@ def run(conn, cfg: dict, name: str, dates: list, mode: str = "BACKTEST", signals
                 cost = sum(leg["ask"] for leg in legs)
                 if can_trade and not one_contract(cost, s):
                     continue
+            if mode != "BACKTEST" and committed_usd(p, cost, s, cfg) > book_cash(conn, cfg, name, p, mode):
+                continue                      # a paper book cannot spend money it does not have (backtests: per trade)
+            so, ao = spot(conn, sym, d), _adj_close(conn, sym, d)    # today's chain is already stored: no fetch
+            for leg in legs:
+                leg.update({"spot_open": so, "adj_open": ao})          # split_factor reads them at every valuation
             conn.execute("INSERT INTO option_trades (mode, strategy, symbol, legs, opened, cost, signal) "
                          "VALUES (?,?,?,?,?,?,?)", (mode, name, sym, json.dumps(legs), d, cost, why))
             held.add(sym)
@@ -1080,11 +1147,11 @@ def mark(conn, cfg: dict, name: str, date: str) -> dict:
     s = settings(cfg)
     p = STRATEGIES[name]
     cap = conn.execute("SELECT capital_usd FROM option_funds WHERE name=?", (name,)).fetchone()[0]
-    real = conn.execute("SELECT COALESCE(SUM(usd),0) FROM option_trades WHERE mode='PAPER' AND strategy=? AND "
-                        "ret IS NOT NULL", (name,)).fetchone()[0]
+    real = conn.execute("SELECT COALESCE(SUM(usd),0) FROM option_trades WHERE mode=? AND strategy=? AND "
+                        "ret IS NOT NULL", (PAPER_MODE, name)).fetchone()[0]
     unreal, n = 0.0, 0
-    for sym, legs, cost in conn.execute("SELECT symbol, legs, cost FROM option_trades WHERE mode='PAPER' AND "
-                                        "strategy=? AND closed IS NULL", (name,)).fetchall():
+    for sym, legs, cost in conn.execute("SELECT symbol, legs, cost FROM option_trades WHERE mode=? AND "
+                                        "strategy=? AND closed IS NULL", (PAPER_MODE, name)).fetchall():
         v, _ = close_value(conn, p, sym, json.loads(legs), date, allow_model=True)
         unreal += trade_usd(p, v, cost, s, cfg) if v is not None else 0.0
         n += 1
@@ -1108,8 +1175,36 @@ def step(conn, cfg: dict) -> dict:
         if STRATEGIES[name]["rule"] == "stock_signal":
             lookback = (dt.date.fromisoformat(dates[0]) - dt.timedelta(days=400)).isoformat()
             sig = {d: v for d, v in stock_signals(conn, cfg, lookback, dates[-1]).items() if d in dates}
-        run(conn, cfg, name, dates, "PAPER", sig)
+        run(conn, cfg, name, dates, PAPER_MODE, sig)
         out[name] = mark(conn, cfg, name, dates[-1])
+    return out
+
+
+def restate(conn, cfg: dict, names: list | None = None, log_fn=print) -> dict:
+    """Replay the open option funds (`names`, default all) from their start under PAPER_MODE on the stored chains, one
+    option date at a time (as the daily step does), marking each date. The original "PAPER" trades are never touched;
+    the original equity curve is copied once to option_fund_equity_v1 before a fund's curve is rebuilt. Re-running
+    repeats the replay."""
+    init(conn)
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='option_fund_equity_v1'").fetchone():
+        conn.execute("CREATE TABLE option_fund_equity_v1 AS SELECT * FROM option_fund_equity")
+    funds = [r for r in conn.execute("SELECT name, started_on FROM option_funds WHERE status='open' ORDER BY name").fetchall()
+             if not names or r[0] in names]
+    for name, _ in funds:
+        conn.execute("DELETE FROM option_trades WHERE mode=? AND strategy=?", (PAPER_MODE, name))
+        conn.execute("DELETE FROM option_fund_equity WHERE name=?", (name,))
+    conn.commit()
+    out = {}
+    for name, started in funds:
+        dates = option_dates(conn, started)
+        sig = None
+        if dates and STRATEGIES[name]["rule"] == "stock_signal":
+            lookback = (dt.date.fromisoformat(dates[0]) - dt.timedelta(days=400)).isoformat()
+            sig = stock_signals(conn, cfg, lookback, dates[-1])
+        for d in dates:
+            run(conn, cfg, name, [d], PAPER_MODE, {d: sig.get(d, [])} if sig is not None else None)
+            out[name] = mark(conn, cfg, name, d)
+        log_fn(f"  {name:<26} {len(dates)} dates  equity ${out.get(name, {}).get('equity_usd', 0):,.2f}")
     return out
 
 
@@ -1123,6 +1218,7 @@ def main(argv=None) -> int:
     ap.add_argument("--open-funds", action="store_true", dest="open_funds",
                     help="register all option strategies in the league for paper trading (idempotent)")
     ap.add_argument("--step", action="store_true", help="paper: walk the option funds over new dates")
+    ap.add_argument("--restate", action="store_true", help="replay the paper funds from their start as PAPER_MODE")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from universe import load_config
@@ -1136,6 +1232,8 @@ def main(argv=None) -> int:
     if a.open_funds:
         opened = open_funds(conn, cfg)
         print(f"Opened {len(opened)} new option funds: {opened}" if opened else "All option funds already open.")
+    if a.restate:
+        restate(conn, cfg, a.strategy)
     if a.step:
         print(json.dumps(step(conn, cfg), indent=1, default=float))
     if a.report or a.backtest:

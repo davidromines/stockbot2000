@@ -117,7 +117,7 @@ def gates(conn, cfg: dict, call, account: str) -> str | None:
 
 def proven(conn, s: dict) -> list:
     """Option strategies whose PAPER record qualifies them for real money."""
-    rows = conn.execute("SELECT strategy, COUNT(*), SUM(usd) FROM option_trades WHERE mode='PAPER' AND "
+    rows = conn.execute("SELECT strategy, COUNT(*), SUM(usd) FROM option_trades WHERE mode='PAPER_V2' AND "
                         "ret IS NOT NULL GROUP BY strategy").fetchall()
     return [r[0] for r in rows if r[1] >= s["min_paper_trades"] and (r[2] or 0) >= s["min_paper_net_usd"]]
 
@@ -317,9 +317,9 @@ def run(conn, cfg: dict, call, account: str, now=None) -> dict:
         out["skipped"].append("no option strategy is proven on paper yet "
                               f"(needs {s['min_paper_trades']} closed paper trades and a positive total)")
         return out
-    newest = conn.execute("SELECT MAX(opened) FROM option_trades WHERE mode='PAPER'").fetchone()[0]
+    newest = conn.execute("SELECT MAX(opened) FROM option_trades WHERE mode='PAPER_V2'").fetchone()[0]
     ph = ",".join("?" * len(ok))
-    for t in conn.execute(f"SELECT id, strategy, symbol, legs FROM option_trades WHERE mode='PAPER' AND "
+    for t in conn.execute(f"SELECT id, strategy, symbol, legs FROM option_trades WHERE mode='PAPER_V2' AND "
                           f"closed IS NULL AND opened=? AND strategy IN ({ph}) ORDER BY id", (newest, *ok)).fetchall():
         tid, strat, sym, legs = t
         if conn.execute("SELECT 1 FROM option_live_orders WHERE trade_id=?", (tid,)).fetchone():

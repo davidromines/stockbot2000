@@ -60,10 +60,10 @@ def db(paper_trades=25, net=50.0):
               "opened TEXT, closed TEXT, cost REAL, value REAL, ret REAL, usd REAL, reason TEXT, signal TEXT)")
     for i in range(paper_trades):
         c.execute("INSERT INTO option_trades (mode, strategy, symbol, legs, opened, closed, ret, usd) VALUES "
-                  "('PAPER','opt_x','OLD','[]','2026-09-01','2026-09-10',0.1,?)", (net / paper_trades,))
+                  "('PAPER_V2','opt_x','OLD','[]','2026-09-01','2026-09-10',0.1,?)", (net / paper_trades,))
     legs = [{"exp": "2026-11-20", "strike": 100.0, "cp": "C", "ask": 1.2}]
     c.execute("INSERT INTO option_trades (mode, strategy, symbol, legs, opened) VALUES "
-              "('PAPER','opt_x','AAA',?,'2026-10-05')", (json.dumps(legs),))
+              "('PAPER_V2','opt_x','AAA',?,'2026-10-05')", (json.dumps(legs),))
     c.commit()
     return c
 

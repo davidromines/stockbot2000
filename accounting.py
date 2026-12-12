@@ -334,7 +334,7 @@ def option_fund(conn) -> list:
         return []
     out = []
     for f in conn.execute("SELECT * FROM option_funds"):
-        t = conn.execute("SELECT COUNT(*) n FROM option_trades WHERE mode='PAPER' AND strategy=? AND ret IS NOT NULL",
+        t = conn.execute("SELECT COUNT(*) n FROM option_trades WHERE mode='PAPER_V2' AND strategy=? AND ret IS NOT NULL",
                          (f["name"],)).fetchone()
         e = conn.execute("SELECT * FROM option_fund_equity WHERE name=? ORDER BY date DESC LIMIT 1",
                          (f["name"],)).fetchone()

@@ -252,7 +252,7 @@ def options_view(conn):
         fund = _rows(conn, "SELECT capital_usd, started_on FROM option_funds WHERE name=?", (name,))
         eq = _rows(conn, "SELECT date, equity_usd, open_positions FROM option_fund_equity WHERE name=? "
                          "ORDER BY date DESC LIMIT 1", (name,))
-        pt = _rows(conn, "SELECT COUNT(*), SUM(usd > 0), SUM(usd) FROM option_trades WHERE mode='PAPER' AND "
+        pt = _rows(conn, "SELECT COUNT(*), SUM(usd > 0), SUM(usd) FROM option_trades WHERE mode='PAPER_V2' AND "
                          "strategy=? AND ret IS NOT NULL", (name,))
         b, f, e, t = (bt[0] if bt else None), (fund[0] if fund else None), (eq[0] if eq else None), pt[0] if pt else None
         out.append({"strategy": name, "name": p.get("name", name), "why": p.get("why", ""),
@@ -262,7 +262,7 @@ def options_view(conn):
                     "open": _get(e, 2), "closed": _get(t, 0) or 0, "won": _get(t, 1) or 0, "paper_usd": _get(t, 2)})
     recent = [{"strategy": r[0], "symbol": r[1], "opened": r[2], "closed": r[3], "usd": r[4], "reason": r[5]}
               for r in _rows(conn, "SELECT strategy, symbol, opened, closed, usd, reason FROM option_trades "
-                                   "WHERE mode='PAPER' ORDER BY COALESCE(closed, opened) DESC LIMIT 10")]
+                                   "WHERE mode='PAPER_V2' ORDER BY COALESCE(closed, opened) DESC LIMIT 10")]
     return {"strategies": out, "recent": recent, "stake": stake}
 
 
