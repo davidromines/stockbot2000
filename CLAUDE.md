@@ -74,7 +74,20 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-11 — `slot_stops_v1` COMPLETE: no tighter stop helps any real-money slot; START HERE
+### 2026-12-12 — stop recommendation IMPLEMENTED: Nasdaq slot stop 3x -> 10x ATR; Lab holders unchanged; START HERE
+
+- Owner: "our goal is to maximize profits. so make a recommendation and implement it." Registered `slot_stops_wide_v1`
+  (`risk_sweep.py --wide`, `reports/slot_stops_wide_2026-12-12.md`), same holders, evidence and pass rule as
+  `slot_stops_v1`, wider direction (6x / 8x / 10x ATR) plus the Nasdaq slot's stop with the 5-session cooldown.
+- **Nasdaq GHM slot:** 6x, 8x, 10x all beat today's 3x in both periods; registered pick 10x (2007-2019 +12.0% vs +10.1%
+  a year, 2020-latest +14.6% vs +12.7%). **Live:** `config.yaml slots.stop_overrides` {"pair:nasdaq_ghm@v1": 10.0},
+  applied by `slot_trader._widen` to owner slots and open positions, never tightening. QQQ stop $600.49 (-8%) ->
+  $479.21 (-26.6%).
+- **Lab holders (slots 2-6):** no width passed, so their own stops stay. Wider stops raised net per trade in both
+  backtest windows for four of five, but none cleared the bar: slot 6 got worse on its paper trades (-0.14%), slot 5's
+  t was 2.2-2.4 (needs 2.58), slots 2-3 t ~1, slot 4 worse in 2020-2022. Tighter stops lost everywhere (12-11).
+
+### 2026-12-11 — `slot_stops_v1` COMPLETE: no tighter stop helps any real-money slot
 
 - Owner: "the best way to profit is to minimize losses" / "run it". Registered experiment `slot_stops_v1`
   (`risk_sweep.py --slots`, report `reports/slot_stops_2026-12-11.md`): each profit-rotation holder's own stop vs 2x /
