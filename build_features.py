@@ -28,6 +28,8 @@ import signal
 import sys
 import time
 
+import pandas as pd
+
 import storage
 from features import compute_features_for_ticker
 from universe import load_config
@@ -74,6 +76,14 @@ def run(config: dict, limit: int | None = None, rebuild: bool = False,
         conn.close()
         return
 
+    fb = config.get("features_build") or {}
+    rewrite = int(fb.get("rewrite_sessions") or 0) if not rebuild else 0
+    tail = rewrite + int(fb.get("warmup_bars") or 0) if rewrite else None
+    have = storage.features_last_dates(conn, todo) if tail else {}
+    if tail:
+        log.info(f"Incremental: each ticker's newest {rewrite} rows recomputed from its newest {tail} bars "
+                 f"({len(have):,} of {len(todo):,} already have features; the rest are computed in full)")
+
     started = time.time()
     done = skipped = rows_written = 0
 
@@ -82,7 +92,8 @@ def run(config: dict, limit: int | None = None, rebuild: bool = False,
             log.warning(f"Stopping after {i - 1} tickers as requested.")
             break
 
-        prices = storage.load_prices(conn, ticker)
+        incremental = ticker in have
+        prices = storage.load_prices(conn, ticker, tail if incremental else None)
         if len(prices) < MIN_BARS:
             skipped += 1
             continue
@@ -91,6 +102,14 @@ def run(config: dict, limit: int | None = None, rebuild: bool = False,
         if feats.empty:
             skipped += 1
             continue
+        if incremental:
+            part = feats.tail(rewrite)           # only rows with the full warm-up behind them
+            first = pd.to_datetime(part["date"]).min().strftime("%Y-%m-%d") if len(part) else None
+            if first is None or first > have[ticker]:
+                # the gap since its last feature row is wider than the rewrite window: compute it in full
+                feats = compute_features_for_ticker(storage.load_prices(conn, ticker))
+            else:
+                feats = part
 
         rows_written += storage.upsert_features(conn, feats)
         done += 1
@@ -136,7 +155,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--limit", type=int, help="Only process this many tickers.")
-    parser.add_argument("--rebuild", action="store_true", help="Delete all features and recompute.")
+    parser.add_argument("--rebuild", action="store_true", help="Delete all features and recompute (full history).")
     parser.add_argument("--status", action="store_true", help="Show coverage and exit.")
     args = parser.parse_args()
 

@@ -333,13 +333,20 @@ def ticker_price_range(conn: sqlite3.Connection, ticker: str) -> dict | None:
     return dict(row) if row and row["rows"] else None
 
 
-def load_prices(conn: sqlite3.Connection, ticker: str) -> pd.DataFrame:
-    """One ticker's full history in date order, shaped for `features.py`."""
-    return pd.read_sql_query(
+def load_prices(conn: sqlite3.Connection, ticker: str, last_n: int | None = None) -> pd.DataFrame:
+    """One ticker's history in date order, shaped for `features.py`: all of it, or its newest `last_n` bars."""
+    if not last_n:
+        return pd.read_sql_query(
+            "SELECT ticker, date, open, high, low, close, volume "
+            "FROM prices WHERE ticker = ? ORDER BY date",
+            conn, params=(ticker,),
+        )
+    df = pd.read_sql_query(
         "SELECT ticker, date, open, high, low, close, volume "
-        "FROM prices WHERE ticker = ? ORDER BY date",
-        conn, params=(ticker,),
+        "FROM prices WHERE ticker = ? ORDER BY date DESC LIMIT ?",
+        conn, params=(ticker, int(last_n)),
     )
+    return df.iloc[::-1].reset_index(drop=True)
 
 
 # --------------------------------------------------------------------------
@@ -465,6 +472,13 @@ def prune_features_of_excluded_types(conn: sqlite3.Connection, types: list[str])
         conn.commit()
         log.info(f"Pruned {n:,} feature rows for security types outside feature_types")
     return n
+
+
+def features_last_dates(conn: sqlite3.Connection, tickers: list | None = None) -> dict:
+    """{ticker: newest feature date} for the tickers that have features (all, or those in `tickers`)."""
+    rows = conn.execute("SELECT ticker, MAX(date) FROM features GROUP BY ticker").fetchall()
+    want = set(tickers) if tickers is not None else None
+    return {t: str(d)[:10] for t, d in rows if d and (want is None or t in want)}
 
 
 def feature_stats(conn: sqlite3.Connection) -> dict:

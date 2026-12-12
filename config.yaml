@@ -152,6 +152,16 @@ survivorship:
   excess_return_pct_per_year: 9.68   # ratio-based, not the raw 10.4pt difference
   note: "Upper bound; also contains CRSP microcap/OTC coverage we never had."
 
+# Code review 2026-12-10 (AE2): the daily features build recomputed every ticker's whole history (~33M rows, 11 min) to
+# add one day. Now it recomputes each ticker's newest `rewrite_sessions` rows from its newest `rewrite_sessions` +
+# `warmup_bars` bars and leaves older rows alone. rewrite_sessions covers the price top-up's window (backfill.
+# top_up_period 3mo ~ 63 sessions), the only bars a daily run rewrites; warmup_bars covers the longest window (252) and
+# lets the exponential averages (RSI, ATR, ADX, MACD, Chaikin) converge to the full-history value (verified equal on the
+# stored rows before this was switched on). build_features.py --rebuild still recomputes everything.
+features_build:
+  rewrite_sessions: 80
+  warmup_bars: 600
+
 backfill:
   # Asked directly of the data source to find the last session the market held.
   # Staleness must NOT be measured against our own MAX(date): that is circular,
