@@ -269,6 +269,17 @@ def main():
     check("book_cash = capital + realised - open premium, in its own mode only (1000 - 100 - 600)",
           abs(ol.book_cash(c5, cfg5, "opt_signal_call", p5, "PAPER_V2") - 300.0) < 1e-9)
 
+    c6 = sqlite3.connect(":memory:")
+    ol.init(c6)
+    for i, (sym, d, why) in enumerate((("AAA", "2024-01-02", "s1"), ("BBB", "2024-01-02", "s2"), ("CCC", "2024-01-03", "s1"))):
+        c6.execute("INSERT INTO option_trades (mode, strategy, symbol, legs, opened, cost, signal) VALUES "
+                   "('PAPER','opt_signal_call',?,'[]',?,1.0,?)", (sym, d, why))
+    c6.execute("INSERT INTO option_trades (mode, strategy, symbol, legs, opened, cost, signal) VALUES "
+               "('PAPER_V2','opt_signal_call','ZZZ','[]','2024-01-02',1.0,'x')")
+    check("recorded_signals: the original record's candidates by day, in order, never the restated ones",
+          ol.recorded_signals(c6) == {"2024-01-02": [("AAA", "s1"), ("BBB", "s2")], "2024-01-03": [("CCC", "s1")]})
+    check("both stock-signal rules receive signals", set(ol.SIGNAL_RULES) == {"stock_signal", "signal_cheap_iv"})
+
     print()
     if FAILED:
         print(f"  {len(FAILED)} FAILED")

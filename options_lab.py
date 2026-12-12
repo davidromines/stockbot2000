@@ -1172,11 +1172,24 @@ def step(conn, cfg: dict) -> dict:
         if not dates:
             continue
         sig = None
-        if STRATEGIES[name]["rule"] == "stock_signal":
+        if STRATEGIES[name]["rule"] in SIGNAL_RULES:     # signal_cheap_iv got none until 2026-12-12 and never traded
             lookback = (dt.date.fromisoformat(dates[0]) - dt.timedelta(days=400)).isoformat()
             sig = {d: v for d, v in stock_signals(conn, cfg, lookback, dates[-1]).items() if d in dates}
         run(conn, cfg, name, dates, PAPER_MODE, sig)
         out[name] = mark(conn, cfg, name, dates[-1])
+    return out
+
+
+SIGNAL_RULES = ("stock_signal", "signal_cheap_iv")
+
+
+def recorded_signals(conn, source: str = "opt_signal_call") -> dict:
+    """date -> [(symbol, signal)]: the stock signals the stock-signal books were given, as `source`'s original PAPER
+    trades recorded them, in the order they were taken."""
+    out = {}
+    for sym, d, why in conn.execute("SELECT symbol, opened, signal FROM option_trades WHERE mode='PAPER' AND strategy=? "
+                                    "ORDER BY id", (source,)):
+        out.setdefault(str(d)[:10], []).append((sym, why))
     return out
 
 
@@ -1197,10 +1210,9 @@ def restate(conn, cfg: dict, names: list | None = None, log_fn=print) -> dict:
     out = {}
     for name, started in funds:
         dates = option_dates(conn, started)
-        sig = None
-        if dates and STRATEGIES[name]["rule"] == "stock_signal":
-            lookback = (dt.date.fromisoformat(dates[0]) - dt.timedelta(days=400)).isoformat()
-            sig = stock_signals(conn, cfg, lookback, dates[-1])
+        # A stock-signal book replays on the stocks it was actually given each day (opt_signal_call's original record):
+        # stock_signals() reads TODAY's ranking, so recomputing past days would hand them hindsight.
+        sig = recorded_signals(conn) if STRATEGIES[name]["rule"] in SIGNAL_RULES else None
         for d in dates:
             run(conn, cfg, name, [d], PAPER_MODE, {d: sig.get(d, [])} if sig is not None else None)
             out[name] = mark(conn, cfg, name, d)
