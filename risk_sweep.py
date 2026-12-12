@@ -455,11 +455,11 @@ def slot_holders(conn, cfg) -> dict:
     return out
 
 
-def with_cell(genome: dict, cell: str) -> dict:
-    """The genome with one SLOT_CELLS rule applied. A cap becomes the simulator's per-trade stop column (`stop_pct_col`,
+def with_cell(genome: dict, cell: str, cells: dict = SLOT_CELLS) -> dict:
+    """The genome with one cell's rule applied. A cap becomes the simulator's per-trade stop column (`stop_pct_col`,
     tightest of it and the ATR stop wins), read from a constant column the panel carries (`cap_column`)."""
     g = json.loads(json.dumps(genome))
-    rule, risk = SLOT_CELLS[cell], g.setdefault("risk", {})
+    rule, risk = cells[cell], g.setdefault("risk", {})
     if "cap" in rule:
         risk["stop_pct_col"] = cap_column(rule["cap"])
     else:
@@ -575,15 +575,15 @@ def slot_register(conn, cfg) -> dict:
     return {k: v["genome"] for k, v in holders.items()}
 
 
-def slot_run(conn, cfg, holders: dict, sink: Path = SLOT_SINK) -> int:
+def slot_run(conn, cfg, holders: dict, sink: Path = SLOT_SINK, cells: dict = SLOT_CELLS, exp: str = EXP_SLOT) -> int:
     """Both backtest windows (one panel at a time), then the forward replay. Resumable per (strategy, window)."""
     import costs as costs_mod
     import experiment_registry as er
     import simulator
     import storage
     import survivorship_backtest as sb
-    if er.get(conn, EXP_SLOT)["status"] == er.REGISTERED:
-        er.start(conn, EXP_SLOT)
+    if er.get(conn, exp)["status"] == er.REGISTERED:
+        er.start(conn, exp)
     done = {(r["strategy"], r["window"]) for r in rows(sink)}
     size, cm, wrote = float(cfg["risk"]["position_size_usd"]), costs_mod.CostModel(cfg), 0
     for wname, window in SLOT_WINDOWS.items():
@@ -596,7 +596,7 @@ def slot_run(conn, cfg, holders: dict, sink: Path = SLOT_SINK) -> int:
         df, ex = sb._combine(real, sb._trim(srows, sb.SIM_COLS | need)), sb._combine(real_ex, sex)
         del real, real_ex, srows, sex
         gc.collect()
-        for c in SLOT_CELLS.values():
+        for c in cells.values():
             if "cap" in c:
                 df[cap_column(c["cap"])] = -c["cap"]
         panel = simulator.Panel(df, exit_prices=ex)
@@ -612,8 +612,8 @@ def slot_run(conn, cfg, holders: dict, sink: Path = SLOT_SINK) -> int:
                 dts = np.asarray(pd.to_datetime(panel.dates[idx]).strftime("%Y-%m-%d"), dtype=str)
                 yrs = np.array([d[:4] for d in dts])
                 row["base"] = loss_stats(ret, base["exit_reason"])
-                for c in SLOT_CELLS:
-                    r = simulator.simulate(with_cell(g, c), panel, cm, size, max_entries=CAP)
+                for c in cells:
+                    r = simulator.simulate(with_cell(g, c, cells), panel, cm, size, max_entries=CAP)
                     if not np.array_equal(np.asarray(r["entry_rows"], dtype=int), idx):
                         log.warning(f"{name} {wname} {c}: entries differ from the baseline; cell skipped")
                         continue
@@ -626,9 +626,10 @@ def slot_run(conn, cfg, holders: dict, sink: Path = SLOT_SINK) -> int:
             log.info(f"{name} {wname}: {row['trades']:,} trades")
         del panel
         gc.collect()
-    for name in holders:
+    for name, g in holders.items():
         if (name, "forward") not in done:
-            row = {"strategy": name, "window": "forward", **forward(conn, name.split(":", 1)[1])}
+            fw = forward(conn, name.split(":", 1)[1]) if cells is SLOT_CELLS else forward_wide(conn, name.split(":", 1)[1], g, cells)
+            row = {"strategy": name, "window": "forward", **fw}
             with sink.open("a") as fh:
                 fh.write(json.dumps(row, default=float) + "\n")
             wrote += 1
@@ -653,13 +654,13 @@ def clustered_t(agg: dict):
     return float(m / np.sqrt(var)) if var > 0 else None
 
 
-def slot_verdicts(rs: list, holders: dict) -> dict:
-    """{strategy: {cell: {...per-window figures, pooled t, adoptable}}} by the registered pass rule."""
+def slot_verdicts(rs: list, holders: dict, cells: dict = SLOT_CELLS) -> dict:
+    """{strategy: {cell: {...per-window figures, pooled t and mean, adoptable}}} by the registered pass rule."""
     by = {(r["strategy"], r["window"]): r for r in rs}
     out = {}
     for name in holders:
         out[name] = {}
-        for c in SLOT_CELLS:
+        for c in cells:
             w = {wn: (by.get((name, wn)) or {}).get("cells", {}).get(c) for wn in SLOT_WINDOWS}
             fw = (by.get((name, "forward")) or {}).get(c) or {}
             agg = {}
@@ -668,16 +669,19 @@ def slot_verdicts(rs: list, holders: dict) -> dict:
             t = clustered_t(agg)
             ok = (all(w[wn] and (w[wn].get("d_mean") or 0) > 0 for wn in SLOT_WINDOWS) and (t or 0) >= T_NEED
                   and fw.get("d_mean") is not None and fw["d_mean"] >= 0)
+            n = sum(v[1] for v in agg.values())
             out[name][c] = {"windows": {wn: (w[wn] or {}).get("d_mean") for wn in SLOT_WINDOWS}, "t": t,
+                            "pooled": sum(v[0] for v in agg.values()) / n if n else None,
                             "forward": fw.get("d_mean"), "adoptable": bool(ok)}
     return out
 
 
-def slot_render(rs: list, holders: dict) -> str:
+def slot_render(rs: list, holders: dict, cells: dict = SLOT_CELLS, exp: str = EXP_SLOT,
+                title: str = "Tighter stops for the real-money slots", what: str = "tighter rules") -> str:
     by = {(r["strategy"], r["window"]): r for r in rs}
-    v = slot_verdicts(rs, holders)
-    L = [f"# Tighter stops for the real-money slots — {date.today().isoformat()} (`{EXP_SLOT}`)", "",
-         "Each slot holder's own stop against tighter rules; everything else unchanged. Net return per trade after costs, "
+    v = slot_verdicts(rs, holders, cells)
+    L = [f"# {title} — {date.today().isoformat()} (`{exp}`)", "",
+         f"Each slot holder's own stop against {what}; everything else unchanged. Net return per trade after costs, "
          "next-open fills; backtests include the synthetic dead companies; forward = the holder's own paper trades since "
          f"{FORWARD_FROM}, replayed. Adoptable = better in both backtest windows (pooled t >= {T_NEED}) and not worse "
          "forward. Research only: nothing live changed.", ""]
@@ -691,7 +695,7 @@ def slot_render(rs: list, holders: dict) -> str:
                     f"{fmt(b, 'stopped', False)} | {fmt(b, 'avg_loss')} | {fmt(f, 'mean')} | {fmt(f, 'avg_loss')} | {chg} | {ok} |")
         A, B, F = (by.get((name, wn)) or {} for wn in ("2016-2019", "2020-2022", "forward"))
         L.append(cellrow("own stop", A.get("base"), B.get("base"), F.get("base")))
-        for c in SLOT_CELLS:
+        for c in cells:
             x = v[name][c]
             ch = " / ".join(f"{y:+.2%}" if y is not None else "—" for y in [*x["windows"].values(), x["forward"]])
             L.append(cellrow(c, (A.get("cells") or {}).get(c), (B.get("cells") or {}).get(c), F.get(c),
@@ -702,17 +706,248 @@ def slot_render(rs: list, holders: dict) -> str:
     return "\n".join(L)
 
 
+# --- slot_stops_wide_v1: wider stops for the same holders, and the Nasdaq slot's stop (owner 2026-12-12) --------------
+#
+# The owner: "our goal is to maximize profits. make a recommendation and implement it." slot_stops_v1 found every
+# tighter stop worse; this tests the other direction with the same evidence and the same pass rule, written before any
+# result. Holders: the five profit-rotation holders frozen in slot_stops_v1. Cells: the ATR stop at 6x / 8x / 10x
+# (wider than every holder's own 2.5x-5x; live needs a price stop, so "no stop" is not a cell). Forward: a trade whose
+# real exit was its own stop is followed on past it under the simulator's rules (the wider stop, the take-profit, the
+# strategy's exit rule on that stock's own series, the time limit), next-open fills, its own costs; a trade not yet
+# resolved is marked at the last close. Other trades cannot change. Pass rule as slot_stops_v1; the RECOMMENDED cell
+# per slot is the adoptable one with the largest pooled gain per trade.
+# The Nasdaq slot (pair:nasdaq_ghm): the slot's ATR stop (3x today) against 6x / 8x / 10x, with the slot's 5-session
+# re-entry cooldown after a stop, on the same periods that chose the rule (nasdaq_turning_points_v1: 2007-07..2019 and
+# 2020..latest); "none" (the fund's own record) is shown for reference only. A multiple is adoptable iff its CAGR beats
+# 3x in both periods; RECOMMENDED = the adoptable one with the highest lower-of-the-two CAGR.
+EXP_WIDE = "slot_stops_wide_v1"
+WIDE_SINK = ROOT / "data" / "slot_stops_wide.jsonl"
+WIDE_CELLS = {"atr6": {"stop_atr_multiple": 6.0}, "atr8": {"stop_atr_multiple": 8.0}, "atr10": {"stop_atr_multiple": 10.0}}
+PAIR_STOPS = (None, 3.0, 6.0, 8.0, 10.0)
+PAIR_PERIODS = {"2007-2019": ("2007-07-01", "2019-12-31"), "2020-latest": ("2020-01-01", None)}
+
+
+def continue_trade(frame: pd.DataFrame, exit_sig: np.ndarray, fill: int, entry_px: float, stop_px: float,
+                   tp_pct, max_hold: int) -> tuple:
+    """The simulator's exit for a trade filled at row `fill` of a one-stock frame (date-sorted, `open`/`close`): the first
+    of bars fill..fill+max_hold-1 whose close breaches the stop, reaches the take-profit or carries the exit signal, else
+    the last of them; the exit fills at the next bar's open. (price, resolved): unresolved = the exit bar is not stored
+    yet, marked at the last close."""
+    closes, opens = frame["close"].to_numpy(float), frame["open"].to_numpy(float)
+    last = min(fill + max_hold - 1, len(closes) - 1)
+    for k in range(fill, last + 1):
+        c = closes[k]
+        if c <= stop_px or (tp_pct and c >= entry_px * (1 + float(tp_pct) / 100)) or bool(exit_sig[k]) \
+                or k == fill + max_hold - 1:
+            return (float(opens[k + 1]), True) if k + 1 < len(opens) else (float(c), False)
+    return float(closes[last]), False
+
+
+def forward_wide(conn, run_id: str, genome: dict, cells: dict, since: str = FORWARD_FROM) -> dict:
+    """Each wider-stop cell against the holder's closed paper trades since `since`, paired by trade (see the section
+    note): only trades whose real exit was their own stop can change."""
+    import forward_stats as fs
+    import genome as gn
+    import storage
+    risk = genome.get("risk") or {}
+    hold, tp = int(risk.get("max_hold_days", 20)), risk.get("take_profit_pct")
+    need = sorted(storage.columns_read([{"entry": genome["exit"], "exit": genome["exit"]}]) - {"close", "ticker", "date"})
+    trades = conn.execute("SELECT ticker, entry_date, exit_date, entry_price, shares, costs_usd, exit_reason FROM "
+                          "paper_trades WHERE run_id=? AND exit_date>=? AND exit_date IS NOT NULL AND entry_price>0 "
+                          "AND shares>0", (run_id, since)).fetchall()
+    base, cells_r, dates, unresolved, changed = [], {c: [] for c in cells}, [], {c: 0 for c in cells}, 0
+    for t in trades:
+        tk, ed, xd = t[0], str(t[1])[:10], str(t[2])[:10]
+        cols = ", ".join(f"f.{c}" for c in dict.fromkeys(["atr_14"] + need))
+        fr = pd.read_sql_query(f'SELECT p.date, p."open" AS open, p.close, {cols} FROM prices p LEFT JOIN features f '
+                               "ON f.ticker=p.ticker AND f.date=p.date WHERE p.ticker=? AND p.date>=date(?, '-120 days') "
+                               "ORDER BY p.date", conn, params=(tk, ed))
+        fr["date"] = fr["date"].astype(str).str[:10]
+        after = np.flatnonzero(fr["date"].to_numpy() > ed)
+        xfill = np.flatnonzero(fr["date"].to_numpy() > xd)
+        if not len(after) or not len(xfill):
+            continue
+        f0 = int(after[0])
+        entry_px, exit_fill = float(fr["open"].iloc[f0]), float(fr["open"].iloc[xfill[0]])
+        if not (entry_px > 0 and exit_fill > 0):
+            continue
+        cost = float(t[5] or 0) / (float(t[3]) * float(t[4]))
+        b = exit_fill / entry_px - 1 - cost
+        base.append(b)
+        dates.append(ed)
+        atr_row = fr.loc[fr["date"] <= ed, "atr_14"]
+        atr = float(atr_row.iloc[-1]) if len(atr_row) and atr_row.iloc[-1] == atr_row.iloc[-1] else float("nan")
+        if t[6] != "stop_loss" or not (atr > 0):
+            for c in cells:
+                cells_r[c].append(b)
+            continue
+        changed += 1
+        sig = gn._as_bool(gn.evaluate(genome["exit"], fr.assign(ticker=tk))).to_numpy()
+        for c, rule in cells.items():
+            px, ok = continue_trade(fr, sig, f0, entry_px, entry_px - float(rule["stop_atr_multiple"]) * atr, tp, hold)
+            unresolved[c] += 0 if ok else 1
+            cells_r[c].append(px / entry_px - 1 - cost)
+    out = {"trades": len(base), "stopped_trades": changed, "base": loss_stats(base)}
+    for c, v in cells_r.items():
+        d = np.asarray(v) - np.asarray(base)
+        cs = fs.cluster_stats(d, np.asarray(dates)) if len(d) > 2 else {}
+        out[c] = {**loss_stats(v), "d_mean": float(d.mean()) if len(d) else None, "t": cs.get("t"),
+                  "changed": int((d != 0).sum()), "unresolved": unresolved[c]}
+    return out
+
+
+def pair_stop_run(conn, cfg, name: str = "nasdaq_ghm") -> list:
+    """The pair slot with each ATR stop (None = the fund's own record): fills at the next open, the stop judged on the
+    held leg's close against entry - k x ATR(entry day), a stopped leg not re-bought for the cooldown, costs as
+    nasdaq_turning_points_v1 (a round trip per switch, half per move into or out of cash)."""
+    import costs as costs_mod
+    from erx_momentum import METHODS
+    from pair_momentum import load_pair
+    f = dict(zip(*[[d[0] for d in conn.execute("SELECT * FROM pair_funds LIMIT 0").description],
+                   conn.execute("SELECT * FROM pair_funds WHERE name=?", (name,)).fetchone()]))
+    cm = costs_mod.CostModel(cfg)
+    cool = int((cfg.get("slots") or {}).get("reentry_cooldown_sessions") or 0)
+    latest = conn.execute("SELECT MAX(date) FROM prices WHERE ticker=?", (f["signal"],)).fetchone()[0]
+    w = load_pair(conn, f["bull"], f["bear"], f["signal"], "2005-01-01", latest)
+    want = METHODS[f["method"]][0](w["close_XLE"], f["param"]).reindex(w.index)
+    atr = {}
+    for leg, t in (("ERX", f["bull"]), ("ERY", f["bear"])):
+        a = pd.read_sql_query("SELECT date, atr_14 FROM features WHERE ticker=?", conn, params=(t,))
+        atr[leg] = a.assign(date=a["date"].astype(str).str[:10]).set_index("date")["atr_14"].reindex(
+            [str(d)[:10] for d in w.index]).to_numpy(float)
+    o = {g: w[f"open_{g}"].to_numpy(float) for g in ("ERX", "ERY")}
+    c = {g: w[f"close_{g}"].to_numpy(float) for g in ("ERX", "ERY")}
+    wv = want.to_numpy()
+    out = []
+    for pname, (a, b) in PAIR_PERIODS.items():
+        idx = [w.index.get_loc(d) for d in w.loc[a:(b or latest)].index]
+        for km in PAIR_STOPS:
+            out.append({"period": pname, "stop": km, **pair_with_stop(idx, wv, o, c, atr, cm, cool, km)})
+    return out
+
+
+def pair_with_stop(idx: list, want, o: dict, c: dict, atr: dict, cm, cool: int, km) -> dict:
+    """One period of the pair slot with an ATR stop of `km` x ATR (None: no stop). `want[k]` True = the bull leg ('ERX')
+    from the open after bar k. A leg sold on a stop is not bought back for `cool` sessions; the slot waits in cash."""
+    eq, held, sh, stop_px, pending, blocked, stops, switches, curve = 100.0, None, 0.0, None, False, {}, 0, 0, []
+    half = lambda e, n: cm.round_trip(e, dollar_volume=20_000_000, shares=n) / 2      # noqa: E731 — one leg's cost
+    for k in idx[1:]:
+        tgt = "ERX" if bool(want[k - 1]) else "ERY"
+        if held:
+            eq = sh * o[held][k]                       # marked at this open
+        if pending:                                    # the stop fired at the last close: sell at this open
+            eq -= half(eq, sh)
+            blocked[held], held, pending = k + cool, None, False
+            stops += 1
+        if held and held != tgt:                       # the fund switches: sell this leg
+            eq -= half(eq, sh)
+            held = None
+            switches += 1
+        if held is None and blocked.get(tgt, -1) <= k:  # buy the leg the rule wants, unless it is cooling off
+            eq -= half(eq, 0)
+            held, sh = tgt, eq / o[tgt][k]
+            a_ = atr[tgt][k - 1]
+            stop_px = o[tgt][k] - km * a_ if km and a_ == a_ and a_ > 0 else None
+        if held:
+            eq = sh * c[held][k]
+            pending = stop_px is not None and c[held][k] <= stop_px
+        curve.append(eq)
+    eqs = np.asarray(curve)
+    years = max(len(idx) / 252, 1e-9)
+    return {"cagr": float((eq / 100) ** (1 / years) - 1) if eq > 0 else -1.0, "final": float(eq),
+            "max_dd": float(np.max(1 - eqs / np.maximum.accumulate(eqs))) if len(eqs) else 0.0,
+            "stops": stops, "switches": switches}
+
+
+def pair_verdict(prs: list) -> dict:
+    """Adoptable = CAGR above the 3x stop's in both periods; recommended = the adoptable one with the best worse period."""
+    by = {(r["period"], r["stop"]): r for r in prs}
+    cur = {p: by[(p, 3.0)]["cagr"] for p in PAIR_PERIODS}
+    ok = [k for k in PAIR_STOPS if k and k != 3.0 and all(by[(p, k)]["cagr"] > cur[p] for p in PAIR_PERIODS)]
+    best = max(ok, key=lambda k: min(by[(p, k)]["cagr"] for p in PAIR_PERIODS)) if ok else None
+    return {"adoptable": ok, "recommended": best}
+
+
+def wide_recommend(v: dict) -> dict:
+    """{strategy: cell}: per slot, the adoptable cell with the largest pooled gain per trade."""
+    out = {}
+    for name, cs in v.items():
+        ok = {c: x for c, x in cs.items() if x["adoptable"]}
+        if ok:
+            out[name] = max(ok, key=lambda c: ok[c]["pooled"] or 0)
+    return out
+
+
+def wide_register(conn, cfg) -> dict:
+    """slot_stops_v1's frozen holders, registered again under the wider cells."""
+    import experiment_registry as er
+    try:
+        return json.loads(er.get(conn, EXP_WIDE)["spec"])["entry_rule"]
+    except er.RegistryError:
+        pass
+    holders = json.loads(er.get(conn, EXP_SLOT)["spec"])["entry_rule"]
+    spec = slot_spec({k: {"genome": g} for k, g in holders.items()})
+    spec["exit_rule"] = {"cells": WIDE_CELLS, "fixed": "each strategy's own entry, take-profit, time limit and exit rule",
+                         "pair": {"strategy": "pair:nasdaq_ghm", "stops": list(PAIR_STOPS), "periods": PAIR_PERIODS}}
+    spec["pass_rule"] += ("; recommended = the adoptable cell with the largest pooled gain per trade. Nasdaq slot: CAGR "
+                          "above the 3x stop's in both periods; recommended = the adoptable stop with the best worse period")
+    er.create(conn, EXP_WIDE, "A wider ATR stop (6x, 8x or 10x) raises a real-money slot holder's net return per trade in "
+              "2016-2019 and 2020-2022 without lowering it on its own paper trades, and a wider stop raises the Nasdaq "
+              "slot's CAGR in both periods. Fails for a slot if no width does.", "Claude (owner 2026-12-12: 'maximize "
+              "profits. make a recommendation and implement it')", spec)
+    er.register(conn, EXP_WIDE)
+    return holders
+
+
+def pair_render(prs: list) -> str:
+    v = pair_verdict(prs)
+    L = ["## pair:nasdaq_ghm (the slot's ATR stop; 3x today)", "",
+         "| stop | 2007-2019 CAGR | max DD | stops | 2020-latest CAGR | max DD | stops |", "|---|---:|---:|---:|---:|---:|---:|"]
+    by = {(r["period"], r["stop"]): r for r in prs}
+    for k in PAIR_STOPS:
+        a, b = by[("2007-2019", k)], by[("2020-latest", k)]
+        lab = "none (fund's own record, reference)" if k is None else f"{k:g}x" + (" (today)" if k == 3.0 else "")
+        L.append(f"| {lab} | {a['cagr']:+.1%} | {a['max_dd']:.0%} | {a['stops']} | {b['cagr']:+.1%} | {b['max_dd']:.0%} | {b['stops']} |")
+    L += ["", f"Adoptable: {', '.join(f'{k:g}x' for k in v['adoptable']) or 'none'}; recommended: "
+              f"{(str(v['recommended']) + 'x') if v['recommended'] else 'keep 3x'}", ""]
+    return "\n".join(L)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for f in ("register", "run", "report", "write"):
         ap.add_argument(f"--{f}", action="store_true")
     ap.add_argument("--slots", action="store_true", help="slot_stops_v1 instead (with --register / --run / --report)")
+    ap.add_argument("--wide", action="store_true", help="slot_stops_wide_v1 instead (with --run / --report / --write)")
     a = ap.parse_args(argv)
     cfg = load_config()
     runtime.be_nice()
     import sqlite3
     conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
     conn.row_factory = sqlite3.Row
+    if a.wide:
+        holders = wide_register(conn, cfg)
+        pair_sink = ROOT / "data" / "slot_stops_wide_pair.json"
+        if a.run:
+            print(f"computed {slot_run(conn, cfg, holders, WIDE_SINK, WIDE_CELLS, EXP_WIDE)} rows")
+            pair_sink.write_text(json.dumps(pair_stop_run(conn, cfg), default=float))
+        rs = [r for r in rows(WIDE_SINK) if r["strategy"] in holders]
+        prs = json.loads(pair_sink.read_text()) if pair_sink.exists() else []
+        if (a.report or a.write) and prs:
+            v = slot_verdicts(rs, holders, WIDE_CELLS)
+            rec, prec = wide_recommend(v), pair_verdict(prs)
+            text = (slot_render(rs, holders, WIDE_CELLS, EXP_WIDE, "Wider stops for the real-money slots", "wider ATR stops")
+                    + "\n" + pair_render(prs) + "\nRecommended: " + ("; ".join(f"{k}: {c}" for k, c in rec.items()) or
+                    "no change for the Lab holders") + f"; pair:nasdaq_ghm: {prec['recommended'] or 'keep 3x'}\n")
+            print(text)
+            if a.write:
+                (ROOT / "reports" / f"slot_stops_wide_{date.today().isoformat()}.md").write_text(text)
+            import experiment_registry as er
+            if len(rs) == len(holders) * (len(SLOT_WINDOWS) + 1) and er.get(conn, EXP_WIDE)["status"] == er.RUNNING:
+                er.complete(conn, EXP_WIDE, {"verdicts": v, "recommended": rec, "pair": prec},
+                            "recommended: " + (", ".join(f"{k} {c}" for k, c in rec.items()) or "none")
+                            + f"; nasdaq_ghm: {prec['recommended'] or 'keep 3x'}")
+        return 0
     if a.slots:
         holders = slot_register(conn, cfg)
         if a.run:

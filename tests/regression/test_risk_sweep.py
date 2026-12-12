@@ -126,5 +126,42 @@ rows_[2]["cap5"]["d_mean"] = 0.0
 rows_[1]["cells"]["cap5"]["d_mean"] = -0.001
 check("not adoptable when one backtest window gets worse", not rs.slot_verdicts(rows_, H)["k"]["cap5"]["adoptable"])
 
+# --- slot_stops_wide_v1 (owner 2026-12-12) ---
+fr = pd.DataFrame({"open": [100, 100, 95, 90, 92, 99, 104], "close": [100, 96, 91, 93, 98, 103, 104]})
+nosig = np.zeros(7, bool)
+check("continue_trade: a wider stop (85) is not hit; the take-profit (+3% = 103) fires on bar 5 -> bar 6 open",
+      rs.continue_trade(fr, nosig, 1, 100.0, 85.0, 3.0, 20) == (104.0, True))
+check("continue_trade: the stop fires first when breached (close 91 <= 92) -> next open",
+      rs.continue_trade(fr, nosig, 1, 100.0, 92.0, 3.0, 20) == (90.0, True))
+sig = nosig.copy(); sig[3] = True
+check("continue_trade: the strategy's exit signal on bar 3 -> bar 4 open", rs.continue_trade(fr, sig, 1, 100.0, 85.0, None, 20) == (92.0, True))
+check("continue_trade: the time limit exits after max_hold bars", rs.continue_trade(fr, nosig, 1, 100.0, 85.0, None, 2) == (90.0, True))
+check("continue_trade: an exit bar not stored yet is marked at the last close, unresolved",
+      rs.continue_trade(fr, nosig, 1, 100.0, 85.0, None, 50) == (104.0, False))
+check("with_cell over the wider cells sets the ATR multiple", rs.with_cell(g, "atr8", rs.WIDE_CELLS)["risk"]["stop_atr_multiple"] == 8.0)
+
+class CM:
+    def round_trip(self, e, dollar_volume=None, shares=0): return 0.0
+n = 12
+cx = np.array([100, 100, 90, 95, 100, 105, 110, 110, 110, 110, 110, 110], float)
+o = {"ERX": np.r_[100.0, cx[:-1]], "ERY": np.full(n, 50.0)}                 # each open = the previous close
+c = {"ERX": cx, "ERY": np.full(n, 50.0)}
+atr2 = {"ERX": np.full(n, 2.0), "ERY": np.full(n, 1.0)}
+want = np.ones(n, bool)
+r_none = rs.pair_with_stop(list(range(n)), want, o, c, atr2, CM(), 3, None)
+r_3x = rs.pair_with_stop(list(range(n)), want, o, c, atr2, CM(), 3, 3.0)
+check("pair: no stop holds through the dip", r_none["stops"] == 0)
+check("pair: a 3x stop (94) fires on the 90 close, sells at the next open (90), waits 3 sessions, buys back at 105",
+      r_3x["stops"] == 1 and abs(r_3x["final"] - 90 * 110 / 105) < 1e-9 and abs(r_none["final"] - 110) < 1e-9, (r_3x, r_none))
+prs = [{"period": p_, "stop": k, "cagr": cg} for p_, vals in (("2007-2019", {None: .12, 3.0: .10, 6.0: .11, 8.0: .115, 10.0: .09}),
+                                                              ("2020-latest", {None: .13, 3.0: .08, 6.0: .12, 8.0: .10, 10.0: .14}))
+       for k, cg in vals.items()]
+pv = rs.pair_verdict(prs)
+check("pair verdict: adoptable = above 3x in both periods; recommended = the best worse period", pv == {"adoptable": [6.0, 8.0], "recommended": 6.0}, pv)
+vv = {"s": {"atr6": {"adoptable": True, "pooled": 0.001}, "atr8": {"adoptable": True, "pooled": 0.003},
+            "atr10": {"adoptable": False, "pooled": 0.01}}, "t": {"atr6": {"adoptable": False, "pooled": 0.1}}}
+check("wide_recommend: the adoptable cell with the largest pooled gain; none when nothing passes",
+      rs.wide_recommend(vv) == {"s": "atr8"})
+
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)
