@@ -42,6 +42,17 @@ broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the 
    Options are off for real money and every strategy already fails its backtest, so nothing live is affected; the
    record is wrong. **AE1-fix.**
 
+**Found while fixing (2026-12-12):**
+- The options books had two separate defects: nothing checked a trade against the book's cash ($1,000 books held up to
+  ~$60,000 of options), and a contract held through a stock split was valued against the post-split price (SNDK $1,200
+  put: +$94,950 booked). Each trade's own loss never exceeded its premium.
+- YAML reads a bare `OFF` as `false`; the Runner treated that as an unknown active stage and kept scanning.
+  `intraday_runner.stage_of` now normalises it.
+- `features.bb_pct` stored for serial reverse-splitters and old inverse ETFs (adjusted prices up to $850M) is wrong
+  in rows older than the incremental window: pandas' rolling std over the full history loses precision (BRTX 0.383 vs
+  the true 0.199). New rows are correct. A one-off `build_features.py --rebuild` with a numerically stable std would fix
+  the history (AE3); most of these tickers are already flagged `data_quality` and excluded from trading.
+
 ### Efficiency — the daily run (111 min on 12-09)
 
 | stage | min | finding | plan |
@@ -50,7 +61,7 @@ broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the 
 | [9f] Factory pipeline | 15.0 | budget-bound backtests | measure per-strategy cost; AE3 |
 | [2] Price top-up | 13.0 | network-bound yfinance batches | batch size / concurrency check; AE3 |
 | [5] Paper step | 11.5 | ~1,440 funds | profile; AE3 |
-| [3] Features | 11.3 | **recomputes and rewrites all history for ~10,100 tickers (~33M rows) to add one day** | incremental: last ~400 bars, write only new dates; must equal a full rebuild (EWM-based RSI/ATR/ADX converge in 400 bars; OBV is a running sum and needs its last value as the seed). AE2 |
+| [3] Features | 11.3 | recomputed and rewrote all history for ~10,100 tickers (~33M rows) to add one day | **done (AE2)**: newest 80 rows from 680 bars, ~3 min expected |
 | [9f2] Survivorship | 8.7 | | AE3 |
 | [9f5] Correlations | 6.2 | | AE3 |
 
@@ -93,8 +104,8 @@ engine.
 | wave | what | risk | state |
 |---|---|---|---|
 | **AE1** | retire unreached modules and finished one-offs; unused imports; log rotation; untrack generated outputs | low (nothing scheduled used them) | **done 2026-12-10** |
-| AE1-fix | options paper accounting | research only | open |
-| AE2 | incremental features build, verified equal to a full rebuild on a copy of the database | daily data; every consumer reads `features` | open |
+| AE1-fix | options paper accounting | research only | **done 2026-12-12**: books check cash; splits priced; funds replayed as `PAPER_V2` beside the original |
+| AE2 | incremental features build, verified equal to a full rebuild on a copy of the database | daily data; every consumer reads `features` | **done 2026-12-12**: newest 80 rows from 680 bars; equal on 32,000 stored rows except bb_pct on extreme-range tickers, where the new value is the correct one |
 | AE3 | profile and speed up the slow stages (table above); `ANALYZE`/`VACUUM` | daily run | open |
 | AE4 | merge clusters into fewer modules (start with `factory_families_*` → one file, then crypto, intraday, stop); shared helpers; remove never-referenced functions; archive finished `tasks/` | imports change; live modules last, one per merge | open |
 | AE5 | CLAUDE.md split: current state + rules vs dated history | docs only | owner's call |
