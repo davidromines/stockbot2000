@@ -230,6 +230,16 @@ slots.init(oc); stx.init(oc); mb.init(oc); ir.init(oc)
 off = ir.Runner(oc, {"intraday": {"stage": "OFF"}}, CycleEngine(), quote_fn, lambda tk, now: {"AAA": strong()},
                 stage_ok_fn=lambda: False, universe_fn=lambda: ["AAA"], meta_fn=lambda ts: META)
 check("stage OFF scans nothing", off.tick(T[0]) == {})
+import slots as _slots
+check("a bare YAML OFF (false) or a missing stage reads as OFF, never as an unknown active stage",
+      ir.stage_of({"intraday": {"stage": False}}) == "OFF" and ir.stage_of({}) == "OFF"
+      and ir.stage_of({"intraday": {"stage": "shadow"}}) == "SHADOW"
+      and ir.settings({"intraday": {"stage": False}})["stage"] == "OFF"
+      and _slots.intraday_reserved({"intraday": {"stage": False, "slots": [3]}}) == set()
+      and _slots.intraday_reserved({"intraday": {"stage": "SHADOW", "slots": [3]}}) == {3})
+off2 = ir.Runner(oc, {"intraday": {"stage": False}}, CycleEngine(), quote_fn, lambda tk, now: {"AAA": strong()},
+                 stage_ok_fn=lambda: False, universe_fn=lambda: ["AAA"], meta_fn=lambda ts: META)
+check("stage false (bare OFF) scans nothing", off2.tick(T[0]) == {})
 
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

@@ -55,9 +55,18 @@ DEFAULTS = {
 }
 
 
+def stage_of(cfg: dict, block: str = "intraday") -> str:
+    """A Runner block's stage as OFF / SHADOW / LIVE. YAML reads a bare OFF as false (found 2026-12-12), which str()
+    turned into "FALSE": a stage that was neither OFF nor LIVE, so the Runner kept scanning. Missing, false and null are
+    OFF."""
+    v = ((cfg or {}).get(block) or {}).get("stage", "OFF")
+    return "OFF" if v is None or v is False else str(v).upper()
+
+
 def settings(cfg: dict, block: str = "intraday") -> dict:
     s = {**DEFAULTS, **((cfg or {}).get(block) or {})}
     s["stop"] = {**DEFAULTS["stop"], **(((cfg or {}).get(block) or {}).get("stop") or {})}
+    s["stage"] = stage_of(cfg, block)
     return s
 
 
@@ -558,7 +567,7 @@ def build_live(conn, cfg, cls=None, block: str = "intraday") -> Runner:
 
     def stage_ok():
         lim = risk_engine.load_limits()
-        return (str((cfg.get(block) or {}).get("stage", "OFF")).upper() == "LIVE" and bool(lim.get("allow_intraday")) and
+        return (stage_of(cfg, block) == "LIVE" and bool(lim.get("allow_intraday")) and
                 str(lim.get("execution_mode", "")).upper() == "LIVE")
 
     def notify_fn(title, msg):
@@ -579,7 +588,7 @@ def serve(poll_s: int | None = None) -> int:
     conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
     import intraday_twin as tw
     blocks = [("intraday", Runner), (tw.BLOCK, tw.TwinRunner)]
-    active = [(b, c) for b, c in blocks if str((cfg.get(b) or {}).get("stage", "OFF")).upper() != "OFF"]
+    active = [(b, c) for b, c in blocks if stage_of(cfg, b) != "OFF"]
     if not active:
         log.info("every intraday stage is OFF: nothing to do")
         return 0
@@ -645,7 +654,7 @@ def main(argv=None) -> int:
         conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
         import intraday_twin as tw
         print("assigned slots:", assign(conn, cfg) or "already assigned")
-        if str((cfg.get(tw.BLOCK) or {}).get("stage", "OFF")).upper() != "OFF":
+        if stage_of(cfg, tw.BLOCK) != "OFF":
             print("twin-ETF slots:", assign(conn, cfg, block=tw.BLOCK, key=tw.KEY_TWIN) or "already assigned")
         return 0
     if a.status:

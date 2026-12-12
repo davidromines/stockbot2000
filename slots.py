@@ -468,7 +468,8 @@ def intraday_reserved(cfg: dict | None) -> set:
     out = set()
     for block in ("intraday", "intraday_twin"):
         i = (cfg or {}).get(block) or {}
-        if str(i.get("stage", "OFF")).upper() != "OFF":
+        stage = i.get("stage", "OFF")
+        if stage not in (None, False) and str(stage).upper() != "OFF":      # YAML reads a bare OFF as false
             out |= {int(x) for x in (i.get("slots") or [])}
     return out
 
