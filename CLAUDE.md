@@ -74,7 +74,24 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-12 — stop recommendation IMPLEMENTED: Nasdaq slot stop 3x -> 10x ATR; Lab holders unchanged; START HERE
+### 2026-12-12 (later) — roadmap items 1-3 built: stock Runner retired, options books fixed, incremental features; START HERE
+
+- **Stock Runner retired:** `intraday_runner_v0_prospective` reached its sample for it (461 signals / 30 sessions, mean
+  −0.101%, t −2.93 -> "retire v0", `reports/intraday_prospective_2026-12-12.md`); `intraday.stage: "OFF"` (QUOTED: a bare
+  OFF is YAML false — `intraday_runner.stage_of` now treats false/null as OFF). The twin-ETF Runner keeps its SHADOW test
+  (68 of 300 signals, −0.066%); the experiment completes when it decides.
+- **Options paper books (AE1-fix):** a paper entry must fit the book's cash (`book_cash`); legs store the chain's
+  unadjusted price and our adjusted close at entry and `split_factor` prices a contract held through a split as the
+  adjusted contract. The original `PAPER` trades stay as booked; every fund is replayed from its start as `PAPER_V2`
+  (`options_lab.py --restate`, systemd unit `sb-options-restate`, log `logs/options_restate.log`; original curve in
+  `option_fund_equity_v1`). Readers (ranking, options_live, Control Center, accounting) use `PAPER_V2`. Example:
+  opt_smirk_put $130,303 (impossible) -> $200.60 (three put trades, then no cash for another contract).
+- **Features (AE2):** `build_features.py` recomputes each ticker's newest 80 rows from its newest 680 bars
+  (`config.yaml features_build`); a full build only for new tickers, wide gaps or `--rebuild`. Verified equal to the
+  stored full-history values on 32,000 rows; the only differences are bb_pct on extreme-range tickers, where the new
+  value is the correct one (stored history there is off: AE3 note in `docs/CODE_REVIEW.md`).
+
+### 2026-12-12 — stop recommendation IMPLEMENTED: Nasdaq slot stop 3x -> 10x ATR; Lab holders unchanged
 
 - Owner: "our goal is to maximize profits. so make a recommendation and implement it." Registered `slot_stops_wide_v1`
   (`risk_sweep.py --wide`, `reports/slot_stops_wide_2026-12-12.md`), same holders, evidence and pass rule as
