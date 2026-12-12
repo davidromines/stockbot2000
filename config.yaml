@@ -505,6 +505,14 @@ slots:
   # decides nothing. Safety net on the live price: a fall of emergency_stop_multiple x the stop distance sells at once.
   close_basis_exits: true
   emergency_stop_multiple: 2.0
+  # Owner 2026-12-12 ("our goal is to maximize profits. make a recommendation and implement it"): ATR stop widths that
+  # passed a registered test for that exact strategy version (strategy_key@vN: multiple). slot_trader._widen applies them
+  # to every slot, owner slots included, and to open positions; never tighter than the strategy's own stop.
+  # slot_stops_wide_v1 (reports/slot_stops_wide_2026-12-12.md): the Nasdaq slot's stop at 10x beat today's 3x in
+  # 2007-2019 (+12.0% vs +10.1% a year) and 2020-latest (+14.6% vs +12.7%). The five Lab holders keep their own stops:
+  # no tighter (slot_stops_v1) or wider width passed for any of them.
+  stop_overrides:
+    "pair:nasdaq_ghm@v1": 10.0
   wide_stop:
     atr_multiple: 6.0
     scope: all

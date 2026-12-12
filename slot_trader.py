@@ -679,7 +679,14 @@ def _widen(plan: list, pos, cfg) -> list:
     the stored plan stays as recorded. Never tightens a stop and never touches another rule (a fixed or trailing stop
     still applies, and the tightest stop still wins).
     """
-    w = ((cfg or {}).get("slots") or {}).get("wide_stop") or {}
+    sc = (cfg or {}).get("slots") or {}
+    # A width that passed a registered test for this exact strategy version (`slots.stop_overrides`, owner 2026-12-12)
+    # applies to every slot, owner slots included, and to positions already open; like wide_stop it never tightens.
+    ov = (sc.get("stop_overrides") or {}).get(f"{pos.get('strategy_key')}@v{pos.get('version')}")
+    if ov:
+        plan = [dict(r, atr_multiple=max(float(r["atr_multiple"]), float(ov))) if r.get("type") == "atr" else r
+                for r in plan]
+    w = sc.get("wide_stop") or {}
     mult = w.get("atr_multiple")
     if not mult:
         return plan

@@ -54,6 +54,21 @@ check("skip_pinned: a pinned slot keeps its own tested stop",
 check("skip_pinned: an unpinned slot is still widened",
       st._widen(plan, {"strategy_key": "fx_y", "version": 1, "slot_id": 3}, pin_cfg)[0]["atr_multiple"] == 6.0)
 
+# slots.stop_overrides (owner 2026-12-12): a width that passed a registered test, for one strategy version.
+ov_cfg = {"slots": {**pin_cfg["slots"], "pinned": [{"slot": 1, "key": "pair:n", "version": 1}],
+                    "stop_overrides": {"pair:n@v1": 10.0}}}
+n_pos = {"strategy_key": "pair:n", "version": 1, "slot_id": 1}
+check("override: lifts a pinned slot's ATR stop although skip_pinned keeps wide_stop off it",
+      st._widen(plan, n_pos, ov_cfg)[0]["atr_multiple"] == 10.0)
+check("override: never tightens a wider stop", st._widen([{"type": "atr", "atr_multiple": 12.0}], n_pos, ov_cfg)[0]["atr_multiple"] == 12.0)
+check("override: another version or strategy is untouched",
+      st._widen(plan, {**n_pos, "version": 2}, ov_cfg) == plan and st._widen(plan, {**n_pos, "strategy_key": "pair:m"}, ov_cfg) == plan)
+check("override: a non-ATR rule is untouched and applies to an open position via _plan_now",
+      st._widen(fixed, n_pos, ov_cfg) == [{"type": "atr", "atr_multiple": 10.0}, fixed[1]]
+      and st._plan_now(None, {**n_pos, "stop_plan": plan}, ov_cfg)[0]["atr_multiple"] == 10.0)
+check("live config: the Nasdaq GHM slot's stop is 10x (slot_stops_wide_v1)",
+      (load_config()["slots"].get("stop_overrides") or {}) == {"pair:nasdaq_ghm@v1": 10.0})
+
 live = (load_config().get("slots") or {}).get("wide_stop") or {}
 want = sorted(stop_adopt.winners(rsw.rows()))
 check("config lists exactly the strategies whose 6x cell was adoptable", sorted(live.get("tested") or []) == want and len(want) == 17)
