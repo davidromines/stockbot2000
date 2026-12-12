@@ -610,7 +610,11 @@ ranking:
 # config/risk.yaml allow_intraday: true). To stop it: stage: SHADOW or OFF here, or touch data/KILL_SWITCH.
 # The v0 entry rule is PRE-DECLARED and UNCALIBRATED (intraday_momentum.py); the plan's evidence gates are waived by the owner.
 intraday:
-  stage: SHADOW                       # owner 2026-12-08: Runners off real money (124 trades, -$0.20); still scan and log
+  # RETIRED 2026-12-12: the pre-registered test intraday_runner_v0_prospective reached its sample for this Runner (461
+  # signals over 30 sessions): mean net -0.101% per signal, t -2.93 -> "retire v0" (reports/intraday_prospective_2026-12-12.md).
+  # OFF stops its scanning and logging; the twin-ETF Runner (intraday_twin) keeps its own SHADOW test. A v1 rule would be
+  # a new experiment on new dates.
+  stage: "OFF"                        # quoted: bare OFF is YAML false. Was SHADOW from 2026-12-08 (Runners off real money: 124 trades, -$0.20)
   slots: [3]                           # slot 5 moved to the twin-ETF Runner (owner 2026-10-16); the stock Runner keeps slot 3
   position_dollars: 5.0                # owner 2026-10-19: $5 a trade (was $20) so ~$21 of buying power funds several Runner trades
   max_entries_per_session: 3
