@@ -84,8 +84,14 @@ in a new session for anything touching orders.
   unadjusted price and our adjusted close at entry and `split_factor` prices a contract held through a split as the
   adjusted contract. The original `PAPER` trades stay as booked; every fund is replayed from its start as `PAPER_V2`
   (`options_lab.py --restate`, systemd unit `sb-options-restate`, log `logs/options_restate.log`; original curve in
-  `option_fund_equity_v1`). Readers (ranking, options_live, Control Center, accounting) use `PAPER_V2`. Example:
-  opt_smirk_put $130,303 (impossible) -> $200.60 (three put trades, then no cash for another contract).
+  `option_fund_equity_v1`). Readers (ranking, options_live, Control Center, accounting) use `PAPER_V2`. Replay done
+  12-12 23:5x UTC, all 24 books through 12-10: every long-option book within its $1,000 (e.g. opt_smirk_put $130,303 ->
+  $200.60, opt_signal_call -$43,408 -> $160.94, opt_ivspread_call -$46,216 -> $388.20). Stock-signal books replay on
+  opt_signal_call's recorded candidates (stock_signals() reads today's ranking = hindsight). opt_signal_call_cheapiv had
+  never received a signal (step passed them only to 'stock_signal'); fixed, it trades from 12-14. **Known limit:** the
+  four short-premium books (opt_ic_earnings, opt_iron_condor, opt_put_credit_spread, opt_short_call_uptrend) still go
+  below zero: they are sized on the $100 research stake, and a short option can lose more than that (no margin model).
+  Research only; short options are blocked from real money by the owner's rule.
 - **Features (AE2):** `build_features.py` recomputes each ticker's newest 80 rows from its newest 680 bars
   (`config.yaml features_build`); a full build only for new tickers, wide gaps or `--rebuild`. Verified equal to the
   stored full-history values on 32,000 rows; the only differences are bb_pct on extreme-range tickers, where the new

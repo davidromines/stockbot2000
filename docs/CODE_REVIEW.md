@@ -46,6 +46,9 @@ broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the 
 - The options books had two separate defects: nothing checked a trade against the book's cash ($1,000 books held up to
   ~$60,000 of options), and a contract held through a stock split was valued against the post-split price (SNDK $1,200
   put: +$94,950 booked). Each trade's own loss never exceeded its premium.
+- Replaying the books exposed two more: the stock-signal books' past candidates were recomputed from today's ranking
+  (hindsight; now replayed on the recorded candidates), and `opt_signal_call_cheapiv` had never received a signal (fixed).
+  Short-premium books are sized on the $100 stake with no margin model and can still go below zero (research only).
 - YAML reads a bare `OFF` as `false`; the Runner treated that as an unknown active stage and kept scanning.
   `intraday_runner.stage_of` now normalises it.
 - `features.bb_pct` stored for serial reverse-splitters and old inverse ETFs (adjusted prices up to $850M) is wrong
