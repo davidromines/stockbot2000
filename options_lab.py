@@ -46,6 +46,7 @@ import json
 import logging
 import sqlite3
 import sys
+from pathlib import Path
 
 import options_data as od
 
@@ -1193,6 +1194,201 @@ def recorded_signals(conn, source: str = "opt_signal_call") -> dict:
     return out
 
 
+# --- option momentum, replicated (owner 2026-12-13: "build this strategy ... run back testing on it") -------------------
+#
+# Heston, Jones, Khorram, Li & Mo, "Option Momentum", Journal of Finance 78(6) 2023 (author's copy
+# faculty.marshall.usc.edu/Christopher-Jones/pdf/opmom.pdf): zero-delta at-the-money straddles on individual stocks,
+# entered at the bid-ask midpoint, sorted into quintiles on their average monthly return over lags 2-12; Table 2: winners
+# -1.55%/month (t -0.85), losers -7.77%, high-minus-low +6.22% (t 7.97), 1996-2019. Their cost table (Panel B): the
+# long-short spread is -3.56%/month at effective spreads (75.8% of the quoted half-spread) in the main sample; the
+# low-cost decile version keeps +2.60% (t 1.75). The owner's rules allow only bought options, so the tradeable version is
+# the WINNER quintile alone. Our version, registered as `option_momentum_v2` before any result:
+#   - data: our stored DoltHub chains only (2020-01 on, ~160 liquid names a month, point in time); no download
+#   - timing: the first option date of each month to the next (the paper uses expiration Fridays, where our store is
+#     thin); the monthly expiration with 35-60 days left, nearest 45, so the exit is ~2-3 weeks before expiry
+#   - straddle: the strike whose call delta is nearest 0.5 within 0.25-0.75, both legs quoted, weighted bid-ask spread
+#     <= 50% of the midpoint; dollar weights proportional to -delta_put x call and delta_call x put (zero delta)
+#   - exit: the same contracts' quotes on the next month's first date; if not quoted, Black-Scholes at that day's
+#     implied volatility on the chain's price (split-adjusted via split_factor); else the straddle is dropped
+#   - signal: mean monthly straddle return over lags 2-12, at least 8 of the 11 months (the paper requires all 11;
+#     our store has gaps)
+#   - costs: midpoint (the paper), effective (75.8% of the half-spread each way), quoted (buy at ask, sell at bid)
+#   - pass (tradeable version): the winner quintile's mean monthly return at effective costs > 0 with Newey-West t >= 2
+MOM2 = "option_momentum_v2"
+MOM2_COSTS = {"mid": 0.0, "effective": 0.758, "quoted": 1.0}
+
+
+def _chain_rows(conn, symbol: str, date: str) -> list:
+    """Stored quotes only: the study never downloads."""
+    cur = conn.execute("SELECT expiration, strike, cp, bid, ask, iv, delta FROM option_quotes WHERE symbol=? AND date=?",
+                       (symbol, date))
+    return [dict(zip(("expiration", "strike", "cp", "bid", "ask", "iv", "delta"), r)) for r in cur.fetchall()]
+
+
+def zero_delta_straddle(rows: list, date: str) -> dict | None:
+    """The paper's straddle from one day's chain: monthly expiry 35-60 days out (nearest 45), the strike whose call
+    delta is nearest 0.5 within 0.25-0.75, both legs quoted, weighted spread <= 50% of mid, zero-delta dollar weights."""
+    exps = sorted({r["expiration"] for r in rows if _monthly(r["expiration"]) and 35 <= _days(date, r["expiration"]) <= 60},
+                  key=lambda e: abs(_days(date, e) - 45))
+    for exp in exps[:1]:
+        by = {}
+        for r in rows:
+            if r["expiration"] == exp and r["bid"] and r["ask"] and r["bid"] > 0 and r["ask"] >= r["bid"] \
+                    and r["delta"] is not None:
+                by.setdefault(r["strike"], {})[r["cp"]] = r
+        pairs = [(k, v["C"], v["P"]) for k, v in by.items() if "C" in v and "P" in v and 0.25 <= v["C"]["delta"] <= 0.75]
+        for k, c_, p_ in sorted(pairs, key=lambda x: abs(x[1]["delta"] - 0.5)):
+            cm, pm = (c_["bid"] + c_["ask"]) / 2, (p_["bid"] + p_["ask"]) / 2
+            dc, dp = float(c_["delta"]), float(p_["delta"])
+            if cm <= 0 or pm <= 0 or dp >= 0:
+                continue
+            wc = -dp * cm / (-dp * cm + dc * pm)
+            spread = wc * (c_["ask"] - c_["bid"]) / cm + (1 - wc) * (p_["ask"] - p_["bid"]) / pm
+            if spread > 0.5:
+                continue                                    # the paper then tries a strike further out
+            return {"exp": exp, "strike": k, "wc": wc, "c": (c_["bid"], c_["ask"]), "p": (p_["bid"], p_["ask"])}
+    return None
+
+
+def _exit_quote(conn, symbol: str, leg_cp: str, st: dict, d1: str, rows1: list, s0: float | None, a0: float | None):
+    """(bid, ask) of the held contract on d1: quoted if the chain lists it, else Black-Scholes at that day's implied
+    volatility with the entry's quoted spread fraction; None if neither is possible."""
+    q = next((r for r in rows1 if r["expiration"] == st["exp"] and r["strike"] == st["strike"] and r["cp"] == leg_cp
+              and r["bid"] is not None and r["ask"] is not None), None)
+    if q is not None and q["ask"] > 0:
+        return float(q["bid"]), float(q["ask"])
+    spot1 = _parity(rows1) if rows1 else None
+    a1 = _adj_close(conn, symbol, d1)
+    if spot1 is None and a1 and s0 and a0:
+        spot1 = a1 * s0 / a0                                # our adjusted close on the entry's price basis
+    iv = conn.execute("SELECT iv_current FROM option_vol WHERE symbol=? AND date=?", (symbol, d1)).fetchone()
+    if not spot1 or not iv or not iv[0]:
+        return None
+    f = split_factor({"spot_open": s0, "adj_open": a0}, spot1, a1) if rows1 else 1.0
+    m = _bs(spot1 * f, st["strike"], max(_days(d1, st["exp"]), 0) / 365.0, float(iv[0]), leg_cp)
+    b0, a0_ = st["c"] if leg_cp == "C" else st["p"]
+    hs = (a0_ - b0) / (a0_ + b0) if (a0_ + b0) > 0 else 0.0
+    return m * (1 - hs), m * (1 + hs)
+
+
+def straddle_month(conn, symbol: str, d0: str, d1: str) -> dict | None:
+    """{cost case: return} for the zero-delta straddle bought on d0 and sold on d1, or None."""
+    rows0 = _chain_rows(conn, symbol, d0)
+    st = zero_delta_straddle(rows0, d0) if rows0 else None
+    if not st:
+        return None
+    s0, a0 = _parity(rows0), _adj_close(conn, symbol, d0)
+    rows1 = _chain_rows(conn, symbol, d1)
+    qc = _exit_quote(conn, symbol, "C", st, d1, rows1, s0, a0)
+    qp = _exit_quote(conn, symbol, "P", st, d1, rows1, s0, a0)
+    if not qc or not qp:
+        return None
+    out = {}
+    for case, k in MOM2_COSTS.items():
+        r = 0.0
+        for w, (b0, a0_), (b1, a1_) in ((st["wc"], st["c"], qc), (1 - st["wc"], st["p"], qp)):
+            m0, m1 = (b0 + a0_) / 2, (b1 + a1_) / 2
+            buy, sell = m0 + k * (a0_ - b0) / 2, max(m1 - k * (a1_ - b1) / 2, 0.0)
+            r += w * (sell / buy - 1)
+        out[case] = r
+    return out
+
+
+def nw_t(x, lags: int = 3) -> float:
+    """Newey-West t-statistic of a mean (the paper's three lags)."""
+    import numpy as np
+    x = np.asarray(x, float)
+    n = len(x)
+    if n < 3:
+        return float("nan")
+    e = x - x.mean()
+    v = (e @ e) / n
+    for L in range(1, lags + 1):
+        v += 2 * (1 - L / (lags + 1)) * (e[L:] @ e[:-L]) / n
+    return float(x.mean() / (v / n) ** 0.5) if v > 0 else float("nan")
+
+
+def momentum_study(conn, min_months: int = 8, log_fn=print) -> dict:
+    """The registered option_momentum_v2 backtest on stored data. Returns the monthly quintile series per cost case."""
+    firsts = [r[0] for r in conn.execute("SELECT MIN(date) FROM option_vol GROUP BY substr(date,1,7) ORDER BY 1")]
+    hist = {}                                               # symbol -> {month index: mid return}
+    months = []
+    for i in range(len(firsts) - 1):
+        d0, d1 = firsts[i], firsts[i + 1]
+        syms = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM option_quotes WHERE date=?", (d0,))]
+        rets = {}
+        for sym in syms:
+            r = straddle_month(conn, sym, d0, d1)
+            if r:
+                rets[sym] = r
+                hist.setdefault(sym, {})[i] = r["mid"]
+        ranked = []
+        for sym, r in rets.items():
+            past = [hist[sym][j] for j in range(i - 12, i - 1) if j in hist.get(sym, {})]
+            if len(past) >= min_months:
+                ranked.append((sum(past) / len(past), sym))
+        row = {"month": d0, "straddles": len(rets), "ranked": len(ranked)}
+        if len(ranked) >= 25:
+            ranked.sort()
+            q = len(ranked) // 5
+            groups = [ranked[:q], ranked[q:2 * q], ranked[2 * q:3 * q], ranked[3 * q:4 * q], ranked[4 * q:]]
+            for case in MOM2_COSTS:
+                row[case] = [sum(rets[s][case] for _, s in g) / len(g) for g in groups]
+        months.append(row)
+        log_fn(f"  {d0}: {len(rets)} straddles, {len(ranked)} ranked")
+    return {"months": months}
+
+
+def momentum_render(res: dict) -> tuple:
+    import numpy as np
+    m = [r for r in res["months"] if "mid" in r]
+    L = [f"# Option momentum, replicated — `{MOM2}`", "",
+         f"Zero-delta at-the-money straddles, month to month, quintiles on lags 2-12 (Heston et al. 2023). {len(m)} "
+         f"months with a ranking ({m[0]['month'] if m else '-'} to {m[-1]['month'] if m else '-'}), median "
+         f"{int(np.median([r['ranked'] for r in m])) if m else 0} straddles ranked a month. Monthly return per $1, "
+         "equally weighted; Newey-West t (3 lags).", "",
+         "| cost case | losers | 2 | 3 | 4 | **winners (buy only)** | winners minus losers |", "|---|---:|---:|---:|---:|---:|---:|"]
+    out = {}
+    for case in MOM2_COSTS:
+        q = np.array([r[case] for r in m])
+        if not len(q):
+            continue
+        cells = [f"{q[:, k].mean():+.2%} ({nw_t(q[:, k]):+.2f})" for k in range(5)]
+        hl = q[:, 4] - q[:, 0]
+        out[case] = {"winners": float(q[:, 4].mean()), "winners_t": nw_t(q[:, 4]), "hl": float(hl.mean()), "hl_t": nw_t(hl)}
+        L.append(f"| {case} | " + " | ".join(cells[:4]) + f" | **{cells[4]}** | {hl.mean():+.2%} ({nw_t(hl):+.2f}) |")
+    e = out.get("effective", {})
+    passed = bool(e) and e["winners"] > 0 and (e["winners_t"] or 0) >= 2
+    L += ["", f"Registered rule (winners alone at effective costs: mean > 0 with t >= 2): **{'PASS' if passed else 'FAIL'}**", ""]
+    return "\n".join(L), {"by_cost": out, "passed": passed, "months": len(m)}
+
+
+def momentum_register(conn) -> None:
+    import experiment_registry as er
+    try:
+        er.get(conn, MOM2)
+        return
+    except er.RegistryError:
+        pass
+    er.create(conn, MOM2, "Buying the zero-delta straddles of the stocks whose straddles earned most over months t-12 to "
+              "t-2 (the winner quintile) earns more than zero a month after effective trading costs, 2021-2026 on our "
+              "stored option data. Fails if the winner quintile's mean is <= 0 or its Newey-West t < 2.",
+              "Claude (owner 2026-12-13: 'build this strategy ... run back testing on it')",
+              {"universe": "stored DoltHub chains, first option date of each month (~160 liquid names, point in time)",
+               "entry_rule": "quintiles on the mean monthly straddle return over lags 2-12 (>= 8 of 11 months)",
+               "exit_rule": "sell at the next month's first option date (quoted, else Black-Scholes at that day's IV)",
+               "holding_period": "one month; monthly expiry with 35-60 days left at entry, nearest 45",
+               "cost_assumptions": "mid; effective = 75.8% of the half-spread each way; quoted = ask in, bid out",
+               "evaluation_period": "every month with >= 25 ranked straddles, 2020-01 to the latest stored month",
+               "primary_metric": "winner quintile mean monthly return at effective costs, Newey-West t (3 lags)",
+               "data_version": "option_quotes / option_vol / prices as stored at run time; no download",
+               "stopping_rule": "one run, every quintile and cost case reported",
+               "sample_size": "every month and stock with a valid straddle", "holdout_policy": "none; one look",
+               "pass_rule": "winners at effective costs: mean > 0 AND Newey-West t >= 2",
+               "source": "Heston, Jones, Khorram, Li & Mo (2023) Option Momentum, JF 78(6); Table 2, cost table Panel B"})
+    er.register(conn, MOM2)
+
+
 def restate(conn, cfg: dict, names: list | None = None, log_fn=print) -> dict:
     """Replay the open option funds (`names`, default all) from their start under PAPER_MODE on the stored chains, one
     option date at a time (as the daily step does), marking each date. The original "PAPER" trades are never touched;
@@ -1231,6 +1427,8 @@ def main(argv=None) -> int:
                     help="register all option strategies in the league for paper trading (idempotent)")
     ap.add_argument("--step", action="store_true", help="paper: walk the option funds over new dates")
     ap.add_argument("--restate", action="store_true", help="replay the paper funds from their start as PAPER_MODE")
+    ap.add_argument("--momentum-study", action="store_true", dest="momentum_study",
+                    help="option_momentum_v2: the Heston et al. (2023) option momentum backtest on stored data")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from universe import load_config
@@ -1244,6 +1442,18 @@ def main(argv=None) -> int:
     if a.open_funds:
         opened = open_funds(conn, cfg)
         print(f"Opened {len(opened)} new option funds: {opened}" if opened else "All option funds already open.")
+    if a.momentum_study:
+        import experiment_registry as er
+        momentum_register(conn)
+        if er.get(conn, MOM2)["status"] == er.REGISTERED:
+            er.start(conn, MOM2)
+        res = momentum_study(conn)
+        text, verdict = momentum_render(res)
+        print(text)
+        out = Path(__file__).resolve().parent / "reports" / f"option_momentum_{dt.date.today().isoformat()}.md"
+        out.write_text(text)
+        if er.get(conn, MOM2)["status"] == er.RUNNING:
+            er.complete(conn, MOM2, verdict, "PASS" if verdict["passed"] else "FAIL")
     if a.restate:
         restate(conn, cfg, a.strategy)
     if a.step:

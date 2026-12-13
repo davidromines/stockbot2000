@@ -280,6 +280,42 @@ def main():
           ol.recorded_signals(c6) == {"2024-01-02": [("AAA", "s1"), ("BBB", "s2")], "2024-01-03": [("CCC", "s1")]})
     check("both stock-signal rules receive signals", set(ol.SIGNAL_RULES) == {"stock_signal", "signal_cheap_iv"})
 
+    # --- option_momentum_v2: the paper's straddle (2026-12-13) -----------------------------------------------------
+    def row(exp, k, cp, bid, ask, delta):
+        return {"expiration": exp, "strike": k, "cp": cp, "bid": bid, "ask": ask, "iv": 0.3, "delta": delta}
+    d0, e45, e17 = "2024-03-01", "2024-04-19", "2024-03-15"
+    rows = [row(e17, 100, "C", 3, 3.2, 0.5), row(e17, 100, "P", 3, 3.2, -0.5),          # too close: 14 days
+            row(e45, 95, "C", 7.8, 8.2, 0.70), row(e45, 95, "P", 2.9, 3.1, -0.30),
+            row(e45, 100, "C", 4.9, 5.1, 0.52), row(e45, 100, "P", 4.4, 4.6, -0.48),
+            row(e45, 105, "C", 2.9, 3.1, 0.31), row(e45, 105, "P", 7.4, 7.6, -0.69)]
+    st = ol.zero_delta_straddle(rows, d0)
+    wc = 0.48 * 5.0 / (0.48 * 5.0 + 0.52 * 4.5)
+    check("zero_delta_straddle: monthly expiry 35-60 days out, call delta nearest 0.5, zero-delta dollar weights",
+          st and st["exp"] == e45 and st["strike"] == 100 and abs(st["wc"] - wc) < 1e-12
+          and abs(st["wc"] * 0.52 / 5.0 + (1 - st["wc"]) * -0.48 / 4.5) < 1e-12, st)
+    wide = [dict(r, ask=r["bid"] * 3) if r["strike"] == 100 else r for r in rows]
+    check("a straddle whose weighted spread exceeds 50% of the mid is skipped for the next strike",
+          ol.zero_delta_straddle(wide, d0)["strike"] in (95, 105))
+    c7 = sqlite3.connect(":memory:")
+    ol.init(c7)
+    c7.execute("CREATE TABLE prices (ticker TEXT, date TEXT, close REAL)")
+    for r_ in rows:
+        c7.execute("INSERT INTO option_quotes (date, symbol, expiration, strike, cp, bid, ask, iv, delta) VALUES (?,?,?,?,?,?,?,?,?)",
+                   (d0, "AAA", r_["expiration"], r_["strike"], r_["cp"], r_["bid"], r_["ask"], 0.3, r_["delta"]))
+    d1 = "2024-04-01"
+    for k_, cp_, b_, a_ in ((100, "C", 9.8, 10.2), (100, "P", 0.9, 1.1)):
+        c7.execute("INSERT INTO option_quotes (date, symbol, expiration, strike, cp, bid, ask, iv, delta) VALUES (?,?,?,?,?,?,?,0.3,0.5)",
+                   (d1, "AAA", e45, k_, cp_, b_, a_))
+    r7 = ol.straddle_month(c7, "AAA", d0, d1)
+    mid = wc * (10.0 / 5.0 - 1) + (1 - wc) * (1.0 / 4.5 - 1)
+    quoted = wc * (9.8 / 5.1 - 1) + (1 - wc) * (0.9 / 4.6 - 1)
+    check("straddle_month: midpoint and quoted (ask in, bid out) returns from the stored quotes",
+          r7 and abs(r7["mid"] - mid) < 1e-12 and abs(r7["quoted"] - quoted) < 1e-12 and r7["quoted"] < r7["effective"] < r7["mid"], r7)
+    import numpy as np
+    x = np.random.default_rng(1).normal(0.01, 0.05, 400)
+    check("nw_t with no lags is the plain t; with lags it stays near it on uncorrelated data",
+          abs(ol.nw_t(x, 0) - x.mean() / (x.std() / 20)) < 1e-9 and abs(ol.nw_t(x, 3) / ol.nw_t(x, 0) - 1) < 0.3)
+
     print()
     if FAILED:
         print(f"  {len(FAILED)} FAILED")
