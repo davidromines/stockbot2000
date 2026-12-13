@@ -74,7 +74,18 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
-### 2026-12-12 (later) — roadmap items 1-3 built: stock Runner retired, options books fixed, incremental features; START HERE
+### 2026-12-13 — option momentum (Heston et al. 2023) built and backtested: FAIL; START HERE
+
+- Owner asked to research, build and backtest the momentum straddle. Source: Heston, Jones, Khorram, Li & Mo, "Option
+  Momentum", JF 78(6) 2023 (author's copy read): zero-delta ATM straddles, quintiles on lags 2-12; their Table 2 has
+  EVERY quintile losing (winners −1.55%/month, t −0.85; losers −7.77%) — the +6.22% profit is long winners / SHORT
+  losers, and their cost table puts the long-short at −3.56%/month at effective spreads.
+- Built as registered `option_momentum_v2` (`options_lab.py --momentum-study`; stored chains only, month-first timing;
+  report `reports/option_momentum_2026-12-13.md`). 61 months 2020-10..2026-11, ~118 straddles ranked a month. Winners
+  (the only owner-tradeable leg): +1.52%/month at mid (t 0.68), **−3.40% at effective costs (t −1.64)**, −4.88% at the
+  ask/bid (t −2.39) -> **FAIL**. Long-short at mid +1.27% (t 0.75): the paper's effect does not show significantly here.
+
+### 2026-12-12 (later) — roadmap items 1-3 built: stock Runner retired, options books fixed, incremental features
 
 - **Stock Runner retired:** `intraday_runner_v0_prospective` reached its sample for it (461 signals / 30 sessions, mean
   −0.101%, t −2.93 -> "retire v0", `reports/intraday_prospective_2026-12-12.md`); `intraday.stage: "OFF"` (QUOTED: a bare
