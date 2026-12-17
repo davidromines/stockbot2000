@@ -289,16 +289,18 @@ def basis_ratio(conn, ticker: str, sub, n: int = 5) -> float | None:
     return statistics.median(r) if r else None
 
 
-UNADJUSTED_TOL = 0.26      # |log(prev close / close on the split) - log(ratio)| under this: the source did not adjust
+MIN_SPLIT = 1.5            # smaller "splits" (stock dividends, spin-off factors of 1.01-1.13) cannot be told from a day's move
 
 
 def fix_unadjusted(conn, df):
     """Adjust the bars before a split the SOURCE left unadjusted. Yahoo records EMBJ's 4-for-1 split on 2026-11-16 but its
     "adjusted" history still runs $78.73 -> $18.90 across it, so a re-fetch cannot repair it. For every recorded split
-    (splits table) inside the frame: when the last close before it over the first close on or after it is the split
-    ratio (within ~30%), the earlier bars are divided by the ratio (volume multiplied), as a source adjustment would.
-    A split the source did adjust shows a ratio near 1 and is left alone. Applied to every fetch before it is compared
-    or stored, so stored bars and later fetches agree."""
+    (splits table) of at least 3-for-2 either way inside the frame: when the last close before it over the first close
+    on or after it sits near the split ratio (within a third of the ratio's log distance from 1), the earlier bars are
+    divided by the ratio (volume multiplied), as a source adjustment would. A split the source did adjust shows a ratio
+    near 1 and is left alone; so is any ratio under MIN_SPLIT (on 12-17 a looser rule took SPGI's 1.057 spin-off factor
+    for an unadjusted split). Applied to every fetch before it is compared or stored, so stored bars and later fetches
+    agree."""
     import math
     import pandas as pd
     if df is None or df.empty:
@@ -313,13 +315,16 @@ def fix_unadjusted(conn, df):
     df = df.copy()
     d = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
     for tk, day, r in ev:
+        lr = math.log(float(r))
+        if abs(lr) < math.log(MIN_SPLIT):
+            continue
         mine = df["ticker"] == tk
         before, after = mine & (d < str(day)[:10]), mine & (d >= str(day)[:10])
         if not before.any() or not after.any():
             continue
         c0 = float(df.loc[before].sort_values("date")["close"].iloc[-1])
         c1 = float(df.loc[after].sort_values("date")["close"].iloc[0])
-        if c0 > 0 and c1 > 0 and abs(math.log(c0 / c1) - math.log(float(r))) < UNADJUSTED_TOL:
+        if c0 > 0 and c1 > 0 and abs(math.log(c0 / c1) - lr) < abs(lr) / 3:
             for col in ("open", "high", "low", "close"):
                 if col in df.columns:
                     df.loc[before, col] = df.loc[before, col] / float(r)
@@ -601,6 +606,10 @@ def check_adjustments(config: dict, period: str = "1y", tolerance: float = 0.02,
     tickers = tickers[:limit] if limit else tickers
     off = {}
     for i, batch in enumerate(chunked(tickers, bcfg.get("batch_size", 50)), start=1):
+        if _interrupted:
+            log.warning("stopped as requested: nothing is restated")
+            apply = False
+            break
         raw = fetch_batch(batch, period, "1d", *args)
         if raw is not None:
             long_df = _ingest(conn, reshape_to_long(raw, batch))     # records the split events this fetch saw

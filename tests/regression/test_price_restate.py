@@ -170,6 +170,14 @@ try:
     check("volume before it multiplied by the ratio", vol == 4000, vol)
     r = backfill.basis_ratio(c3, "EMBJ", backfill._ingest(c3, backfill.reshape_to_long(embj("EMBJ", "3mo"), ["EMBJ"])))
     check("the next window, fixed the same way, agrees with the stored bars (no restatement loop)", abs(r - 1) < 1e-9, r)
+    # a spin-off factor / stock dividend the source did adjust (SPGI 1.057 on 2026-07-01): never "fixed"
+    c3.execute("INSERT INTO splits VALUES ('SPGI', '2026-07-01', 1.057, 'x'), ('BIG', '2026-07-01', 2.0, 'x')")
+    flat = pd.DataFrame({"ticker": ["SPGI"] * 2 + ["BIG"] * 2, "date": ["2026-06-30", "2026-07-01"] * 2,
+                         "open": [100.0, 100.5, 50.0, 50.2], "high": [100.0, 100.5, 50.0, 50.2],
+                         "low": [100.0, 100.5, 50.0, 50.2], "close": [100.0, 100.5, 50.0, 50.2], "volume": [1.0] * 4})
+    out = backfill.fix_unadjusted(c3, flat)
+    check("a small ratio, or a split the source did adjust, is left alone", out["close"].tolist() == flat["close"].tolist(),
+          out["close"].tolist())
     c3.close()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
