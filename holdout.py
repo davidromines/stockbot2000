@@ -77,17 +77,19 @@ def candidates(conn) -> list:
     return out
 
 
-def evaluate(conn, cfg, key: str, ver: int, p, end: str) -> dict:
-    """Run one strategy on the loaded unseen panel and store it. Refuses a second look."""
+def evaluate(conn, cfg, key: str, ver: int, p, end: str, genome: dict | None = None) -> dict:
+    """Run one strategy on the loaded unseen panel and store it. Refuses a second look. `genome` for a strategy whose
+    rules live outside strategy_meta (a paper fund's own JSON)."""
     import costs as costs_mod
     import factory_pipeline as fp
     import simulator
     if result(conn, key, ver):
         raise RuntimeError(f"{key} v{ver} already had its one look at the unseen window")
-    g = so.genome(conn, key, ver)
+    g = genome or so.genome(conn, key, ver)
     size = float(cfg["risk"]["position_size_usd"])
     cap = int((cfg.get("factory") or {}).get("max_entries_per_backtest", 5000))
     r = simulator.simulate(g, p, costs_mod.CostModel(cfg), size, max_entries=cap)
+    tf = simulator.trades_frame(r, p)
     m = fp._metrics(r)
     import hold_period
     hold_period.record(conn, key, ver, r.get("avg_hold_days"), "unseen window")
@@ -105,7 +107,93 @@ def evaluate(conn, cfg, key: str, ver: int, p, end: str) -> dict:
                       excess_vs_null_usd=row["excess_vs_null_usd"], survivorship_status="SURVIVORSHIP_LIMITED",
                       detail={"per_trade": per, "one_look": True})
     conn.commit()
+    if len(tf) > 2:
+        from forward_stats import cluster_stats
+        cs = cluster_stats(tf["net_pnl_usd"].to_numpy() / size, tf["entry_date"].astype(str).str[:10])
+        row = {**row, "t_dates": cs["t"], "entry_dates": cs["clusters"]}
     return row
+
+
+# --- the five real-money holders, once (team review 2026-12-16, P2.3) -------------------------------------------------
+# The rotation holders were chosen on 11 weeks of their own paper record; none had ever been run on the sealed window
+# (holdout_results and promotions held no look for them). A registered experiment gives each holder its single look at
+# 2023-01-01 -> the newest bar (~990 sessions none of them was built, chosen or tuned on) and decides by a rule written
+# before the look.
+SEALED_EXP = "sealed_holders_v1"
+SEALED_PASS = "net per trade > 0 after costs AND excess over random entry > 0 AND date-clustered t >= 2"
+
+
+def holders(conn, cfg) -> list:
+    """[(slot, key, version, genome)] for every rotation slot held by a paper fund."""
+    import slots
+    import profit_rotation as pr
+    out = []
+    held = slots.current(conn, cfg)
+    for sl in sorted(slots.rotation_slots(cfg)):
+        k = str((held.get(sl) or {}).get("strategy_key") or "")
+        if not k.startswith("paper:"):
+            continue
+        raw = conn.execute("SELECT strategy FROM paper_runs WHERE run_id=?", (k.split(":", 1)[1],)).fetchone()
+        try:
+            g = json.loads(raw[0]) if raw else None
+        except (TypeError, ValueError):
+            g = None
+        if isinstance(g, dict) and g.get("entry"):
+            out.append((sl, k, pr._version(conn, k), g))
+    return out
+
+
+def sealed_holders(conn, cfg, apply_: bool = False) -> dict:
+    """Register SEALED_EXP over today's holders (or reuse the registered one) and, with `apply_`, give each its look."""
+    import hashlib
+    import experiment_registry as er
+    import factory_pipeline as fp
+    import storage
+    init(conn)
+    end = conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
+    try:
+        e = er.get(conn, SEALED_EXP)
+    except Exception:                                        # noqa: BLE001 — not created yet
+        e = None
+    if e is None:
+        hs = holders(conn, cfg)
+        spec = {"primary_metric": "net return per $20 trade after modelled costs, next-open fills, gap-through-stop",
+                "universe": "survivors-only prices (coverage ~84% of the knowable universe in 2024)",
+                "entry_rule": {k: hashlib.sha256(json.dumps(g, sort_keys=True).encode()).hexdigest()[:16]
+                               for _, k, _, g in hs},
+                "exit_rule": "each holder's own exits, stop, take-profit and time limit",
+                "holding_period": "each holder's own", "cost_assumptions": "costs.CostModel(config.yaml)",
+                "evaluation_period": [START, "newest bar at the look"], "data_version": "prices after the P1.4 split "
+                "repair", "stopping_rule": "one look per holder", "sample_size": f"{len(hs)} holders",
+                "holdout_policy": "holdout_results: one look per strategy version, ever", "pass_rule": SEALED_PASS}
+        er.create(conn, SEALED_EXP, "The real-money rotation holders, chosen on ~11 weeks of their own paper record, make "
+                  "money after costs on the 2023-today window none of them was built, chosen or tuned on.",
+                  "claude (team review 2026-12-16 P2.3)", spec)
+        er.register(conn, SEALED_EXP)
+        e = er.get(conn, SEALED_EXP)
+    spec = json.loads(e["spec"])
+    keys = list(spec["entry_rule"])
+    if not apply_ or e["status"] != er.REGISTERED:
+        return {"experiment": SEALED_EXP, "status": e["status"], "holders": keys}
+    er.start(conn, SEALED_EXP)
+    genomes = {}
+    for k in keys:
+        raw = conn.execute("SELECT strategy FROM paper_runs WHERE run_id=?", (k.split(":", 1)[1],)).fetchone()
+        genomes[k] = json.loads(raw[0])
+    import profit_rotation as pr
+    p = fp.panel(conn, cfg, (START, end), any(fp._needs_fund({}, g) for g in genomes.values()),
+                 cols=storage.columns_read(list(genomes.values())))
+    rows = {}
+    for k in keys:
+        r = evaluate(conn, cfg, k, pr._version(conn, k), p, end, genome=genomes[k])
+        ok = bool(r["trades"] and (r["per_trade"] or 0) > 0 and (r["excess_vs_null_usd"] or 0) > 0
+                  and (r.get("t_dates") or 0) >= 2)
+        rows[k] = {x: r.get(x) for x in ("trades", "per_trade", "net_usd", "excess_vs_null_usd", "t_dates",
+                                         "entry_dates", "win_rate")} | {"passes": ok}
+    n = sum(v["passes"] for v in rows.values())
+    er.complete(conn, SEALED_EXP, {"window": [START, end], "holders": rows},
+                f"{n} of {len(rows)} holders pass ({SEALED_PASS}) on {START} -> {end}")
+    return {"experiment": SEALED_EXP, "status": "COMPLETE", "window": [START, end], "holders": rows, "passed": n}
 
 
 def run(conn, cfg, limit: int | None = None) -> dict:
@@ -179,6 +267,8 @@ def main(argv=None) -> int:
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--holders", action="store_true", help=f"register {SEALED_EXP} (the rotation holders' one look)")
+    ap.add_argument("--apply", action="store_true", help="--holders: run the registered look")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from universe import load_config
@@ -186,6 +276,9 @@ def main(argv=None) -> int:
     conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
     conn.row_factory = sqlite3.Row
     init(conn)
+    if a.holders:
+        print(json.dumps(sealed_holders(conn, cfg, a.apply), indent=2, default=str))
+        return 0
     if a.run:
         print(json.dumps(run(conn, cfg, a.limit), indent=2))
     if a.report or a.run:
