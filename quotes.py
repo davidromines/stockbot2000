@@ -33,9 +33,12 @@ OPEN, CLOSE = time(9, 30), time(16, 0)
 
 
 def market_open(now: datetime | None = None) -> bool:
-    """Regular session on a weekday. Holidays are caught by the staleness check."""
+    """Inside the regular session: an exchange session day (holidays excluded), from 09:30 to its close (13:00 on early
+    closes). trading_calendar is the one source; until 2026-12-17 this knew only weekdays 09:30-16:00."""
+    import trading_calendar as tc
     t = (now or datetime.now(timezone.utc)).astimezone(NY)
-    return t.weekday() < 5 and OPEN <= t.time() < CLOSE
+    close = tc.session_close(t.date())
+    return close is not None and OPEN <= t.time() < close
 
 
 def _db_fields(conn, symbol: str, cap_source: str | None = None, call=None) -> dict:

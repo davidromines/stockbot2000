@@ -112,6 +112,21 @@ def is_session(d):
     return d not in _holiday_set(d.year)
 
 
+def session_close(d):
+    """The New York closing time of session `d`, or None when it is not a session. 13:00 on the NYSE's early-close days:
+    the day after Thanksgiving, Dec 24 and Jul 3 when they are sessions (Jul 3 only when Jul 4 falls on a weekday);
+    16:00 otherwise. The slot trader and the Intraday Runner both read this (until 2026-12-17 the slot trader had no
+    calendar and sent orders after the 11-27 early close, which filled at the next open)."""
+    d = _as_date(d)
+    if not is_session(d):
+        return None
+    thanksgiving = _dt.date(d.year, 11, 1) + _dt.timedelta(days=(3 - _dt.date(d.year, 11, 1).weekday()) % 7 + 21)
+    if d == thanksgiving + _dt.timedelta(days=1) or (d.month, d.day) == (12, 24) or \
+            ((d.month, d.day) == (7, 3) and _dt.date(d.year, 7, 4).weekday() < 5):
+        return _dt.time(13, 0)
+    return _dt.time(16, 0)
+
+
 def sessions(start, end):
     """Session dates in [start, end] inclusive."""
     start, end = _as_date(start), _as_date(end)

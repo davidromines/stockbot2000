@@ -117,20 +117,11 @@ def rebuild(entry_price: float, fill_time: datetime, cfg: StopConfig, bars) -> T
 
 
 # --- session calendar (US equities, New York time) ---------------------------------------------------------------
-def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
-    d = date(year, month, 1)
-    d += timedelta(days=(weekday - d.weekday()) % 7)
-    return d + timedelta(weeks=n - 1)
-
-
 def session_close(d: date) -> time:
-    """Regular close 16:00 ET; 13:00 ET on the day after Thanksgiving and on Dec 24 when it is a weekday.
-    (A small rule table; the project's trading_calendar is authoritative once this is wired in.)"""
-    if d == _nth_weekday(d.year, 11, 3, 4) + timedelta(days=1):
-        return time(13, 0)
-    if d.month == 12 and d.day == 24 and d.weekday() < 5:
-        return time(13, 0)
-    return time(16, 0)
+    """Regular close 16:00 ET, 13:00 ET on early-close days — trading_calendar.session_close, the one source. A date
+    that is not a session returns 16:00 here (callers only ask about sessions they are trading)."""
+    import trading_calendar as tc
+    return tc.session_close(d) or time(16, 0)
 
 
 def flatten_at(d: date, cfg: StopConfig) -> datetime:
