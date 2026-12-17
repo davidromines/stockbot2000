@@ -62,11 +62,14 @@ def message(equity: float, peak: float, dd: float, limits: dict) -> tuple:
     t = tier(dd, limits)
     strategy = float(limits.get("strategy_review_percent") or 0)
     head = {NOTICE: "Drawdown notice", STRATEGY: "Strategy review due",
-            REVIEW: "Drawdown review level reached"}.get(t, "Drawdown")
+            REVIEW: "Drawdown review level reached", HALT: "Drawdown stop level reached"}.get(t, "Drawdown")
     body = (f"Account ${equity:,.2f} is {dd:.1f}% below its ${peak:,.2f} peak. "
             f"Levels: notice {notice:.0f}%, strategy review {strategy:.0f}%, entries pause {review:.0f}%, "
             f"stop {halt:.0f}%.")
-    if t == REVIEW:
+    if t == HALT:
+        body += (" Trading is halted: no new buys. Stop-loss and exit sales of held shares still go "
+                 "(execution.ExecutionEngine._exit_may_pass).")
+    elif t == REVIEW:
         body += " New entries are paused; open positions are still managed and can be sold."
     elif t == STRATEGY:
         body += (" The written review you asked for at this level is due (prediction, execution, turnover or "
@@ -77,11 +80,11 @@ def message(equity: float, peak: float, dd: float, limits: dict) -> tuple:
 
 
 def alert_if_new(conn, limits: dict, send, equity: float | None = None, today: str | None = None) -> str | None:
-    """Tell the owner once per day per tier (NOTICE and REVIEW). Returns the tier alerted, else None."""
+    """Tell the owner once per day per tier (NOTICE, STRATEGY, REVIEW and HALT). Returns the tier alerted, else None."""
     import killswitch
     eq, peak, dd = current(conn, equity)
     t = tier(dd, limits)
-    if t not in (NOTICE, STRATEGY, REVIEW):
+    if t not in (NOTICE, STRATEGY, REVIEW, HALT):
         return None
     day = today or dt.datetime.now(dt.timezone.utc).date().isoformat()
     killswitch.init(conn)

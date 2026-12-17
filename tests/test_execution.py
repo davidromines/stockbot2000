@@ -175,5 +175,30 @@ r = e.execute(sig(signal_id="", strategy="quote-test"), reconciled=True)
 q = conn.execute("SELECT quote_price, quote_at FROM orders WHERE signal_id=?", (r["signal_id"],)).fetchone()
 check("decision-time quote stored on the order", q is not None and q["quote_price"] == 50.0 and q["quote_at"],
       str(dict(q) if q else None) + " / " + str(r.get("status")) + " " + str(r.get("reasons")))
+# --- 12. an automatic halt stops new risk, never the way out (team review 2026-12-16, P1.1) -----------------
+conn, b, e = fresh()
+e.execute(sig(signal_id="", strategy="hold-test"), reconciled=True)
+held = b.get_positions()["AAPL"]["quantity"]
+r = e.execute(sig(signal_id="", action="SELL", notional_value=None, quantity=held, strategy="slot2:stop"),
+              reconciled=False)
+check("reconciliation failure: a stop sale of held shares still goes", r["status"] == "filled", str(r))
+check("and is logged as an allowed exit under a halt",
+      conn.execute("SELECT COUNT(*) FROM risk_events WHERE decision='HALT_EXIT_ALLOWED'").fetchone()[0] == 1)
+r = e.execute(sig(signal_id="", strategy="buy-under-halt"), reconciled=False)
+check("reconciliation failure: a new buy is still halted", r["status"] == "halted", str(r))
+r = e.execute(sig(signal_id="", symbol="TNON", action="SELL", notional_value=None, quantity=1.0,
+                  strategy="slot2:stop"), reconciled=False)
+check("a sale of shares not held is halted, never sent", r["status"] == "halted", str(r))
+conn, b, e = fresh()
+e.execute(sig(signal_id="", strategy="hold-test"), reconciled=True)
+held = b.get_positions()["AAPL"]["quantity"]
+ks.KILL_FILE.write_text("operator stop")
+r = e.execute(sig(signal_id="", action="SELL", notional_value=None, quantity=held, strategy="slot2:stop"),
+              reconciled=True)
+ks.KILL_FILE.unlink()
+check("the operator's file switch still stops an ordinary sale", r["status"] == "halted", str(r))
+check("one halt alert recorded per session and reason set, not one per order",
+      conn.execute("SELECT COUNT(*) FROM system_events WHERE kind='halt_alert'").fetchone()[0] == 1)
+
 print(f"  RESULT: {'PASS' if not fails else 'FAIL — ' + ', '.join(fails)}")
 raise SystemExit(0 if not fails else 1)

@@ -228,6 +228,32 @@ class ExecutionEngine:
                   state=order.state, reasons=halt_reasons)
         return {"status": order.state.lower(), "signal_id": sig.signal_id, "order": order}
 
+    def _exit_may_pass(self, sig, portfolio: dict | None) -> bool:
+        """A SELL / CLOSE of a symbol the broker reports held, with no operator switch engaged."""
+        if sig.action not in ("SELL", "CLOSE") or portfolio is None or ks.global_engaged():
+            return False
+        held = (portfolio.get("positions") or {}).get(sig.symbol)
+        return float((held or {}).get("quantity") or 0) > 0
+
+    def _alert_halt(self, reasons: list, exit_allowed: bool) -> None:
+        """One message per session and mode for each set of halt reasons; never raises."""
+        try:
+            ks.init(self.conn)
+            key = f"{self.session[:10]}:{self.mode}:{'|'.join(sorted(reasons))}"
+            if self.conn.execute("SELECT 1 FROM system_events WHERE kind='halt_alert' AND detail=?",
+                                 (key,)).fetchone():
+                return
+            ks.record_event(self.conn, "halt_alert", key, "warning")
+            if self.mode != "LIVE":
+                return
+            import notify
+            notify.notify("Stockbot2000 trading halted",
+                          "Automatic halt: " + "; ".join(reasons) + ". New buys are refused; "
+                          + ("stop-loss and exit sales of held shares still go." if exit_allowed
+                             else "this order was refused."))
+        except Exception as e:      # noqa: BLE001 — an alert must never stop the run
+            log.warning(f"halt alert failed: {type(e).__name__}: {e}")
+
     # -- the one public entry point -----------------------------------------
 
     def execute(self, sig: sg.Signal, reconciled: bool | None = None) -> dict:
@@ -246,9 +272,17 @@ class ExecutionEngine:
                            recent_errors=self.errors, reconciled=reconciled)
         if not verdict.trading_allowed and is_emergency_exit(sig) and portfolio is not None:
             return self._emergency_exit(sig, portfolio, verdict.reasons)
-        if not verdict.trading_allowed:
+        if not verdict.trading_allowed and self._exit_may_pass(sig, portfolio):
+            # An automatic switch (loss limit, drawdown, reconciliation, error streak) stops new risk, never the way
+            # out: a stop-loss sale of shares we hold goes through the risk engine, which sizes it from the held
+            # quantity and cannot sell more (team review 2026-12-16, P1.1). The operator's file / env switch still
+            # stops everything but emergency closes.
+            _record_risk(self.conn, sig, "HALT_EXIT_ALLOWED", verdict.reasons)
+            self._alert_halt(verdict.reasons, exit_allowed=True)
+        elif not verdict.trading_allowed:
             _record_risk(self.conn, sig, "HALTED", verdict.reasons)
             _log_json("TRADING_HALTED", signal_id=sig.signal_id, reasons=verdict.reasons)
+            self._alert_halt(verdict.reasons, exit_allowed=False)
             return {"status": "halted", "signal_id": sig.signal_id,
                     "reasons": verdict.reasons}
 

@@ -79,6 +79,10 @@ def main():
           dtier.alert_if_new(c, LIM, send, equity=75.0, today="2026-10-14") == dtier.REVIEW and len(sent) == 3)
     check("the review message says entries are paused", "entries are paused" in sent[-1][1], sent[-1])
     check("an account above the notice level alerts nothing", dtier.alert_if_new(c, LIM, send, equity=99.0, today="2026-10-20") is None and len(sent) == 3)
+    sent2 = []
+    check("the 35% stop level alerts too (it used to be silent), and says exits still go",
+          dtier.alert_if_new(c, LIM, lambda t, b: sent2.append((t, b)), equity=50.0, today="2026-10-21") == dtier.HALT
+          and "exit sales of held shares still go" in sent2[-1][1], sent2)
 
     # --- the shipped config
     shipped = load_limits()
