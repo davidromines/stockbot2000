@@ -74,6 +74,40 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
+### 2026-12-17 — team review P1-P3 built and run (owner: "do all of this"); START HERE
+
+Status table: `docs/TEAM_REVIEW_2026-12-16.md` (top). All on main, suite 205 pass (4 need the real DB, pass on main).
+- **Live safety (in force from the 12-17 open):** an automatic kill switch no longer blocks a stop/exit SELL of held shares
+  (the KILL_FILE still does), halt alerts once per reason; market hours from the exchange calendar (13:00 close 12-24);
+  per-mode `flock` on the trader cron lines (crontab reinstalled 04:00 UTC); no new entries until today's freshness check
+  passed (`freshness.gate_entries`; it now also fails under 95% coverage of the 300 most-traded tickers) and close-basis
+  exits use the live price when the stored close is stale; baskets give each name capital / k; orders: SUBMITTING before
+  placing, a reply without an id is UNKNOWN and looked up (`LiveBroker.find_order`: Robinhood's placed order carries its
+  own ref_id, so the match is amount + time), an earlier session's order the broker never got is CANCELLED (CDNS at the
+  next LIVE pass), refused/failed exit sales retried up to 3x a session.
+- **Split repair (P1.4):** the top-up compares its window with stored bars (`backfill.restate_tolerance` 0.2%) and
+  replaces a re-adjusted history whole (features cleared, rebuilt by the features stage); splits Yahoo left unadjusted
+  (EMBJ 4:1 on 11-16) are adjusted here (`fix_unadjusted`, ratios >= 3:2 only: a looser first rule took SPGI's 1.057
+  spin-off factor for a split and was stopped before it restated anything); `splits` table; market caps undo later splits.
+  Run 12-17: 1,322 tickers restated (`price_restatements`), SUPN flagged (Yahoo serves less history), features rebuilt.
+  `backfill.py --check-adjustments [--apply]` re-checks everything.
+- **Backup:** `backup.py --push` in daily [10/10] commits backups/ only and pushes (first push 12-17's run); adds
+  `backups/delisted/` (~1,040 dead tickers' bars), market_cap_quotes, freshness_log, price_restatements, splits,
+  rotation_honest; listings_latest weekly.
+- **Measured honestly:** honest record in shadow (`profit_rotation.honest`, nightly `rotation_honest`): open positions
+  marked, >= 20 entry dates, luck bar for ~2,700 candidates (t 4.12): **0 qualify**; holders t 0.87-1.99. Live replicas
+  (k=4 copies of holders and qualifiers, family `replica`) open from the 12-17 run. **`sealed_holders_v1` COMPLETE: 0 of 5
+  pass** on 2023-01-01 -> 2026-12-14: all net positive (+0.05% to +0.61%/trade) and above random entry, date-clustered t
+  0.10-1.38 (needs 2).
+- **Strategy tests:** `ghm_cash_v1` **PASS** (`reports/ghm_cash_2026-12-17.md`): QQQ-or-cash beats QQQ-or-PSQ in both
+  periods (+13.6% vs +12.0%/yr, DD 39% vs 43%; +17.5% vs +14.6%, DD 32% vs 43%); same periods that chose the rule; slot 1
+  still uses PSQ (owner's call). `published_basket_v1` v2 **PASS** (`reports/published_basket_2026-12-17.md`): +18.5% vs
+  +14.4%/yr (2010-2022), +18.4% vs +16.6% (2023+, the window's second look: v1 was ruined by a $0-mark bug in the
+  conviction backtest, now fixed — every conviction backtest had it); turnover 50%/month; no significance test in the rule.
+- **Owner decisions:** D1 20% pause / re-base; D2 EMBJ stop $9.50 uses the entry ATR 2.94 stored on the position (the
+  repaired ATR that day is 0.73 -> ~$17.36): data repair alone does not move it; D3 funding; switch slot 1 to cash?
+  adopt the published basket for a slot? Not done from the review: P1.8 stop-plan edge cases, P1.10 deposits, P4.
+
 ### 2026-12-13 — option momentum (Heston et al. 2023) built and backtested: FAIL; START HERE
 
 - Owner asked to research, build and backtest the momentum straddle. Source: Heston, Jones, Khorram, Li & Mo, "Option

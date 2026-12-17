@@ -23,9 +23,9 @@ place an order. Claude merged their reports below and re-checked the headline cl
 | P1.9 nightly off-machine backup | **built**: `backup.py --push` in daily [10/10] from 12-17; + delisted prices, market caps, freshness log |
 | P2.1 honest record | **built, shadow** (`profit_rotation.honest`, table `rotation_honest`): 0 qualify on 12-17 |
 | P2.2 live replicas | **built**: opened by the nightly rotation from 12-17 (family `replica`) |
-| P2.3 sealed window for the holders | registered `sealed_holders_v1`; result below / in CLAUDE.md |
+| P2.3 sealed window for the holders | `sealed_holders_v1` COMPLETE: **0 of 5 pass** (all net positive, t 0.10-1.38) |
 | P3.1 slot 1 cash instead of PSQ | `ghm_cash_v1` **PASS** (report `reports/ghm_cash_2026-12-17.md`); live switch is the owner's call |
-| P3.2 published-factor basket | registered `published_basket_v1`; result in CLAUDE.md |
+| P3.2 published-factor basket | `published_basket_v1` v2 **PASS** (+18.5% vs +14.4%/yr 2010-22; +18.4% vs +16.6% 2023+, second look); v1 FAIL was a backtest bug |
 
 ## Bottom line
 
