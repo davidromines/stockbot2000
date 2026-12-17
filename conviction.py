@@ -195,6 +195,54 @@ def add_mom_12_1(df: pd.DataFrame) -> pd.DataFrame:
     return out.drop(columns=["_c12", "_c1"])
 
 
+def mom_12_1_asof(conn, tickers, day) -> dict:
+    """12-1 momentum for a live review, from the prices table: the close on or before `day` - 30 days over the close on
+    or before `day` - 365 days, each within 10 days (as add_mom_12_1 reads the backtest panel)."""
+    d = pd.Timestamp(day)
+    out = {}
+    for t in tickers:
+        c = []
+        for back in (30, 365):
+            hi, lo = d - pd.Timedelta(days=back), d - pd.Timedelta(days=back + 10)
+            r = conn.execute("SELECT close FROM prices WHERE ticker=? AND date<=? AND date>=? AND close>0 "
+                             "ORDER BY date DESC LIMIT 1", (t, str(hi.date()), str(lo.date()))).fetchone()
+            c.append(float(r[0]) if r else None)
+        if c[0] and c[1]:
+            out[t] = c[0] / c[1] - 1
+    return out
+
+
+FACTOR_FUND = {"conviction": "published_four", "review": "monthly", "n_hold": 10,
+               "sell_unscored": True}
+
+
+def open_factor_fund(conn, cfg) -> str:
+    """The paper fund that runs published_four as published_basket_v1 tested it (10 names, monthly, top 10% in, out below
+    the 60th percentile or when it can no longer be scored); a real-money slot mirrors its holdings. Opens once."""
+    import json as _json
+    import league
+    import migrate_league
+    import paper_trading as pt
+    have = conn.execute("SELECT run_id FROM paper_runs WHERE family='factor_basket' AND status='open'").fetchone()
+    if have:
+        return have[0]
+    pt.init(conn)
+    rid = pt.start(conn, cfg, "Factor basket: FCF yield + earnings yield + F-score + 12-1 momentum",
+                   strategy=_json.dumps(FACTOR_FUND, sort_keys=True))
+    cap = FACTOR_FUND["n_hold"] * float(cfg["risk"]["position_size_usd"])
+    conn.execute("UPDATE paper_runs SET capital_usd=?, cash_usd=?, label=?, family=? WHERE run_id=?",
+                 (cap, cap, "Factor basket (published_four)", "factor_basket", rid))
+    conn.commit()
+    key = f"paper:{rid}"
+    run = dict(conn.execute("SELECT strategy, family, capital_usd FROM paper_runs WHERE run_id=?", (rid,)).fetchone())
+    hyp = ("published_basket_v1 v2 PASS: +18.5% vs +14.4%/yr 2010-2022, +18.4% vs +16.6% 2023-latest (second look); "
+           "owner 2026-12-17: give it a real-money slot")
+    league.register(conn, key, "Factor basket (published_four)", migrate_league._paper_spec(run), author="claude",
+                    source_kind="experiment", source_ref=EXP_PUB, hypothesis=hyp)
+    league.transition(conn, key, "PAPER", hyp, actor="claude")
+    return rid
+
+
 def _held_marks(conn, df: pd.DataFrame, tickers: list, dt) -> dict:
     """The latest close on or before `dt` for held names the screen dropped today: from the prices table (no floors),
     else the panel's own latest row for the name. A name with neither (no bar since it was bought) is left out."""
@@ -589,6 +637,7 @@ def main():
     ap.add_argument("--exit", dest="exit_pct", type=float, default=0.60)
     ap.add_argument("--published", action="store_true", help=f"run the registered {EXP_PUB} (once)")
     ap.add_argument("--write", action="store_true", help="--published: write the report")
+    ap.add_argument("--open-factor-fund", action="store_true", help="open the factor-basket paper fund (once)")
     a = ap.parse_args()
 
     if a.list:
@@ -602,6 +651,9 @@ def main():
     runtime.be_nice()
     conn = storage.connect(cfg["database"]["market_data_path"])
     storage.init_db(conn)
+    if a.open_factor_fund:
+        print(f"factor basket fund: paper:{open_factor_fund(conn, cfg)}")
+        return
     if a.published:
         res = published_run(conn, cfg)
         text = published_render(res)

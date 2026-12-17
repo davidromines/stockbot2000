@@ -574,6 +574,15 @@ def _value_signals(conn, g: dict) -> tuple:
     return pd.DataFrame({"ticker": held}), _NotHeldBy(held)
 
 
+def _conviction_fund_signals(conn, g: dict) -> tuple:
+    """A conviction fund's slot (the factor basket): candidates are the paper fund's current holdings, newest first; the
+    strategy exit fires when the fund no longer holds the slot's stock (sold at its monthly review)."""
+    import pandas as pd
+    held = [r[0] for r in conn.execute("SELECT ticker FROM paper_positions WHERE run_id=? ORDER BY entry_date DESC, "
+                                       "ticker", (g["conviction"],))]
+    return pd.DataFrame({"ticker": held}), _NotHeldBy(held)
+
+
 def _rotation_signals(conn, g: dict) -> tuple:
     """An ETF rotation slot (rotation.py): candidates are the fund's current holdings, best
     first; the strategy exit fires when the fund no longer holds the slot's ETF."""
@@ -935,6 +944,8 @@ def _signals(conn, cfg, g: dict, slot=None) -> tuple:
         return _value_signals(conn, g)
     if g.get("rotation"):
         return _rotation_signals(conn, g)
+    if g.get("conviction"):
+        return _conviction_fund_signals(conn, g)
     cands, exits = pt._genome_signals(conn, cfg, g)
     return cands, net_exits(exits, cands, slot)
 
@@ -954,7 +965,7 @@ def _standin(conn, cfg, held: dict, taken: set, slot: int, mode: str, used: set 
         if (key, ver) in in_slots:
             continue
         g = slots.genome_for(conn, key, ver)
-        if not g or g.get("crypto") or g.get("pair") or g.get("value"):
+        if not g or g.get("crypto") or g.get("pair") or g.get("value") or g.get("conviction"):
             continue
         try:
             cands, _ = _signals(conn, cfg, g, slot)
@@ -1136,6 +1147,11 @@ def trade(conn, cfg, mode: str, provider) -> list:
     return results
 
 
+def _slot_k(bk: dict, g: dict | None) -> int:
+    """Names a slot's basket holds: the strategy's own k (the factor basket: its fund's 10, as tested), else slots.basket.k."""
+    return int((g or {}).get("k") or bk["k"])
+
+
 def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, bk, results) -> list:
     """Stage AD2.1 entries for basket modes: each slot holds up to k of its strategy's top candidates, the slot's capital
     split by inverse volatility (equal risk per name at an ATR stop). Vacancies are refilled on later passes, as the
@@ -1154,27 +1170,28 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
     for p in positions:
         in_slot.setdefault(p["slot_id"], []).append(p)
     waiting = [s_ for s_, h_ in held.items() if h_ is not None and s_ in cands_by_slot
-               and len(in_slot.get(s_, [])) < bk["k"]]
+               and len(in_slot.get(s_, [])) < _slot_k(bk, cands_by_slot[s_][1])]
     rf = regime_filter.check(conn, cfg, slots_waiting=waiting) if waiting else {"block": False}
     used_standins = set()
     for slot, h in held.items():
         if h is None or slot not in cands_by_slot:
             continue
         mine = in_slot.get(slot, [])
-        need = bk["k"] - len(mine)
+        k = _slot_k(bk, cands_by_slot[slot][1])
+        need = k - len(mine)
         if need <= 0:
             continue
         budget = float(h["capital_usd"]) - sum(float(p["quantity"]) * float(p["price"]) for p in mine)
         # Each name's share is the slot's capital / k (team review 2026-12-16, P1.7): until then a pass that found one
         # name put the slot's whole remaining budget into it (slot 3: all $12.50 in IONS), unlike the paper fund.
-        per_name = float(h["capital_usd"]) / bk["k"]
+        per_name = float(h["capital_usd"]) / k
         if budget < bk["min_dollars"]:
             continue
         if rf.get("block"):
             results.append({"slot": slot, "action": "NONE", "reason": rf["reason"], "status": "blocked"})
             continue
         cands, g = cands_by_slot[slot]
-        picks = [str(t) for t in cands["ticker"] if str(t) not in taken][:MAX_TRIES * 2] if len(cands) else []
+        picks = [str(t) for t in cands["ticker"] if str(t) not in taken][:max(MAX_TRIES, k) * 2] if len(cands) else []
         buyer = h
         if not picks and slot not in slots.owner_slots(cfg):    # a pinned/rotation slot trades only its own strategy
             sb_ = _standin(conn, cfg, held, taken, slot, mode, used_standins)
@@ -1198,20 +1215,21 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
             results.append({"slot": slot, "action": "NONE", "reason": "entry rule fired on nothing new",
                             "status": "no_action"})
             continue
-        w = weights(conn, chosen, provider, bk["weighting"])
+        wt = (g or {}).get("weighting") or bk["weighting"]
+        w = weights(conn, chosen, provider, wt)
         while True:                                           # drop names below the broker's minimum, re-weight
             alloc = min(per_name * len(chosen), budget)       # these names' combined share, never above what is left
             small = [p for p in chosen if alloc * w[p] < bk["min_dollars"]]
             if not small or len(chosen) == 1:
                 break
             chosen = [p for p in chosen if p not in small]
-            w = weights(conn, chosen, provider, bk["weighting"])
+            w = weights(conn, chosen, provider, wt)
         alloc = min(per_name * len(chosen), budget)
         for pick in chosen:
             dollars = round(alloc * w[pick], 2)
             why = f"entry rule of {buyer['strategy_key']} v{buyer['version']}" + (
                 f" (stand-in for {h['strategy_key']})" if buyer is not h else "") + \
-                f" (basket {len(mine) + 1}/{bk['k']}, {w[pick]:.0%} of ${alloc:.2f})"
+                f" (basket {len(mine) + 1}/{k}, {w[pick]:.0%} of ${alloc:.2f})"
             sig = sg.Signal(symbol=pick, action="BUY", strategy=f"slot{slot}:{buyer['strategy_key']}",
                             reason=why, notional_value=dollars, session=engine.session)
             res = engine.execute(sig, reconciled=ok)
@@ -1345,7 +1363,8 @@ def main(argv=None) -> int:
             for s_, _p in _positions(conn, cfg, args.mode):
                 counts[s_] = counts.get(s_, 0) + 1
             idle = [s_ for s_, h_ in held_now.items() if h_ is not None
-                    and counts.get(s_, 0) < (bk["k"] if bk else 1)
+                    and counts.get(s_, 0) < (_slot_k(bk, slots.genome_for(conn, h_["strategy_key"], h_["version"]))
+                                             if bk else 1)
                     and not str(h_["strategy_key"]).startswith("intraday:")]
             age = (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 60
             retry = bool(idle) and age >= int(slots.settings(cfg).get("entry_retry_minutes", 60))

@@ -315,6 +315,13 @@ def genome_for(conn, key: str, version: int) -> dict | None:
                 g = json.loads(row[0]) if row and row[0] else None
             except (TypeError, ValueError):
                 g = None
+            if isinstance(g, dict) and g.get("conviction"):
+                # A conviction fund's slot (the factor basket, owner 2026-12-17) holds the fund's holdings, k of them
+                # at equal weight as tested, sells when the fund does, and carries the price stop a slot must have
+                # (slots.conviction_risk) though the fund uses none.
+                return {"conviction": ref[1], "screen": g["conviction"], "risk": pair_risk("conviction_risk"),
+                        "exit": "sell when the fund sells it", "k": int(g.get("n_hold") or 0) or None,
+                        "weighting": "equal"}
     return g if isinstance(g, dict) else None
 
 
@@ -686,7 +693,7 @@ def plan(conn, cfg: dict) -> dict:
         if k in held_now or str(r["strategy_key"]).startswith("crypto:") or r.get("family") in used_fams:
             continue
         g = genome_for(conn, *k) or {}
-        if g.get("pair") or g.get("value") or g.get("crypto") or idle(r):
+        if g.get("pair") or g.get("value") or g.get("crypto") or g.get("conviction") or idle(r):
             continue
         standins.append(list(k))
         used_fams.add(r.get("family"))

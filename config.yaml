@@ -508,6 +508,11 @@ slots:
   # stop; a slot must, so this one is added: entry - 3 x ATR(14).
   value_risk:
     stop_atr_multiple: 3.0
+  # Factor-basket slot (owner 2026-12-17: "give factor a basket"): mirrors the published_four paper fund's holdings. The
+  # tested basket (published_basket_v1) had no stop; a slot must carry one, so it is wide (10x ATR, as the Nasdaq slot)
+  # and only guards against a collapse.
+  conviction_risk:
+    stop_atr_multiple: 10.0
   # Re-entry cooldown (2026-12-07, the 15% review's defect 1; owner approved): after a stop sells a name, no slot buys
   # it again for this many sessions (slot_trader._cooling). OVV was re-bought 6 minutes after its 11-05 stop and NTLA
   # the morning after its 11-19 stop (both re-entries were in profit by 12-04: two cases, not evidence). 0 turns it off.

@@ -419,15 +419,20 @@ def _conviction_step(conn, cfg, run, today, prices, dv, cost_model) -> bool:
     import pandas as pd
 
     name = _conviction_of(run)
-    if name not in cv.SCREENS:
+    screens = {**cv.SCREENS, **cv.RESEARCH_SCREENS}
+    if name not in screens:
         return False
-    # Review once a week. `last_review` is stored on the run so a missed cron
-    # morning delays the review rather than skipping it silently.
+    spec = json.loads(run["strategy"])
+    # Review once a week (or once a month: the factor basket, as published_basket_v1 tested it). `last_review` is stored
+    # on the run so a missed cron morning delays the review rather than skipping it silently.
     last = run.get("last_review") or ""
-    if last and (pd.Timestamp(today) - pd.Timestamp(last)).days < 6:
+    if spec.get("review") == "monthly":
+        if last and last[:7] == today[:7]:
+            return True
+    elif last and (pd.Timestamp(today) - pd.Timestamp(last)).days < 6:
         return True                       # handled, nothing to do today
 
-    sc = cv.SCREENS[name]
+    sc = screens[name]
     panel = cv._load_panel(conn, cfg, today, today)
     if panel.empty:
         # _load_panel samples Wednesdays; on other days ask for the trailing week.
@@ -438,6 +443,9 @@ def _conviction_step(conn, cfg, run, today, prices, dv, cost_model) -> bool:
             return True
         panel = panel[panel["date"] == panel["date"].max()]
 
+    if "mom_12_1" in sc["requires"] and "mom_12_1" not in panel.columns:
+        mom = cv.mom_12_1_asof(conn, panel["ticker"].astype(str).unique(), panel["date"].max())
+        panel = panel.assign(mom_12_1=panel["ticker"].astype(str).map(mom))
     day = panel.dropna(subset=[c for c in sc["requires"] if c in panel.columns]).copy()
     if len(day) < 40:
         log.info(f"'{run['name']}' {today}: only {len(day)} scoreable names, skipping")
@@ -448,7 +456,7 @@ def _conviction_step(conn, cfg, run, today, prices, dv, cost_model) -> bool:
     ranks = dict(zip(day["ticker"].astype(str), day["pct"]))
 
     size = cfg["risk"]["position_size_usd"]
-    cap = cfg["risk"]["max_open_positions"]
+    cap = int(spec.get("n_hold") or cfg["risk"]["max_open_positions"])
     open_pos = [dict(r) for r in conn.execute(
         "SELECT * FROM paper_positions WHERE run_id=?", (run["run_id"],))]
     cash = run["cash_usd"]
@@ -457,9 +465,9 @@ def _conviction_step(conn, cfg, run, today, prices, dv, cost_model) -> bool:
     for pos in open_pos[:]:
         r = ranks.get(pos["ticker"])
         px = prices.get(pos["ticker"])
-        if px is None or r is None:
+        if px is None or (r is None and not spec.get("sell_unscored")):
             continue                      # unpriceable or unscoreable: revisit next week
-        if r < 0.60:                      # fell out of the wide band
+        if r is None or r < 0.60:         # fell out of the wide band (or, sell_unscored, can no longer be scored)
             e, sh, gross, notional = _exit_values(conn, pos, px)   # on the adjusted series (corporate actions)
             cost = float(cost_model.round_trip(notional, dv.get(pos["ticker"], 0), sh))
             conn.execute("""INSERT OR REPLACE INTO paper_trades
