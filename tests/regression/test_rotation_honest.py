@@ -70,5 +70,39 @@ check("recorded in rotation_honest", c.execute("SELECT COUNT(*) FROM rotation_ho
 check("and never a slot assignment", c.execute("SELECT COUNT(*) FROM slot_assignments").fetchone()[0] == 0)
 check("the report says it changes nothing", "changes nothing" in pr.render_honest(hp))
 
+# --- live replicas (P2.2) -------------------------------------------------------------------------------------------------
+import json
+import league
+import paper_trading as pt
+r2 = sqlite3.connect(":memory:")
+r2.row_factory = sqlite3.Row
+r2.execute("CREATE TABLE prices (ticker TEXT, date TEXT, open REAL, close REAL)")
+r2.execute("INSERT INTO prices VALUES ('SPY', '2026-12-16', 1, 1)")
+pt.init(r2)
+league.init(r2)
+G = {"entry": {"op": "gt", "a": "rsi_14", "b": 70}, "exit": {"op": "lt", "a": "rsi_14", "b": 30},
+     "risk": {"stop_atr_multiple": 3.0, "max_open_positions": 20}}
+RC = {"risk": {"position_size_usd": 20, "max_open_positions": 24}, "paper": {"positions": 20},
+      "slots": {"basket": {"k": 4}}, "profit_rotation": {"enabled": True, "since": "2026-09-28", "slots": [2]}}
+parent = pt.start(r2, RC, "Lab abc", strategy=json.dumps(G))
+model = pt.start(r2, RC, "classifier", strategy="model")
+rep = pr.ensure_replicas(r2, RC, [f"paper:{parent}", f"paper:{model}", f"paper:{parent}"])
+check("one replica per genome fund (a duplicate key opens nothing more; the classifier is not a genome)",
+      [x[2] for x in rep] == ["opened", "not a genome fund: no replica"], rep)
+row = r2.execute("SELECT * FROM paper_runs WHERE run_id=?", (rep[0][1],)).fetchone()
+g = json.loads(row["strategy"])
+check("the replica holds 4 names, with capital for exactly 4 at the paper position size",
+      g["risk"]["max_open_positions"] == 4 and row["capital_usd"] == 80 and row["family"] == "replica", dict(row))
+check("its exits and stop are the parent's", g["exit"] == G["exit"] and g["risk"]["stop_atr_multiple"] == 3.0)
+check("registered with the parent as its ancestor",
+      r2.execute("SELECT parent_key FROM league_strategies WHERE strategy_key=?", (f"paper:{rep[0][1]}",)).fetchone()[0]
+      == f"paper:{parent}")
+check("a second night opens nothing new", pr.ensure_replicas(r2, RC, [f"paper:{parent}"])[0][2] == "already open")
+check("a dry run writes nothing", pr.ensure_replicas(r2, RC, [f"paper:{model}"], apply_=False)[0][2]
+      == "not a genome fund: no replica" and r2.execute("SELECT COUNT(*) FROM paper_runs").fetchone()[0] == 3)
+import slots as _sl
+check("replicas are never slot candidates (research-only source)",
+      "live_replica_v1" in _sl.settings({}).get("research_only_sources", []))
+
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

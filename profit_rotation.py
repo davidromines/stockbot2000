@@ -47,7 +47,8 @@ def evaluate(conn, cfg) -> dict:
     s = settings(cfg)
     rows = conn.execute("""SELECT r.run_id, r.entry_date, r.net_pct, r.net_usd, p.family, coalesce(p.label, p.name),
                                   p.status FROM paper_trades_restated r JOIN paper_runs p ON p.run_id = r.run_id
-                           WHERE r.version=? AND r.entry_date >= ?""", (VERSION, s["since"])).fetchall()
+                           WHERE r.version=? AND r.entry_date >= ? AND coalesce(p.family, '') != ?""",
+                        (VERSION, s["since"], REPLICA_FAMILY)).fetchall()
     by = defaultdict(list)
     meta = {}
     for rid, d, pct, usd, fam, name, status in rows:
@@ -159,6 +160,66 @@ def apply(conn, cfg, send=None) -> dict:
 
 HONEST = {"min_dates": 20, "max_corr": 0.7, "default_cost_pct": 0.30, "keep_rows": 50}
 
+# --- live replicas (team review 2026-12-16, P2.2) ------------------------------------------------------------------------
+# A paper fund holds up to 20 names (research mode); the live slot holds k (4) and so buys a different set: of 24 live
+# Lab buys, 14 were names the paper fund bought that day. Each holder and each qualifier gets a REPLICA fund: the same
+# genome, its exits unchanged, holding k names (risk.max_open_positions = k, capital = k x the paper position size), so
+# its record measures the basket live actually trades. Replicas are measurements, never candidates: the rotation and the
+# honest record skip family 'replica'. Not replicated: names another slot holds are skipped live, and the live floors
+# (market cap, beta cap, settled cash).
+REPLICA_FAMILY = "replica"
+REPLICA_SOURCE = "live_replica_v1"
+
+
+def ensure_replicas(conn, cfg, keys: list, apply_: bool = True, limit: int = 40) -> list:
+    """Open a k-name replica for each paper:<run_id> in `keys` that has none. Returns [(parent, replica run_id, status)]."""
+    import league
+    import migrate_league
+    import paper_trading as pt
+    k = int((((cfg.get("slots") or {}).get("basket")) or {}).get("k", 4))
+    size = float(cfg["risk"]["position_size_usd"])
+    have = {r[0]: r[1] for r in conn.execute("SELECT parent_key, strategy_key FROM league_strategies "
+                                             "WHERE source_ref=?", (REPLICA_SOURCE,))} if _has(conn, "league_strategies") else {}
+    out = []
+    for parent in list(dict.fromkeys(keys))[:limit]:
+        if not str(parent).startswith("paper:"):
+            continue
+        if parent in have:
+            out.append((parent, have[parent], "already open"))
+            continue
+        run = conn.execute("SELECT run_id, name, label, strategy, family FROM paper_runs WHERE run_id=?",
+                           (parent.split(":", 1)[1],)).fetchone()
+        try:
+            genome = json.loads(run["strategy"]) if run else None
+        except (TypeError, ValueError):
+            genome = None
+        if not isinstance(genome, dict) or "entry" not in genome:
+            out.append((parent, None, "not a genome fund: no replica"))
+            continue
+        if not apply_:
+            out.append((parent, None, "would open"))
+            continue
+        genome.setdefault("risk", {})["max_open_positions"] = k
+        name = f"Replica {k} names: {(run['label'] or run['name'])[:60]} [{parent[-6:]}]"
+        pt.init(conn)
+        rid = pt.start(conn, cfg, name=name, strategy=json.dumps(genome, sort_keys=True))
+        conn.execute("UPDATE paper_runs SET capital_usd=?, cash_usd=?, label=?, family=? WHERE run_id=?",
+                     (k * size, k * size, name[:60], REPLICA_FAMILY, rid))
+        conn.commit()
+        key = f"paper:{rid}"
+        spec = migrate_league._paper_spec(dict(conn.execute("SELECT strategy, family, capital_usd FROM paper_runs "
+                                                            "WHERE run_id=?", (rid,)).fetchone()))
+        hyp = f"{REPLICA_SOURCE}: {parent} holding {k} names as the live basket does; a measurement, never a candidate"
+        league.register(conn, key, name, spec, author="profit_rotation", source_kind="experiment",
+                        source_ref=REPLICA_SOURCE, parent_key=parent, ancestry=[parent], hypothesis=hyp)
+        league.transition(conn, key, "PAPER", hyp, actor="profit_rotation")
+        out.append((parent, rid, "opened"))
+    return out
+
+
+def _has(conn, table: str) -> bool:
+    return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone())
+
 
 def _honest_cfg(cfg) -> dict:
     return {**HONEST, **(settings(cfg).get("honest") or {})}
@@ -173,15 +234,16 @@ def honest(conn, cfg) -> dict:
     cost = defaultdict(list)
     for rid, d, net, c in conn.execute("""SELECT r.run_id, r.entry_date, r.net_pct, r.cost_pct FROM paper_trades_restated r
                                           JOIN paper_runs p ON p.run_id = r.run_id
-                                          WHERE r.version=? AND r.entry_date >= ? AND p.status='open'""",
-                                       (VERSION, s["since"])):
+                                          WHERE r.version=? AND r.entry_date >= ? AND p.status='open'
+                                          AND coalesce(p.family, '') != ?""", (VERSION, s["since"], REPLICA_FAMILY)):
         closed[rid].append((str(d)[:10], float(net)))
         if c is not None:
             cost[rid].append(float(c))
     last = {}
     opened = defaultdict(list)
     for r in conn.execute("""SELECT q.* FROM paper_positions q JOIN paper_runs p ON p.run_id = q.run_id
-                             WHERE p.status='open' AND q.entry_date >= ?""", (s["since"],)):
+                             WHERE p.status='open' AND q.entry_date >= ? AND coalesce(p.family, '') != ?""",
+                          (s["since"], REPLICA_FAMILY)):
         pos = dict(r)
         tk = pos["ticker"]
         if tk not in last:
@@ -329,6 +391,14 @@ def main(argv=None) -> int:
         text += "\n\n" + render_honest(hp)
     except Exception as e:                                   # noqa: BLE001
         text += f"\n\nHONEST RECORD: failed ({type(e).__name__}: {e})"
+    try:                                                     # holders first, then the qualifiers by rank
+        keys = [k for _, k in p["keep"]] + [k for _, k, _, _ in p["assign"]] + [r["key"] for r in p["board"]]
+        rep = ensure_replicas(conn, cfg, keys, apply_=a.apply)
+        n_new = sum(1 for _, _, st_ in rep if st_ == "opened")
+        text += (f"\n\nLIVE REPLICAS ({REPLICA_SOURCE}): {sum(1 for _, r, _ in rep if r)} open"
+                 + (f", {n_new} opened tonight" if n_new else ""))
+    except Exception as e:                                   # noqa: BLE001
+        text += f"\n\nLIVE REPLICAS: failed ({type(e).__name__}: {e})"
     print(text)
     Path("data/profit_rotation.txt").write_text(text + "\n")
     return 0
