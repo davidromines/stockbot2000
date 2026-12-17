@@ -1102,6 +1102,9 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
         if need <= 0:
             continue
         budget = float(h["capital_usd"]) - sum(float(p["quantity"]) * float(p["price"]) for p in mine)
+        # Each name's share is the slot's capital / k (team review 2026-12-16, P1.7): until then a pass that found one
+        # name put the slot's whole remaining budget into it (slot 3: all $12.50 in IONS), unlike the paper fund.
+        per_name = float(h["capital_usd"]) / bk["k"]
         if budget < bk["min_dollars"]:
             continue
         if rf.get("block"):
@@ -1123,7 +1126,7 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
                 results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": "no live quote",
                                 "status": "skipped"})
                 continue
-            blocked = beta_block(conn, cfg, positions, pick, budget / need)
+            blocked = beta_block(conn, cfg, positions, pick, min(per_name, budget))
             if blocked:
                 results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": blocked, "status": "skipped"})
                 continue
@@ -1134,16 +1137,18 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
             continue
         w = weights(conn, chosen, provider, bk["weighting"])
         while True:                                           # drop names below the broker's minimum, re-weight
-            small = [p for p in chosen if budget * w[p] < bk["min_dollars"]]
+            alloc = min(per_name * len(chosen), budget)       # these names' combined share, never above what is left
+            small = [p for p in chosen if alloc * w[p] < bk["min_dollars"]]
             if not small or len(chosen) == 1:
                 break
             chosen = [p for p in chosen if p not in small]
             w = weights(conn, chosen, provider, bk["weighting"])
+        alloc = min(per_name * len(chosen), budget)
         for pick in chosen:
-            dollars = round(budget * w[pick], 2)
+            dollars = round(alloc * w[pick], 2)
             why = f"entry rule of {buyer['strategy_key']} v{buyer['version']}" + (
                 f" (stand-in for {h['strategy_key']})" if buyer is not h else "") + \
-                f" (basket {len(mine) + 1}/{bk['k']}, {w[pick]:.0%} of ${budget:.2f})"
+                f" (basket {len(mine) + 1}/{bk['k']}, {w[pick]:.0%} of ${alloc:.2f})"
             sig = sg.Signal(symbol=pick, action="BUY", strategy=f"slot{slot}:{buyer['strategy_key']}",
                             reason=why, notional_value=dollars, session=engine.session)
             res = engine.execute(sig, reconciled=ok)

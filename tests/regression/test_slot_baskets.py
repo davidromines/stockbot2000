@@ -92,6 +92,16 @@ check("the vacancy is refilled with the next candidate not held", refill == ["EE
 check("...up to the slot's remaining capital", sum(float(p["quantity"]) * float(p["price"])
                                                 for p in st.positions_list(c, "SIMULATION")) <= 20.05)
 
+# --- one candidate gets its share, not the whole slot (team review 2026-12-16, P1.7: slot 3 put all $12.50 in IONS) --
+_sig = pt._genome_signals
+pt._genome_signals = lambda conn, cfg, g: (pd.DataFrame({"ticker": ["AAA"]}), set())
+c5 = fixture()
+r5 = st.trade(c5, BASKET, "SIMULATION", qt.FixedQuotes(quotes, conn=c5))
+spent = sum(float(p["quantity"]) * float(p["price"]) for p in st.positions_list(c5, "SIMULATION"))
+check("a pass that finds one name buys capital / k ($5 of $20), leaving the rest for later picks",
+      abs(spent - 5.0) < 0.05, (spent, r5))
+pt._genome_signals = _sig
+
 # --- a mode that is not listed keeps the original path ----------------------------------------------------------------
 c2 = fixture()
 r5 = st.trade(c2, BASKET, "SHADOW", qt.FixedQuotes(quotes, conn=c2))
