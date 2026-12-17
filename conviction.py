@@ -166,6 +166,34 @@ SCREENS = {
 }
 
 
+# Research screens: backtested here, never read by the daily book, the paper conviction funds or the library (which
+# iterate SCREENS). Team review 2026-12-16, P3.2: four published signals that survive publication in our own JKP import
+# (free-cash-flow yield fcf_me t 4.4, earnings yield, Piotroski F-score, 12-1 momentum), equal-weighted within size buckets.
+RESEARCH_SCREENS = {
+    "published_four": dict(
+        requires=["fcf_to_price", "earnings_yield", "piotroski_f", "mom_12_1"],
+        note="Free-cash-flow yield, earnings yield, F-score and 12-1 momentum, ranked within size bucket and averaged. "
+             "Each survived publication in the JKP data (fcf_me +0.52%/month t 4.4 equal-weighted); together they are "
+             "cheap, sound and rising. Monthly review, 10 names.",
+        score=lambda d: (_rank(d["fcf_to_price"], d) + _rank(d["earnings_yield"], d) + _rank(d["piotroski_f"], d)
+                         + _rank(d["mom_12_1"], d)) / 4),
+}
+
+
+def add_mom_12_1(df: pd.DataFrame) -> pd.DataFrame:
+    """12-1 momentum from the panel's own weekly closes: the close ~1 month back over the close ~12 months back (each
+    the latest review on or before that day, within 10 days), so the latest month is skipped as published. A ticker
+    without both reviews (it failed the floors then) has none."""
+    out = df.sort_values("date").reset_index(drop=True)
+    base = df[["ticker", "date", "close"]].sort_values("date")
+    for days, col in ((365, "_c12"), (30, "_c1")):
+        b = base.rename(columns={"close": col}).assign(date=lambda x: x["date"] + pd.Timedelta(days=days))
+        out = pd.merge_asof(out, b.sort_values("date"), on="date", by="ticker", direction="backward",
+                            tolerance=pd.Timedelta(days=10))
+    out["mom_12_1"] = out["_c1"] / out["_c12"] - 1
+    return out.drop(columns=["_c12", "_c1"])
+
+
 def _load_panel(conn, cfg, start: str, end: str) -> pd.DataFrame:
     """
     Weekly review dates joined to fundamentals and prices.
@@ -288,7 +316,8 @@ def add_size_buckets(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 
 def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
-             n_hold=20, entry_pct=0.90, exit_pct=0.60, capital=10000.0) -> dict:
+             n_hold=20, entry_pct=0.90, exit_pct=0.60, capital=10000.0, monthly: bool = False,
+             df: pd.DataFrame | None = None) -> dict:
     """
     Run one conviction screen with weekly review.
 
@@ -301,13 +330,20 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
     positions out of $100 would be $5 each, below the price of a single share of
     most things worth owning, and the resulting rounding would swamp the result.
     """
-    sc = SCREENS[name]
-    df = _load_panel(conn, cfg, start, end)
+    sc = {**SCREENS, **RESEARCH_SCREENS}[name]
+    if df is None:
+        df = _load_panel(conn, cfg, start, end)
     if df.empty:
         raise SystemExit("No weekly panel — has fundamental_features.py been built?")
+    if "mom_12_1" in sc["requires"] and "mom_12_1" not in df.columns:
+        df = add_mom_12_1(df)
+    df = df[(df["date"] >= pd.Timestamp(start)) & (df["date"] <= pd.Timestamp(end))]
 
     cm = costs_mod.CostModel(cfg)
     dates = sorted(df["date"].unique())
+    if monthly:                                  # the first review date of each month
+        dates = sorted(pd.Series(dates).groupby(pd.Series(dates).dt.to_period("M")).min())
+    universe_ew, prev_px = 1.0, None            # every eligible name, equal-weighted, no costs: the null
     holdings: dict = {}          # ticker -> shares
     cash = capital
     equity_curve, trades, turnover_rows = [], 0, []
@@ -327,6 +363,10 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
             continue
         day["pct"] = day["score"].rank(pct=True)
         px = dict(zip(day["ticker"], day["close"]))
+        if prev_px:
+            r = [px[t] / prev_px[t] - 1 for t in prev_px if t in px and prev_px[t] > 0]
+            universe_ew *= 1 + (float(np.mean(r)) if r else 0.0)
+        prev_px = px
 
         # mark to market before trading
         pos_val = sum(sh * px.get(t, 0.0) for t, sh in holdings.items())
@@ -364,25 +404,28 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
             bought += 1; trades += 1
 
         pos_val = sum(sh * px.get(t, 0.0) for t, sh in holdings.items())
-        equity_curve.append((pd.Timestamp(dt), cash + pos_val, len(holdings)))
+        equity_curve.append((pd.Timestamp(dt), cash + pos_val, len(holdings), universe_ew))
         if len(holdings):
             turnover_rows.append((sold + bought) / max(len(holdings), 1))
 
     if len(equity_curve) < 10:
         raise SystemExit(f"{name}: too few review dates to measure.")
-    eq = pd.DataFrame(equity_curve, columns=["date", "equity", "n"]).set_index("date")
+    eq = pd.DataFrame(equity_curve, columns=["date", "equity", "n", "universe"]).set_index("date")
     yrs = max((eq.index[-1] - eq.index[0]).days / 365.25, 1e-9)
     final = float(eq["equity"].iloc[-1])
     cagr = (final / capital) ** (1 / yrs) - 1 if final > 0 else -1.0
+    u = eq["universe"] / eq["universe"].iloc[0]
+    universe_cagr = float(u.iloc[-1]) ** (1 / yrs) - 1 if u.iloc[-1] > 0 else -1.0
     dd = float((1 - eq["equity"] / eq["equity"].cummax()).max())
     wk = eq["equity"].pct_change().dropna()
     sharpe = float(wk.mean() / wk.std() * np.sqrt(52)) if wk.std() > 0 else 0.0
     # Weekly turnover -> monthly, which is the unit the cost literature uses.
-    monthly_turnover = float(np.mean(turnover_rows) * 52 / 12) if turnover_rows else 0.0
+    per_month = 1 if monthly else 52 / 12       # reviews a month
+    monthly_turnover = float(np.mean(turnover_rows) * per_month) if turnover_rows else 0.0
     return {"name": name, "cagr": cagr, "max_dd": dd, "sharpe": sharpe,
             "final": final, "years": yrs, "trades": trades,
             "monthly_turnover": monthly_turnover, "reviews": len(eq),
-            "equity": eq}
+            "universe_cagr": universe_cagr, "equity": eq}
 
 
 def _benchmark(conn, start, end, capital=10000.0) -> dict:
@@ -425,6 +468,67 @@ def report(results: list, bench: dict) -> None:
     print("  forecast, and read bias_exposure.py alongside.")
 
 
+# --- published_basket_v1 (team review 2026-12-16, P3.2): registered before the run; the 2023+ window once ---------------
+EXP_PUB = "published_basket_v1"
+PUB_WINDOWS = {"2010-2022": ("2010-01-01", "2022-12-31"), "2023-latest (one look)": ("2023-01-01", None)}
+PUB_ARGS = {"n_hold": 10, "entry_pct": 0.90, "exit_pct": 0.60, "monthly": True}
+
+
+def published_register(conn) -> dict:
+    import experiment_registry as er
+    try:
+        return er.get(conn, EXP_PUB)
+    except er.RegistryError:
+        pass
+    sc = RESEARCH_SCREENS["published_four"]
+    spec = {"primary_metric": "CAGR net of modelled costs", "universe": "common stock and ADRs above the price, "
+            "liquidity floors; survivors-only prices", "entry_rule": f"published_four: {sc['note']}; buy the top 10% "
+            "(by score, 10 names, equal weight)", "exit_rule": "sell when it falls below the 60th percentile",
+            "holding_period": "until the exit rule; reviewed monthly", "cost_assumptions": "costs.CostModel, half a "
+            "round trip per buy and per sale", "evaluation_period": PUB_WINDOWS, "data_version": "prices after the P1.4 "
+            "split repair (2026-12-17)", "stopping_rule": "one run; the 2023-latest window is looked at once",
+            "sample_size": "every monthly review", "holdout_policy": "2023-latest is sealed for this screen: one look",
+            "pass_rule": "CAGR > 0 AND CAGR above the equal-weighted basket of every eligible name (same floors, same "
+            "reviews, no costs) in BOTH windows", "args": PUB_ARGS}
+    er.create(conn, EXP_PUB, "A monthly basket of the 10 names best on free-cash-flow yield, earnings yield, F-score and "
+              "12-1 momentum (within size buckets) makes money after costs and beats holding every eligible name, in "
+              "2010-2022 and on 2023-latest.", "claude (team review 2026-12-16 P3.2)", spec)
+    er.register(conn, EXP_PUB)
+    return er.get(conn, EXP_PUB)
+
+
+def published_run(conn, cfg) -> dict:
+    import experiment_registry as er
+    e = published_register(conn)
+    if e["status"] != er.REGISTERED:
+        raise SystemExit(f"{EXP_PUB} is {e['status']}: the 2023-latest window has had its one look")
+    er.start(conn, EXP_PUB)
+    end = conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
+    df = add_mom_12_1(_load_panel(conn, cfg, "2008-12-01", end))
+    out = {}
+    for w, (a, b) in PUB_WINDOWS.items():
+        r = backtest(conn, cfg, "published_four", a, b or end, df=df, **PUB_ARGS)
+        out[w] = {k: r[k] for k in ("cagr", "universe_cagr", "max_dd", "monthly_turnover", "trades", "reviews", "years")}
+        out[w]["passes"] = bool(r["cagr"] > 0 and r["cagr"] > r["universe_cagr"])
+    ok = all(v["passes"] for v in out.values())
+    er.complete(conn, EXP_PUB, {"windows": out, "end": end}, "PASS" if ok else "FAIL")
+    return {"windows": out, "passes": ok, "end": end}
+
+
+def published_render(res: dict) -> str:
+    L = [f"# {EXP_PUB}: free-cash-flow yield + earnings yield + F-score + 12-1 momentum, 10 names, monthly", "",
+         "Registered before the run. Pass: CAGR above zero and above the equal-weighted basket of every eligible name "
+         "in both windows. The 2023-latest window was looked at once.", "",
+         "| window | basket CAGR (net) | every eligible name, equal weight | max drawdown | turnover / month | trades | pass |",
+         "|---|---:|---:|---:|---:|---:|---|"]
+    for w, v in res["windows"].items():
+        L.append(f"| {w} | {v['cagr']:+.1%} | {v['universe_cagr']:+.1%} | {v['max_dd']:.0%} | {v['monthly_turnover']:.0%} "
+                 f"| {v['trades']:,} | {'yes' if v['passes'] else 'no'} |")
+    L += ["", f"**Verdict: {'PASS' if res['passes'] else 'FAIL'}** (prices to {res['end']}; survivors-only data, so both "
+              "columns are optimistic by about the same survivorship).", ""]
+    return "\n".join(L)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -436,6 +540,8 @@ def main():
     ap.add_argument("--hold", type=int, default=20)
     ap.add_argument("--entry", type=float, default=0.90)
     ap.add_argument("--exit", dest="exit_pct", type=float, default=0.60)
+    ap.add_argument("--published", action="store_true", help=f"run the registered {EXP_PUB} (once)")
+    ap.add_argument("--write", action="store_true", help="--published: write the report")
     a = ap.parse_args()
 
     if a.list:
@@ -449,6 +555,14 @@ def main():
     runtime.be_nice()
     conn = storage.connect(cfg["database"]["market_data_path"])
     storage.init_db(conn)
+    if a.published:
+        res = published_run(conn, cfg)
+        text = published_render(res)
+        print(text)
+        if a.write:
+            from datetime import date
+            open(f"reports/published_basket_{date.today().isoformat()}.md", "w").write(text)
+        return
     names = list(SCREENS) if a.backtest_all else ([a.backtest] if a.backtest else list(SCREENS))
     out = []
     for n in names:
