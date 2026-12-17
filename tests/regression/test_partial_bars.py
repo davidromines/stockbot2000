@@ -43,8 +43,9 @@ s = backfill.session_today()
 check("session_today is an ISO date", len(s) == 10 and s[4] == "-")
 check("session boundary is exchange time, not UTC",
       "America/New_York" in inspect.getsource(backfill.session_today))
-check("the write path applies the guard",
-      "completed_bars(" in inspect.getsource(backfill.run_backfill))
+check("the write path applies the guard (run_backfill -> _ingest -> completed_bars)",
+      "_ingest(" in inspect.getsource(backfill.run_backfill)
+      and "completed_bars(" in inspect.getsource(backfill._ingest))
 check("last_market_session uses the same boundary",
       "session_today()" in inspect.getsource(backfill.last_market_session))
 
