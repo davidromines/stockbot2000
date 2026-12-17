@@ -129,6 +129,8 @@ GROUPS = {
         # Team review 2026-12-16 (P1.9): dated, sourced market caps (Robinhood / yfinance quotes are not re-servable for
         # a past date) and the daily freshness verdicts that now gate new entries.
         "market_cap_quotes", "freshness_log",
+        "price_restatements",       # P1.4: every ticker whose history was replaced after a split or dividend
+        "splits",                   # P1.4: split events seen by the top-up (market caps use them)
     ],
     "listings": [
         # a missed day of the directory loses that day's delistings permanently,

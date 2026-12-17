@@ -189,7 +189,7 @@ def last_market_session(reference_tickers: list[str], period: str = "5d") -> str
 
 def fetch_batch(tickers: list[str], period: str, interval: str, attempts: int,
                 backoff: int, throttle: Throttle, rate_limit_pause: float,
-                max_strikes: int, threads: bool = True):
+                max_strikes: int, threads: bool = True, actions: bool = True):
     """
     Download one batch with retries. Returns a raw yfinance frame, or None if the
     batch genuinely has no data.
@@ -206,6 +206,7 @@ def fetch_batch(tickers: list[str], period: str, interval: str, attempts: int,
             raw = yf.download(
                 tickers=tickers, period=period, interval=interval,
                 group_by="ticker", auto_adjust=True, threads=threads, progress=False,
+                actions=actions,        # split events (record_splits): market caps need the price as traded
             )
             if raw is not None and not raw.empty:
                 throttle.reward()
@@ -231,6 +232,112 @@ def fetch_batch(tickers: list[str], period: str, interval: str, attempts: int,
     return None
 
 
+# --------------------------------------------------------------------------
+# Adjustment changes (team review 2026-12-16, P1.4)
+# --------------------------------------------------------------------------
+# yfinance back-adjusts a ticker's WHOLE history for every split and dividend (auto_adjust=True), but a top-up rewrites
+# only its own window. After a split, the stored bars before that window stay on the old basis: SNDK's stored close
+# "fell" $1,568.87 -> $200.08 on 08-20 and EMBJ's $78.73 -> $18.90 on 11-17, days on which nothing happened. The fake
+# crash inflated ATR stops ~4x and held RSI at 15-20 for weeks (57 paper buys, one live). A top-up now compares its
+# window with the stored bars on the same dates; a different basis means the source re-adjusted the history, so the
+# ticker's whole history is fetched again and replaced, and its features are cleared (the features stage then
+# recomputes them in full). A ticker that cannot be restated is flagged (symbols.data_quality = 'adjustment_break'),
+# which keeps it out of every feature loader and so out of new entries, until a restatement succeeds.
+
+BREAK_FLAG = "adjustment_break"
+
+
+def _init_restatements(conn) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS price_restatements (
+        ticker TEXT, at TEXT, ratio REAL, rows_before INTEGER, rows_after INTEGER, status TEXT,
+        PRIMARY KEY (ticker, at))""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS splits (
+        ticker TEXT, date TEXT, ratio REAL, recorded_at TEXT, PRIMARY KEY (ticker, date))""")
+
+
+def record_splits(conn, long_df) -> int:
+    """Store the split events a fetch returned (yfinance 'Stock Splits': 2.0 for 2-for-1, 0.1 for 1-for-10). Our prices
+    are back-adjusted for every split; a filing's share count is not. value_metrics multiplies the stored price on a
+    filing date by the ratios of the splits after it to get the price as traded, so a reverse split after a filing no
+    longer inflates that filing's market cap (a 1-for-35 microcap read 35x its size: the TNON case)."""
+    from datetime import datetime, timezone
+    import pandas as pd
+    if long_df is None or long_df.empty or "stock splits" not in long_df.columns:
+        return 0
+    ev = long_df[pd.to_numeric(long_df["stock splits"], errors="coerce").fillna(0) > 0]
+    if ev.empty:
+        return 0
+    _init_restatements(conn)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    conn.executemany("INSERT OR IGNORE INTO splits VALUES (?,?,?,?)",
+                     [(r.ticker, pd.Timestamp(r.date).strftime("%Y-%m-%d"), float(r.ratio), now)
+                      for r in ev.rename(columns={"stock splits": "ratio"}).itertuples(index=False)])
+    return len(ev)
+
+
+def basis_ratio(conn, ticker: str, sub, n: int = 5) -> float | None:
+    """Median of stored close / fetched close over the earliest `n` dates both hold: 1.0 when the source's adjustment
+    basis is the one stored; None when nothing overlaps (a new ticker, or a gap wider than the window)."""
+    import statistics
+    import pandas as pd
+    f = dict(zip(pd.to_datetime(sub["date"]).dt.strftime("%Y-%m-%d"), sub["close"].astype(float)))
+    if not f:
+        return None
+    rows = conn.execute("SELECT date, close FROM prices WHERE ticker=? AND date>=? AND date<=? ORDER BY date",
+                        (ticker, min(f), max(f))).fetchall()
+    r = [float(c) / f[str(d)[:10]] for d, c in rows if str(d)[:10] in f and c and f[str(d)[:10]]][:n]
+    return statistics.median(r) if r else None
+
+
+def _replace_history(conn, ticker: str, sub, ratio: float | None) -> str:
+    """Replace one ticker's stored bars with `sub` (its whole history as the source serves it now)."""
+    from datetime import datetime, timezone
+    import pandas as pd
+    _init_restatements(conn)
+    n0, first0 = conn.execute("SELECT COUNT(*), MIN(date) FROM prices WHERE ticker=?", (ticker,)).fetchone()
+    status, n1 = None, 0
+    if sub is None or sub.empty:
+        status = "flagged: the source returned no history"
+    else:
+        first1 = pd.to_datetime(sub["date"]).min()
+        if n0 and (len(sub) < 0.9 * n0 or first1 > pd.Timestamp(first0) + pd.Timedelta(days=31)):
+            # the source now serves materially less history than is stored (a re-listing, a truncated series):
+            # replacing would lose bars, keeping them would keep the break
+            status = f"flagged: the source serves {len(sub):,} bars from {first1.date()}, {n0:,} stored from {first0}"
+    if status is None:
+        conn.execute("DELETE FROM prices WHERE ticker=?", (ticker,))
+        n1 = storage.upsert_prices(conn, sub)
+        conn.execute("DELETE FROM features WHERE ticker=?", (ticker,))
+        conn.execute("UPDATE symbols SET data_quality=NULL WHERE ticker=? AND data_quality=?", (ticker, BREAK_FLAG))
+        d = pd.to_datetime(sub["date"])
+        storage.mark_done(conn, ticker, d.min().strftime("%Y-%m-%d"), d.max().strftime("%Y-%m-%d"), n1)
+        status = "restated"
+    else:
+        conn.execute("UPDATE symbols SET data_quality=? WHERE ticker=? AND data_quality IS NULL", (BREAK_FLAG, ticker))
+    conn.execute("INSERT OR REPLACE INTO price_restatements VALUES (?,?,?,?,?,?)",
+                 (ticker, datetime.now(timezone.utc).isoformat(timespec="seconds"), ratio, n0, n1, status))
+    return status
+
+
+def restate(conn, ratios: dict, fetch, batch_size: int = 20) -> dict:
+    """Fetch the whole history of each ticker in `ratios` ({ticker: stored/fetched ratio}) and replace its stored bars.
+    `fetch(batch)` returns a raw yfinance frame or None. Returns {ticker: status}."""
+    import pandas as pd
+    out = {}
+    for batch in chunked(sorted(ratios), batch_size):
+        raw = fetch(batch)
+        long_df = reshape_to_long(raw, batch) if raw is not None else pd.DataFrame()
+        if not long_df.empty:
+            long_df = completed_bars(long_df.dropna(subset=["close"]))
+            record_splits(conn, long_df)
+        for t in batch:
+            sub = long_df[long_df["ticker"] == t] if not long_df.empty else None
+            out[t] = _replace_history(conn, t, sub, ratios[t])
+            log.info(f"  {t}: stored/source {ratios[t]:.4f} -> {out[t]}")
+        conn.commit()
+    return out
+
+
 def run_backfill(config: dict, limit: int | None = None, retry_failed: bool = False,
                  batch_size: int | None = None, period_override: str | None = None,
                  top_up: bool = False) -> None:
@@ -251,6 +358,7 @@ def run_backfill(config: dict, limit: int | None = None, retry_failed: bool = Fa
     rate_limit_pause = bcfg.get("rate_limit_backoff_sec", 60)
     max_strikes = bcfg.get("rate_limit_max_strikes", 5)
     empty_streak_limit = bcfg.get("empty_batches_before_stopping", 3)
+    tolerance = float(bcfg.get("restate_tolerance", 0.002))
 
     throttle = Throttle(
         base_sec=pause,
@@ -320,6 +428,7 @@ def run_backfill(config: dict, limit: int | None = None, retry_failed: bool = Fa
     ok = failed = rows_written = 0
     empty_streak = 0
     rate_limited = False
+    to_restate = {}
 
     for i, batch in enumerate(chunked(todo, batch_size), start=1):
         if _interrupted:
@@ -365,6 +474,7 @@ def run_backfill(config: dict, limit: int | None = None, retry_failed: bool = Fa
             long_df = long_df.dropna(subset=["close"])
             present = set(long_df["ticker"].unique())
             long_df = completed_bars(long_df)
+            record_splits(conn, long_df)
 
             for ticker in batch:
                 if ticker not in present:
@@ -379,6 +489,12 @@ def run_backfill(config: dict, limit: int | None = None, retry_failed: bool = Fa
                     # Only an in-progress bar came back — a listing too new to
                     # have a completed session. Not a failure; nothing to store.
                     continue
+                if top_up:
+                    ratio = basis_ratio(conn, ticker, sub)
+                    if ratio is not None and abs(ratio - 1) > tolerance:
+                        # the source re-adjusted this ticker's history: replace all of it below, never splice
+                        to_restate[ticker] = ratio
+                        continue
                 n = storage.upsert_prices(conn, sub)
                 storage.mark_done(conn, ticker, str(sub["date"].min())[:10],
                                   str(sub["date"].max())[:10], n)
@@ -399,6 +515,17 @@ def run_backfill(config: dict, limit: int | None = None, retry_failed: bool = Fa
 
         throttle.wait()
 
+    if to_restate and not (rate_limited or _interrupted):
+        log.info(f"{len(to_restate)} tickers re-adjusted by the source (split or dividend): replacing their history")
+        try:
+            res = restate(conn, to_restate, lambda b: fetch_batch(b, "max", interval, attempts, backoff, throttle,
+                                                                  rate_limit_pause, max_strikes, threads))
+            log.info(f"restated {sum(v == 'restated' for v in res.values())}, "
+                     f"flagged {sum(v != 'restated' for v in res.values())}")
+        except RateLimited as e:      # the rest stay stale and are detected again on the next top-up
+            log.error(f"restatement stopped on rate limiting ({e})")
+            rate_limited = True
+
     log.info("-" * 60)
     log.info(f"Fetched {ok} tickers, {failed} failed, {rows_written:,} rows written "
              f"in {(time.time()-started)/60:.1f} min")
@@ -411,6 +538,47 @@ def run_backfill(config: dict, limit: int | None = None, retry_failed: bool = Fa
                     "then re-run to continue. Consider raising "
                     "backfill.sleep_between_batches_sec if it recurs.")
     conn.close()
+
+
+def check_adjustments(config: dict, period: str = "1y", tolerance: float = 0.02, apply: bool = False,
+                      limit: int | None = None) -> dict:
+    """Find tickers whose stored history is on an older adjustment basis than the source's (team review 2026-12-16,
+    P1.4): fetch `period` for every ticker the features use and compare it with the stored bars on its earliest dates.
+    The daily top-up rewrites 3 months, so any split or dividend since a bar was stored shows here as a ratio != 1.
+    Records the split events it sees (record_splits). With `apply`, every ticker off by more than `tolerance` has its
+    whole history replaced (see restate)."""
+    bcfg = config.get("backfill", {})
+    throttle = Throttle(base_sec=bcfg.get("sleep_between_batches_sec", 1.0), jitter_frac=bcfg.get("jitter_frac", 0.3),
+                        growth=bcfg.get("throttle_growth", 2.0), max_sec=bcfg.get("rate_limit_backoff_max_sec", 900))
+    args = (bcfg.get("retry_attempts", 3), bcfg.get("retry_backoff_sec", 5), throttle,
+            bcfg.get("rate_limit_backoff_sec", 60), bcfg.get("rate_limit_max_strikes", 5), bcfg.get("threads", True))
+    conn = storage.connect(config["database"]["market_data_path"])
+    tickers = storage.tickers_by_type(conn, config["universe"].get("feature_types") or ["common_stock"])
+    tickers = tickers[:limit] if limit else tickers
+    off = {}
+    for i, batch in enumerate(chunked(tickers, bcfg.get("batch_size", 50)), start=1):
+        raw = fetch_batch(batch, period, "1d", *args)
+        if raw is not None:
+            long_df = completed_bars(reshape_to_long(raw, batch).dropna(subset=["close"]))
+            record_splits(conn, long_df)            # additive: the split events this fetch saw
+            conn.commit()
+            for t in batch:
+                sub = long_df[long_df["ticker"] == t] if not long_df.empty else None
+                r = basis_ratio(conn, t, sub) if sub is not None and not sub.empty else None
+                if r is not None and abs(r - 1) > tolerance:
+                    off[t] = r
+        if i % 20 == 0:
+            log.info(f"checked {min(i * len(batch), len(tickers)):,}/{len(tickers):,}: {len(off)} off by > {tolerance:.1%}")
+        throttle.wait()
+    log.info(f"{len(off)} of {len(tickers):,} tickers are stored on an older adjustment basis (> {tolerance:.1%})")
+    for t, r in sorted(off.items(), key=lambda kv: -abs(kv[1] - 1))[:40]:
+        log.info(f"  {t:<8} stored/source {r:.4f}")
+    if apply and off:
+        res = restate(conn, off, lambda b: fetch_batch(b, "max", "1d", *args))
+        log.info(f"restated {sum(v == 'restated' for v in res.values())}, "
+                 f"flagged {sum(v != 'restated' for v in res.values())}; run build_features.py to recompute them")
+    conn.close()
+    return off
 
 
 def show_status(config: dict) -> None:
@@ -444,6 +612,11 @@ def main():
     parser.add_argument("--period", help="Override the configured period, e.g. 5y, 1y, 5d. "
                                          "Used to rescue instruments too new for period=max.")
     parser.add_argument("--status", action="store_true", help="Show progress and exit.")
+    parser.add_argument("--check-adjustments", action="store_true",
+                        help="Compare a fresh --period (default 1y) fetch of every feature ticker with the stored bars "
+                             "and list those on an older adjustment basis (splits, dividends).")
+    parser.add_argument("--tolerance", type=float, default=0.02, help="--check-adjustments: ratio off by more than this")
+    parser.add_argument("--apply", action="store_true", help="--check-adjustments: replace their whole history")
     args = parser.parse_args()
 
     config = load_config()
@@ -455,6 +628,10 @@ def main():
 
     signal.signal(signal.SIGINT, _handle_interrupt)
     signal.signal(signal.SIGTERM, _handle_interrupt)
+    if args.check_adjustments:
+        check_adjustments(config, period=args.period or "1y", tolerance=args.tolerance, apply=args.apply,
+                          limit=args.limit)
+        return
     run_backfill(config, limit=args.limit, retry_failed=args.retry_failed,
                  batch_size=args.batch_size, period_override=args.period,
                  top_up=args.top_up)

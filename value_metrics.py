@@ -59,6 +59,7 @@ balance sheet before it existed.
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
 import logging
+import sqlite3
 
 import numpy as np
 
@@ -545,9 +546,23 @@ def _market_cap(conn, ticker: str, filed: str, shares) -> float | None:
     if not shares or shares <= 0:
         return None
     d = f"{filed[:4]}-{filed[4:6]}-{filed[6:8]}" if len(filed) == 8 else filed
-    r = conn.execute("SELECT close FROM prices WHERE ticker=? AND date<=? AND close>0 "
+    r = conn.execute("SELECT close, date FROM prices WHERE ticker=? AND date<=? AND close>0 "
                      "ORDER BY date DESC LIMIT 1", (ticker, d)).fetchone()
-    return float(r[0]) * float(shares) if r else None
+    return float(r[0]) * _split_factor(conn, ticker, str(r[1])[:10]) * float(shares) if r else None
+
+
+def _split_factor(conn, ticker: str, after: str) -> float:
+    """Our prices are back-adjusted for every later split; the filing's share count is not. The product of the ratios
+    of the splits after `after` (backfill.record_splits) turns the stored price back into the price as traded on that
+    day (team review 2026-12-16, P1.4: a reverse split after a filing had inflated its market cap by the split ratio)."""
+    try:
+        rows = conn.execute("SELECT ratio FROM splits WHERE ticker=? AND date>? AND ratio>0", (ticker, after)).fetchall()
+    except sqlite3.OperationalError:          # no split recorded yet
+        return 1.0
+    f = 1.0
+    for (x,) in rows:
+        f *= float(x)
+    return f
 
 
 def build(conn, limit: int | None = None, since: str | None = None) -> None:
