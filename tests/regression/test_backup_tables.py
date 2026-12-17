@@ -15,6 +15,8 @@ check("minute bars stay in the backup (free history ages out of the source)", "m
 check("the live slot record is backed up", {"slot_assignments", "slot_trades", "slot_marks", "live_equity", "orders"} <= set(T))
 check("the signal registry, its trial ledger and the allocator shadow are backed up",
       {"alpha_signals", "alpha_trials", "allocator_shadow"} <= set(T))
+check("dated market caps and the freshness verdicts are backed up (team review P1.9)",
+      {"market_cap_quotes", "freshness_log"} <= set(T))
 check("no table is listed twice", len(T) == len(set(T)))
 
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")

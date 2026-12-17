@@ -44,6 +44,7 @@ data/sec_fundamentals/
 # what gets the irreplaceable forward record off this machine on every push.
 # The listings archives are 8 MB each and change rarely; copy those deliberately.
 backups/listings_*.sql.gz
+!backups/listings_latest.sql.gz
 
 # Truth-set snapshots are large binary databases. The MANIFEST is tracked — it
 # carries the version, window, row counts and sha256 that results cite, and is

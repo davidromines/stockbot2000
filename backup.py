@@ -126,6 +126,9 @@ GROUPS = {
         "alpha_signals", "alpha_trials", "allocator_shadow",
         "paper_trades_restated",
         "timing_shadow", "prediction_log", "prediction_models",   # Stage AD4/AD5 shadow records    # Addendum F G1: the next-open restatement the decision layers now read
+        # Team review 2026-12-16 (P1.9): dated, sourced market caps (Robinhood / yfinance quotes are not re-servable for
+        # a past date) and the daily freshness verdicts that now gate new entries.
+        "market_cap_quotes", "freshness_log",
     ],
     "listings": [
         # a missed day of the directory loses that day's delistings permanently,
@@ -228,7 +231,6 @@ def dump_monthly(conn, out_dir: Path, tables: dict) -> list:
     are deterministic (no timestamp, gzip mtime 0): a month whose rows did not change produces an identical file
     and is left alone, so git stores it once. A changed or new month replaces its file only after a restore of it
     reads back the same row count. Returns (path, rows, status) per month; status is unchanged / written / FAILED."""
-    import re
     out_dir.mkdir(parents=True, exist_ok=True)
     present = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     results = []
@@ -236,52 +238,132 @@ def dump_monthly(conn, out_dir: Path, tables: dict) -> list:
         if t not in present:
             log.warning(f"{t}: not present, skipped")
             continue
-        schema = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone()[0]
-        create = re.sub(r"^\s*CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?", "CREATE TABLE IF NOT EXISTS ", schema,
-                        count=1, flags=re.IGNORECASE)
         cur = conn.execute(f"SELECT COALESCE(substr({col}, 1, 7), 'unknown'), * FROM {t}")
-        cols = [d[0] for d in cur.description][1:]
-        collist = ",".join(f'"{c}"' for c in cols)
-        scratch = Path(tempfile.mkdtemp(dir=out_dir))
-        writers, counts = {}, {}
-        try:
-            for row in cur:
-                m = re.sub(r"[^0-9A-Za-z-]", "_", str(row[0]))
-                if m not in writers:
-                    raw = open(scratch / f"{t}_{m}.sql.gz", "wb")
-                    gz = gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=9, mtime=0)
-                    gz.write(f"-- stockbot2000 monthly archive: {t} {m}\nPRAGMA foreign_keys=OFF;\n"
-                             f"BEGIN TRANSACTION;\n{create};\n".encode())
-                    writers[m], counts[m] = (raw, gz), 0
-                writers[m][1].write(f"INSERT INTO {t} ({collist}) VALUES "
-                                    f"({','.join(_sql_value(v) for v in row[1:])});\n".encode())
-                counts[m] += 1
-            for raw, gz in writers.values():
-                gz.write(b"COMMIT;\n")
-                gz.close()
-                raw.close()
+        results += _write_routed(conn, out_dir, t, [d[0] for d in cur.description][1:], cur, "monthly archive")
+    return results
+
+
+def _create_sql(conn, t: str) -> str:
+    import re
+    schema = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone()[0]
+    return re.sub(r"^\s*CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?", "CREATE TABLE IF NOT EXISTS ", schema,
+                  count=1, flags=re.IGNORECASE)
+
+
+def _write_routed(conn, out_dir: Path, t: str, cols: list, rows, label: str, insert: str = "INSERT",
+                  expect_total: bool = True) -> list:
+    """Route `rows` (each: part key, then the values of `cols`) to out_dir/<t>_<part>.sql.gz, each file holding
+    CREATE TABLE IF NOT EXISTS and its rows. Deterministic bytes (no timestamp, gzip mtime 0): an unchanged part is
+    left alone, so git stores it once; a changed or new part replaces its file only after a restore of it reads back
+    the same row count. Returns (path, rows, status) per part; status is unchanged / written / FAILED."""
+    import re
+    create = _create_sql(conn, t)
+    collist = ",".join(f'"{c}"' for c in cols)
+    scratch = Path(tempfile.mkdtemp(dir=out_dir))
+    writers, counts, results = {}, {}, []
+    try:
+        for row in rows:
+            m = re.sub(r"[^0-9A-Za-z-]", "_", str(row[0]))
+            if m not in writers:
+                raw = open(scratch / f"{t}_{m}.sql.gz", "wb")
+                gz = gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=9, mtime=0)
+                gz.write(f"-- stockbot2000 {label}: {t} {m}\nPRAGMA foreign_keys=OFF;\n"
+                         f"BEGIN TRANSACTION;\n{create};\n".encode())
+                writers[m], counts[m] = (raw, gz), 0
+            writers[m][1].write(f"{insert} INTO {t} ({collist}) VALUES "
+                                f"({','.join(_sql_value(v) for v in row[1:])});\n".encode())
+            counts[m] += 1
+        for raw, gz in writers.values():
+            gz.write(b"COMMIT;\n")
+            gz.close()
+            raw.close()
+        if expect_total:
             total = conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
             if sum(counts.values()) != total:      # rows written while dumping: the next run catches them
                 log.warning(f"{t}: {sum(counts.values()):,} rows archived of {total:,} counted")
-            for m in sorted(counts):
-                new, dest = scratch / f"{t}_{m}.sql.gz", out_dir / f"{t}_{m}.sql.gz"
-                if dest.exists() and dest.read_bytes() == new.read_bytes():
-                    results.append((dest, counts[m], "unchanged"))
-                    continue
-                ok, problems = verify(new, {t: counts[m]})
-                if ok:
-                    shutil.move(str(new), dest)
-                    log.info(f"  {dest.name:<44}{counts[m]:>9,} rows written")
-                else:
-                    log.error(f"  {dest.name}: {problems}")
-                results.append((dest, counts[m], "written" if ok else "FAILED"))
-        finally:
-            for raw, gz in writers.values():
-                if not raw.closed:
-                    gz.close()
-                    raw.close()
-            shutil.rmtree(scratch, ignore_errors=True)
+        for m in sorted(counts):
+            new, dest = scratch / f"{t}_{m}.sql.gz", out_dir / f"{t}_{m}.sql.gz"
+            if dest.exists() and dest.read_bytes() == new.read_bytes():
+                results.append((dest, counts[m], "unchanged"))
+                continue
+            ok, problems = verify(new, {t: counts[m]})
+            if ok:
+                shutil.move(str(new), dest)
+                log.info(f"  {dest.name:<44}{counts[m]:>9,} rows written")
+            else:
+                log.error(f"  {dest.name}: {problems}")
+            results.append((dest, counts[m], "written" if ok else "FAILED"))
+    finally:
+        for raw, gz in writers.values():
+            if not raw.closed:
+                gz.close()
+                raw.close()
+        shutil.rmtree(scratch, ignore_errors=True)
     return results
+
+
+DELISTED_DIR = OUT_DIR / "delisted"
+
+
+def dump_delisted(conn, out_dir: Path = DELISTED_DIR) -> list:
+    """Prices of every ticker the source no longer serves (a delisting on record, or gone from the symbol directory):
+    yfinance does not serve delisted tickers, so these bars exist only here (team review 2026-12-16, P1.9). One file
+    per first letter of the ticker, rows sorted, INSERT OR IGNORE (restores into a database that already has prices);
+    a letter's file changes only when one of its tickers is added, so git stores the rest once."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    gone = {r[0] for r in conn.execute("SELECT symbol FROM delistings")}
+    gone |= {r[0] for r in conn.execute("SELECT ticker FROM symbols WHERE is_active=0")}
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(prices)")]
+    sel = ",".join(f'"{c}"' for c in cols)
+
+    def rows():
+        for tk in sorted(x for x in gone if x):
+            for r in conn.execute(f"SELECT {sel} FROM prices WHERE ticker=? ORDER BY date", (tk,)):
+                yield (tk[0].upper(), *r)
+    return _write_routed(conn, out_dir, "prices", cols, rows(), "delisted prices", insert="INSERT OR IGNORE",
+                         expect_total=False)
+
+PUSH_LIMIT_MB = 95      # GitHub refuses any file over 100 MB
+LISTINGS_PUSH_DAYS = 7  # listings_latest (~8 MB, rewritten daily) is pushed weekly, not nightly
+
+
+def push(paths: list, stamp: str) -> tuple[bool, str]:
+    """Commit ONLY the backup paths and push them, so the forward record leaves this machine every night (team review
+    2026-12-16, P1.9: the last push had been 12-07, by hand). Nothing else in the tree is committed (git commit with
+    paths); a file GitHub would refuse is not committed; it never pulls or merges: a rejected push alerts instead."""
+    import subprocess
+
+    def git(*args):
+        r = subprocess.run(["git", *args], capture_output=True, text=True, timeout=900)
+        return r.returncode, (r.stdout + r.stderr).strip()
+
+    rc, branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    if rc or branch != "main":
+        return False, f"the tree is on '{branch}', not main: nothing committed or pushed"
+    files = [f for p in map(Path, paths) for f in ([p] if p.is_file() else sorted(p.glob("*.sql.gz")))]
+    big = [f.name for f in files if f.stat().st_size > PUSH_LIMIT_MB * 1e6]
+    if big:
+        return False, f"over {PUSH_LIMIT_MB} MB, GitHub would refuse it: {', '.join(big)} (split it before pushing)"
+    paths = [str(p) for p in paths if Path(p).exists()]
+    rc, out = git("add", "--", *paths)
+    if rc:
+        return False, f"git add failed: {out[-300:]}"
+    if git("diff", "--cached", "--quiet", "--", *paths)[0]:
+        mb = sum(f.stat().st_size for f in files) / 1e6
+        rc, out = git("commit", "-q", "-m", f"Forward backup {stamp} (automatic, nightly; {mb:.1f} MB in backups/)",
+                      "--", *paths)
+        if rc:
+            return False, f"git commit failed: {out[-300:]}"
+    rc, out = git("push", "-q", "origin", "main")
+    return (True, "pushed to origin/main") if rc == 0 else (False, f"git push failed: {out[-300:]}")
+
+
+def _listings_due() -> bool:
+    import subprocess
+    r = subprocess.run(["git", "log", "-1", "--format=%ct", "--", str(OUT_DIR / "listings_latest.sql.gz")],
+                       capture_output=True, text=True)
+    last = int(r.stdout.strip() or 0)
+    return datetime.now(timezone.utc).timestamp() - last >= LISTINGS_PUSH_DAYS * 86400
 
 
 def main():
@@ -289,6 +371,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--keep", type=int, default=14, help="dated archives to retain")
     ap.add_argument("--verify-only", metavar="FILE")
+    ap.add_argument("--push", action="store_true",
+                    help="after a verified backup, commit the backup files (only) and push them to origin/main")
     a = ap.parse_args()
     cfg = load_config(); runtime.be_nice()
     conn = storage.connect(cfg["database"]["market_data_path"])
@@ -330,7 +414,9 @@ def main():
 
     log.info(f"dumping monthly archives: {len(MONTHLY)} tables -> {MONTHLY_DIR}/")
     monthly = dump_monthly(conn, MONTHLY_DIR, MONTHLY)
-    m_failed = [p.name for p, _, st in monthly if st == "FAILED"]
+    log.info(f"dumping delisted prices -> {DELISTED_DIR}/")
+    delisted = dump_delisted(conn)
+    m_failed = [p.name for p, _, st in monthly + delisted if st == "FAILED"]
     all_ok = all_ok and not m_failed
 
     print(f"\n  BACKUP {'VERIFIED' if all_ok else 'FAILED VERIFICATION'}")
@@ -346,13 +432,32 @@ def main():
           f"{sum(n for _, n, _ in monthly):>10,} rows  {len(MONTHLY):>2} tables  {len(monthly)} files, "
           f"{n_w} written  {'ok' if not m_failed else 'FAILED'}")
     print(f"             {MONTHLY_DIR}/")
+    n_w = sum(1 for _, _, st in delisted if st == "written")
+    print(f"  {'delisted':<10}{sum(p.stat().st_size for p, _, st in delisted if p.exists())/1024:>8,.0f} KB"
+          f"{sum(n for _, n, _ in delisted):>10,} rows  prices  {len(delisted)} files, {n_w} written")
+    print(f"             {DELISTED_DIR}/")
     for x in m_failed:
         print("             PROBLEM: verification failed for", x)
     print("  " + "-" * 62)
-    print("  restore:  gunzip -c backups/forward.sql.gz backups/monthly/*.sql.gz | sqlite3 restored.db")
-    print("  forward + monthly are committed to git, so a push puts them off this")
-    print("  machine. Listings is large and static; copy it deliberately.")
+    print("  restore:  gunzip -c backups/forward.sql.gz backups/monthly/*.sql.gz backups/delisted/*.sql.gz \\")
+    print("              backups/listings_latest.sql.gz | sqlite3 restored.db")
     conn.close()
+    if a.push:
+        if not all_ok:
+            print("  not pushed: the backup did not verify")
+        else:
+            paths = [OUT_DIR / "forward.sql.gz", MONTHLY_DIR, DELISTED_DIR]
+            if _listings_due():
+                paths.append(OUT_DIR / "listings_latest.sql.gz")
+            ok, why = push(paths, stamp)
+            print(f"  push: {why}")
+            if not ok:
+                all_ok = False
+                try:
+                    import notify
+                    notify.notify("Stockbot2000: backup NOT pushed off this machine", why)
+                except Exception as e:      # noqa: BLE001 — the exit code still reports it
+                    log.warning(f"push alert failed: {type(e).__name__}: {e}")
     raise SystemExit(0 if all_ok else 1)
 
 

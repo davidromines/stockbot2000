@@ -320,7 +320,9 @@ $PY acceptance.py --no-suite > data/acceptance.txt 2>&1 || true
 
 $PY build_dashboard.py >/dev/null 2>&1 || true
 
-run "[10/10] Backup" $PY backup.py
+# --push (team review 2026-12-16, P1.9): commit the backup files only and push them, so they leave this machine every
+# night; a push that fails alerts and fails the stage. The last push by hand had been 12-07.
+run "[10/10] Backup" $PY backup.py --push
 
 # 6. Tell someone. A report nobody reads is worth the same as no report, and
 #    a FAILURE nobody hears about is how this project lost eight days of price
