@@ -121,6 +121,11 @@ class BrokerInterface:
     def cancel_order(self, order_id: str) -> bool: raise NotImplementedError
     def get_order(self, order_id: str) -> dict | None: raise NotImplementedError
 
+    def find_order(self, symbol: str, side: str, created_at: str, notional=None, quantity=None) -> dict | None:
+        """An order whose broker id we never got: the broker's record of it, {"not_found": True} when the broker holds
+        no such order, or None when it cannot tell. Brokers that always return an id need not implement it."""
+        return None
+
 
 class SimulatedBroker(BrokerInterface):
     """

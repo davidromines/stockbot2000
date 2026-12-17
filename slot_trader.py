@@ -605,28 +605,46 @@ def _record_trade(conn, mode, slot, holder, symbol, action, res, reason, plan=No
 
 def resolve_pending(conn, cfg, broker, mode: str) -> list:
     """
-    Orders from an earlier run that were not final (SUBMITTED / PARTIALLY_FILLED /
-    UNKNOWN): ask the broker what happened — never resubmit — and record a fill
-    in the slot log. Restart recovery for a real account.
+    Orders from an earlier run that were not final (SUBMITTING / SUBMITTED /
+    PARTIALLY_FILLED / UNKNOWN): ask the broker what happened — never resubmit — and
+    record a fill in the slot log. Restart recovery for a real account. An order with
+    no broker id is looked up (broker.find_order); one the broker never received is
+    CANCELLED once its session is over.
     """
     done = []
     rows = conn.execute(
-        "SELECT o.client_order_id, o.broker_order_id, o.side, o.symbol, o.state, s.strategy "
+        "SELECT o.client_order_id, o.broker_order_id, o.side, o.symbol, o.state, s.strategy, o.created_at, "
+        "o.notional, o.quantity, o.session "
         "FROM orders o JOIN signals s ON s.signal_id = o.signal_id WHERE o.mode=? "
-        "AND o.state IN ('SUBMITTED','PARTIALLY_FILLED','UNKNOWN') AND s.strategy LIKE 'slot%'",
+        "AND o.state IN ('SUBMITTING','SUBMITTED','PARTIALLY_FILLED','UNKNOWN') AND s.strategy LIKE 'slot%'",
         (mode,)).fetchall()
-    for cid, boid, side, symbol, state, strategy in rows:
-        if not boid:
-            continue
+    for cid, boid, side, symbol, state, strategy, created, notional, qty, session in rows:
         try:
-            rec = broker.get_order(boid)
+            if boid:
+                rec = broker.get_order(boid)
+            else:
+                # no broker id (a reply without one, or a crash mid-placement): look it up by symbol, side, amount and
+                # time (team review 2026-12-16, P1.5; CDNS sat SUBMITTED with no id from 12-04)
+                rec = broker.find_order(symbol, side, created, notional=notional if side == "BUY" else None,
+                                        quantity=qty if side == "SELL" else None)
         except Exception as e:                               # noqa: BLE001
             log.warning(f"pending {cid}: {type(e).__name__}: {e}")
             continue
-        if not rec or not rec.get("state") or rec["state"] == state:
+        if rec and rec.get("not_found"):
+            if session and str(session) < _session(conn):
+                # its session is over and the broker holds no such order: it never reached the market
+                conn.execute("UPDATE orders SET state=?, note=? WHERE client_order_id=?",
+                             (bk.CANCELLED, f"never reached the broker (no matching order; resolved "
+                                            f"{datetime.now(timezone.utc).isoformat(timespec='seconds')})", cid))
+                conn.commit()
+                log.info(f"pending {cid} ({symbol} {side}): no such order at the broker -> CANCELLED")
             continue
-        conn.execute("UPDATE orders SET state=?, filled_quantity=?, avg_fill_price=? WHERE client_order_id=?",
-                     (rec["state"], rec.get("filled_quantity") or 0, rec.get("avg_fill_price"), cid))
+        if not rec or not rec.get("state") or (rec["state"] == state and boid):
+            continue
+        conn.execute("UPDATE orders SET state=?, filled_quantity=?, avg_fill_price=?, "
+                     "broker_order_id=COALESCE(broker_order_id, ?) WHERE client_order_id=?",
+                     (rec["state"], rec.get("filled_quantity") or 0, rec.get("avg_fill_price"),
+                      rec.get("broker_order_id"), cid))
         conn.commit()
         if rec["state"] == bk.FILLED and rec.get("filled_quantity") and rec.get("avg_fill_price"):
             slot_s, key = strategy.split(":", 1)

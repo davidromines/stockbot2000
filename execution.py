@@ -235,6 +235,22 @@ class ExecutionEngine:
         held = (portfolio.get("positions") or {}).get(sig.symbol)
         return float((held or {}).get("quantity") or 0) > 0
 
+    def _exit_retry_id(self, sig, cid: str) -> str | None:
+        """A new order id for another attempt at a SELL / CLOSE whose earlier attempts this session were refused or
+        failed before reaching the market (REJECTED, FAILED); None otherwise. The signal id is per session, so without
+        this one transient error left a stop-loss sale undone all day (team review 2026-12-16, P1.5). A new id means a
+        new ref_id, which is right: the refused order does not exist at the broker. Never after UNKNOWN or any other
+        state, and at most risk.yaml exit_attempts_per_session (3) attempts."""
+        if sig.action not in ("SELL", "CLOSE"):
+            return None
+        rows = self.conn.execute("SELECT state FROM orders WHERE client_order_id=? OR client_order_id LIKE ? "
+                                 "ORDER BY created_at, client_order_id", (cid, f"{cid}#%")).fetchall()
+        if not rows or rows[-1][0] not in (bk.REJECTED, bk.FAILED):
+            return None
+        if len(rows) >= int(self.risk.L.get("exit_attempts_per_session", 3) or 1):
+            return None
+        return f"{cid}#{len(rows) + 1}"
+
     def _alert_halt(self, reasons: list, exit_allowed: bool) -> None:
         """One message per session and mode for each set of halt reasons; never raises."""
         try:
@@ -287,12 +303,17 @@ class ExecutionEngine:
                     "reasons": verdict.reasons}
 
         # 2. duplicate check, before anything can half-execute
+        cid = client_id(sig.signal_id, self.mode)
         prior = already_submitted(self.conn, sig.signal_id, self.mode)
         if prior:
-            _log_json("DUPLICATE_SUPPRESSED", signal_id=sig.signal_id,
-                      existing_state=prior["state"])
-            return {"status": "duplicate", "signal_id": sig.signal_id,
-                    "order": prior, "reasons": ["this decision already produced an order"]}
+            retry = self._exit_retry_id(sig, cid)
+            if retry is None:
+                _log_json("DUPLICATE_SUPPRESSED", signal_id=sig.signal_id,
+                          existing_state=prior["state"])
+                return {"status": "duplicate", "signal_id": sig.signal_id,
+                        "order": prior, "reasons": ["this decision already produced an order"]}
+            _log_json("EXIT_RETRY", signal_id=sig.signal_id, client_order_id=retry)
+            cid = retry
 
         # 3. quote
         quote = None
@@ -315,7 +336,7 @@ class ExecutionEngine:
         side = "BUY" if sig.action == "BUY" else "SELL"
         order = bk.Order(signal_id=sig.signal_id, symbol=sig.symbol, side=side,
                          asset_type=sig.asset_type,
-                         client_order_id=client_id(sig.signal_id, self.mode),
+                         client_order_id=cid,
                          notional=rr.sized_notional,
                          quantity=rr.sized_quantity if side == "SELL" else None)
         order.to(bk.VALIDATING); order.to(bk.APPROVED)
@@ -332,7 +353,10 @@ class ExecutionEngine:
                       side=side, notional=order.notional)
             return {"status": "shadow", "signal_id": sig.signal_id, "order": order}
 
-        # 6. submit
+        # 6. submit. SUBMITTING is on record BEFORE the broker is called: a crash between the call and the save below
+        # leaves a row that resolve_pending looks up at the broker, never an APPROVED row that looks unsent.
+        self.conn.execute("UPDATE orders SET state=? WHERE client_order_id=?", (bk.SUBMITTING, order.client_order_id))
+        self.conn.commit()
         try:
             order = self.broker.place_order(order)
             self.errors = 0
@@ -349,11 +373,14 @@ class ExecutionEngine:
         if order.state == bk.UNKNOWN:
             resolved = None
             try:
-                resolved = self.broker.get_order(order.broker_order_id
-                                                 or order.client_order_id)
+                resolved = (self.broker.get_order(order.broker_order_id) if order.broker_order_id else
+                            self.broker.find_order(order.symbol, order.side, order.created_at,
+                                                   notional=order.notional if order.side == "BUY" else None,
+                                                   quantity=order.quantity if order.side == "SELL" else None))
             except Exception:       # noqa: BLE001
                 pass
             if resolved and resolved.get("state"):
+                order.broker_order_id = order.broker_order_id or resolved.get("broker_order_id")
                 order.state = resolved["state"]
                 order.filled_quantity = float(resolved.get("filled_quantity") or 0)
                 order.avg_fill_price = resolved.get("avg_fill_price")

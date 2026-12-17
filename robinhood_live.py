@@ -30,7 +30,7 @@ import runtime  # noqa: F401  — must precede numpy/pandas
 import logging
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, Decimal
 
 import broker as bk
@@ -291,6 +291,11 @@ class LiveBroker(bk.BrokerInterface):
             order.to(bk.UNKNOWN, f"transport after submit: {type(e).__name__}: {e}")
             return order
         order.broker_order_id = str(find(r, "id", "order_id") or "") or None
+        if not order.broker_order_id:
+            # Robinhood answered but named no order: it may or may not exist. UNKNOWN is resolved by looking the order
+            # up (find_order), never left SUBMITTED with nothing to ask about (CDNS, 12-04; team review P1.5).
+            order.to(bk.UNKNOWN, "placed; the reply carried no order id")
+            return order
         order.to(bk.SUBMITTED)
         self._apply(order, r)
         deadline = time.time() + self.poll
@@ -311,6 +316,42 @@ class LiveBroker(bk.BrokerInterface):
         return {"state": st, "filled_quantity": num(find(rec, "cumulative_quantity", "filled_quantity")) or 0.0,
                 "avg_fill_price": num(find(rec, "average_price", "average_fill_price")),
                 "broker_order_id": order_id}
+
+    def find_order(self, symbol: str, side: str, created_at: str, notional=None, quantity=None) -> dict | None:
+        """Look up an order we have no id for among the account's agent orders in that symbol and side since it was
+        created. Robinhood places an order under its approval id, so the placed order's ref_id is not ours: the match is
+        on the amount (dollars for a buy, shares for a sell) and the time, among orders no other row already owns.
+        Exactly one match resolves it; none is {"not_found": True}; several is None (left for the next pass)."""
+        since = (datetime.fromisoformat(str(created_at).replace("Z", "+00:00")) - timedelta(minutes=2))
+        r = self.call("get_equity_orders", {"account_number": self.account, "symbol": symbol, "side": side.lower(),
+                                            "created_at_gte": since.astimezone(timezone.utc).isoformat()})
+        recs = rows(r, "orders", "results")
+
+        def amount(rec):
+            d = find(rec, "dollar_based_amount")
+            return num(find(d, "amount")) if isinstance(d, dict) else num(d)
+
+        if notional is not None:
+            hit = [x for x in recs if amount(x) is not None and abs(amount(x) - float(notional)) < 0.011]
+        elif quantity is not None:
+            want = float(dp6_down(float(quantity)))
+            hit = [x for x in recs if num(find(x, "quantity")) is not None and abs(num(find(x, "quantity")) - want) < 1e-6]
+        else:
+            hit = []
+        try:                                                 # an order another row already owns is not this one
+            known = {r[0] for r in self.conn.execute("SELECT broker_order_id FROM orders WHERE broker_order_id IS NOT NULL")}
+        except Exception:                                    # noqa: BLE001 — no ledger: nothing to exclude
+            known = set()
+        hit = [x for x in hit if str(find(x, "id") or "") not in known]
+        if not hit:
+            return {"not_found": True}
+        if len(hit) > 1:
+            return None
+        rec = hit[0]
+        return {"state": STATE.get(str(find(rec, "state", "status") or "").lower()),
+                "filled_quantity": num(find(rec, "cumulative_quantity", "filled_quantity")) or 0.0,
+                "avg_fill_price": num(find(rec, "average_price", "average_fill_price")),
+                "broker_order_id": str(find(rec, "id") or "") or None}
 
     def cancel_order(self, order_id: str) -> bool:
         try:
