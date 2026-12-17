@@ -146,6 +146,154 @@ def apply(conn, cfg, send=None) -> dict:
     return p
 
 
+# --- the honest record, in shadow (team review 2026-12-16, P2.1) ------------------------------------------------------
+# The rotation above judges a model on CLOSED trades only. Take-profit rules close winners fast and keep losers open, so
+# a closed-only record looks good and is not: three reviewers replayed the rule forward with open positions valued at
+# the latest close and found about -0.84% per trade (one reviewer) to roughly zero. The honest record counts every
+# position entered since `since`, closed or open (open ones at the latest stored close, less the fund's own average
+# trade cost), needs >= honest.min_dates independent entry dates, and must clear the t that LUCK reaches when the best of
+# N candidates is picked (forward_stats.luck_threshold, N = every candidate with a record; ~2,600 -> t ~4.1). Among
+# qualifiers, one correlated above honest.max_corr (daily equity returns) with a better one is skipped.
+# SHADOW: it is computed, stored (rotation_honest) and printed beside the live plan; it changes no slot. The owner
+# decides after a week of it whether it should own the rotation.
+
+HONEST = {"min_dates": 20, "max_corr": 0.7, "default_cost_pct": 0.30, "keep_rows": 50}
+
+
+def _honest_cfg(cfg) -> dict:
+    return {**HONEST, **(settings(cfg).get("honest") or {})}
+
+
+def honest(conn, cfg) -> dict:
+    """run_id -> the marked-to-market record of every open paper fund since `since`, with the verdict."""
+    import paper_trading as pt
+    from forward_stats import luck_threshold
+    s, h = settings(cfg), _honest_cfg(cfg)
+    closed = defaultdict(list)
+    cost = defaultdict(list)
+    for rid, d, net, c in conn.execute("""SELECT r.run_id, r.entry_date, r.net_pct, r.cost_pct FROM paper_trades_restated r
+                                          JOIN paper_runs p ON p.run_id = r.run_id
+                                          WHERE r.version=? AND r.entry_date >= ? AND p.status='open'""",
+                                       (VERSION, s["since"])):
+        closed[rid].append((str(d)[:10], float(net)))
+        if c is not None:
+            cost[rid].append(float(c))
+    last = {}
+    opened = defaultdict(list)
+    for r in conn.execute("""SELECT q.* FROM paper_positions q JOIN paper_runs p ON p.run_id = q.run_id
+                             WHERE p.status='open' AND q.entry_date >= ?""", (s["since"],)):
+        pos = dict(r)
+        tk = pos["ticker"]
+        if tk not in last:
+            x = conn.execute("SELECT close FROM prices WHERE ticker=? ORDER BY date DESC LIMIT 1", (tk,)).fetchone()
+            last[tk] = float(x[0]) if x and x[0] else None
+        e = pt._anchored(conn, pos)
+        if last[tk] is None or not e:
+            continue
+        c = st.mean(cost[pos["run_id"]]) if cost.get(pos["run_id"]) else h["default_cost_pct"]
+        opened[pos["run_id"]].append((str(pos["entry_date"])[:10], (last[tk] / e - 1) * 100 - c))
+    runs = set(closed) | set(opened)
+    bar = luck_threshold(max(len(runs), 1))
+    out = {}
+    for rid in runs:
+        v = closed.get(rid, []) + opened.get(rid, [])
+        days = sorted({d for d, _ in v})
+        daily = defaultdict(list)
+        for d, p in v:
+            daily[d].append(p)
+        dm = [st.mean(daily[d]) for d in days]
+        t = (st.mean(dm) / (st.stdev(dm) / math.sqrt(len(dm)))) if len(dm) > 2 and st.stdev(dm) > 0 else 0.0
+        mid = days[len(days) // 2]
+        h1, h2 = [p for d, p in v if d < mid], [p for d, p in v if d >= mid]
+        mean = st.mean(p for _, p in v)
+        q = (len(days) >= h["min_dates"] and mean > 0 and bool(h1) and bool(h2) and st.mean(h1) > 0
+             and st.mean(h2) > 0 and t >= bar)
+        why = ("qualifies" if q else
+               f"{len(days)} entry dates (needs {h['min_dates']})" if len(days) < h["min_dates"] else
+               f"mean {mean:+.2f}% per trade with open positions marked" if mean <= 0 else
+               "a half of its record is not above zero" if not (h1 and h2 and st.mean(h1) > 0 and st.mean(h2) > 0) else
+               f"t {t:.2f} is inside what luck reaches among {len(runs):,} candidates ({bar:.2f})")
+        out[rid] = {"key": f"paper:{rid}", "closed": len(closed.get(rid, [])), "open": len(opened.get(rid, [])),
+                    "dates": len(days), "mean": mean, "h1": st.mean(h1) if h1 else None,
+                    "h2": st.mean(h2) if h2 else None, "t": t, "bar": bar, "qualifies": q, "why": why}
+    return out
+
+
+def _equity_returns(conn, rid: str, since: str) -> dict:
+    rows = conn.execute("SELECT date, equity_usd FROM paper_equity WHERE run_id=? AND date >= ? ORDER BY date",
+                        (rid, since)).fetchall()
+    return {str(rows[i][0])[:10]: rows[i][1] / rows[i - 1][1] - 1 for i in range(1, len(rows)) if rows[i - 1][1]}
+
+
+def _corr(a: dict, b: dict) -> float | None:
+    common = sorted(set(a) & set(b))
+    if len(common) < 10:
+        return None
+    x, y = [a[d] for d in common], [b[d] for d in common]
+    try:
+        return st.correlation(x, y)
+    except st.StatisticsError:
+        return None
+
+
+def honest_plan(conn, cfg) -> dict:
+    """The shadow choice: the best honest qualifiers, one per correlated group, for the rotation slots; and every live
+    holder's honest verdict."""
+    s, h = settings(cfg), _honest_cfg(cfg)
+    hv = honest(conn, cfg)
+    ranked = sorted((r for r in hv.values() if r["qualifies"]), key=lambda r: -r["t"])
+    chosen, rets = [], {}
+    for r in ranked:
+        rid = r["key"].split(":", 1)[1]
+        rets[rid] = _equity_returns(conn, rid, s["since"])
+        if any((c := _corr(rets[rid], rets[o["key"].split(":", 1)[1]])) is not None and c > h["max_corr"]
+               for o in chosen):
+            r["why"] = "qualifies; skipped: correlated above the cap with a better qualifier"
+            continue
+        chosen.append(r)
+        if len(chosen) >= len(slots.rotation_slots(cfg)):
+            break
+    held = slots.current(conn, cfg)
+    holders = []
+    for sl in sorted(slots.rotation_slots(cfg)):
+        k = (held.get(sl) or {}).get("strategy_key")
+        if k:
+            holders.append((sl, k, hv.get(str(k).split(":", 1)[-1])))
+    bar = next(iter(hv.values()))["bar"] if hv else None
+    return {"evaluated": len(hv), "bar": bar, "qualifiers": ranked, "chosen": chosen, "holders": holders, "all": hv}
+
+
+def record_honest(conn, cfg, hp: dict) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS rotation_honest (as_of TEXT, run_id TEXT, closed INTEGER, open INTEGER,
+                    dates INTEGER, mean REAL, h1 REAL, h2 REAL, t REAL, bar REAL, qualifies INTEGER, chosen INTEGER,
+                    holder_slot INTEGER, why TEXT, PRIMARY KEY (as_of, run_id))""")
+    as_of = datetime.now(timezone.utc).date().isoformat()
+    chosen = {r["key"] for r in hp["chosen"]}
+    hold = {k: sl for sl, k, _ in hp["holders"]}
+    top = sorted(hp["all"].values(), key=lambda r: -r["t"])[:_honest_cfg(cfg)["keep_rows"]]
+    keep = {r["key"]: r for r in top} | {k: r for _, k, r in hp["holders"] if r}
+    conn.executemany("INSERT OR REPLACE INTO rotation_honest VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     [(as_of, k.split(":", 1)[1], r["closed"], r["open"], r["dates"], r["mean"], r["h1"], r["h2"],
+                       r["t"], r["bar"], int(r["qualifies"]), int(k in chosen), hold.get(k), r["why"])
+                      for k, r in keep.items()])
+    conn.commit()
+
+
+def render_honest(hp: dict) -> str:
+    L = [f"HONEST RECORD (shadow; changes nothing) — open positions marked at the latest close; >= 20 entry dates; "
+         f"t must beat luck among {hp['evaluated']:,} candidates ({(hp['bar'] or 0):.2f})",
+         f"  {len(hp['qualifiers'])} qualify; would hold: "
+         + (", ".join(f"{r['key']} (t {r['t']:.2f}, {r['mean']:+.2f}%)" for r in hp["chosen"]) or "nothing (cash)")]
+    for sl, k, r in hp["holders"]:
+        L.append(f"  holder slot {sl}: {k} — " + (f"{r['closed']} closed + {r['open']} open on {r['dates']} dates, "
+                                                    f"{r['mean']:+.2f}%/trade marked, t {r['t']:+.2f}: {r['why']}"
+                                                    if r else "no record since the start date"))
+    best = sorted(hp["all"].values(), key=lambda r: -r["t"])[:5]
+    L.append("  best five by t: " + "; ".join(f"{r['key']} t {r['t']:+.2f} {r['mean']:+.2f}% {r['dates']}d"
+                                               for r in best))
+    return "\n".join(L)
+
+
 def render(p: dict, cfg) -> str:
     s = settings(cfg)
     L = [f"PROFIT ROTATION — slots {s['slots']} (own closed paper trades since {s['since']}, after costs; qualifies: "
@@ -174,6 +322,13 @@ def main(argv=None) -> int:
     conn.row_factory = sqlite3.Row
     p = apply(conn, cfg) if a.apply else plan(conn, cfg)
     text = render(p, cfg)
+    try:                                                     # the shadow must never stop the live rotation
+        hp = honest_plan(conn, cfg)
+        if a.apply:
+            record_honest(conn, cfg, hp)
+        text += "\n\n" + render_honest(hp)
+    except Exception as e:                                   # noqa: BLE001
+        text += f"\n\nHONEST RECORD: failed ({type(e).__name__}: {e})"
     print(text)
     Path("data/profit_rotation.txt").write_text(text + "\n")
     return 0

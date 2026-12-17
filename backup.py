@@ -131,6 +131,7 @@ GROUPS = {
         "market_cap_quotes", "freshness_log",
         "price_restatements",       # P1.4: every ticker whose history was replaced after a split or dividend
         "splits",                   # P1.4: split events seen by the top-up (market caps use them)
+        "rotation_honest",          # P2.1: the nightly marked-to-market shadow verdicts beside the profit rotation
     ],
     "listings": [
         # a missed day of the directory loses that day's delistings permanently,
