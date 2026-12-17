@@ -826,13 +826,14 @@ def pair_stop_run(conn, cfg, name: str = "nasdaq_ghm") -> list:
     return out
 
 
-def pair_with_stop(idx: list, want, o: dict, c: dict, atr: dict, cm, cool: int, km) -> dict:
+def pair_with_stop(idx: list, want, o: dict, c: dict, atr: dict, cm, cool: int, km, bear: bool = True) -> dict:
     """One period of the pair slot with an ATR stop of `km` x ATR (None: no stop). `want[k]` True = the bull leg ('ERX')
-    from the open after bar k. A leg sold on a stop is not bought back for `cool` sessions; the slot waits in cash."""
+    from the open after bar k, else the bear leg ('ERY'), or cash when `bear` is False. A leg sold on a stop is not
+    bought back for `cool` sessions; the slot waits in cash (cash earns nothing here)."""
     eq, held, sh, stop_px, pending, blocked, stops, switches, curve = 100.0, None, 0.0, None, False, {}, 0, 0, []
     half = lambda e, n: cm.round_trip(e, dollar_volume=20_000_000, shares=n) / 2      # noqa: E731 — one leg's cost
     for k in idx[1:]:
-        tgt = "ERX" if bool(want[k - 1]) else "ERY"
+        tgt = "ERX" if bool(want[k - 1]) else ("ERY" if bear else None)
         if held:
             eq = sh * o[held][k]                       # marked at this open
         if pending:                                    # the stop fired at the last close: sell at this open
@@ -843,7 +844,7 @@ def pair_with_stop(idx: list, want, o: dict, c: dict, atr: dict, cm, cool: int, 
             eq -= half(eq, sh)
             held = None
             switches += 1
-        if held is None and blocked.get(tgt, -1) <= k:  # buy the leg the rule wants, unless it is cooling off
+        if tgt and held is None and blocked.get(tgt, -1) <= k:  # buy the leg the rule wants, unless it is cooling off
             eq -= half(eq, 0)
             held, sh = tgt, eq / o[tgt][k]
             a_ = atr[tgt][k - 1]
@@ -913,18 +914,121 @@ def pair_render(prs: list) -> str:
     return "\n".join(L)
 
 
+# --- ghm_cash_v1: the Nasdaq slot's down state in cash instead of PSQ (team review 2026-12-16, P3.1) -----------------
+#
+# The slot holds QQQ when the Goulding-Harvey-Mazzoleni state is up and PSQ (1x inverse) when it is down. Two reviewers
+# found PSQ lost on average in the down-state months (-0.72% / -1.95% a month) and QQQ-or-cash compounding faster, on 17
+# down months (thin). Registered before the run, on the periods that chose the rule (nasdaq_turning_points_v1) and with
+# the slot as it trades (the live 10x ATR stop, the 5-session re-entry cooldown, costs as there). Cash earns nothing
+# here (conservative: a T-bill yield would only help cash). Passes iff cash's CAGR beats PSQ's in BOTH periods AND its
+# max drawdown is no worse in either. Buy-and-hold QQQ is shown for reference only.
+EXP_GHMCASH = "ghm_cash_v1"
+GHMCASH_STOP = 10.0
+
+
+def ghm_cash_register(conn) -> None:
+    import experiment_registry as er
+    try:
+        er.get(conn, EXP_GHMCASH)
+        return
+    except er.RegistryError:
+        pass
+    spec = {"primary_metric": "CAGR of the slot, and its max drawdown", "universe": "QQQ, PSQ (pair fund nasdaq_ghm)",
+            "entry_rule": "erx_momentum.m_ghm_state(QQQ, 252): QQQ when up; down: PSQ (today) vs cash (the variant)",
+            "exit_rule": f"the slot's {GHMCASH_STOP:g}x ATR stop with the re-entry cooldown",
+            "holding_period": "until the state or the stop changes it", "cost_assumptions": "costs.CostModel, half a "
+            "round trip per leg bought or sold", "evaluation_period": PAIR_PERIODS, "data_version": "prices 2026-12-17",
+            "stopping_rule": "one run", "sample_size": "every session of both periods", "holdout_policy": "none sealed: "
+            "the periods that chose the rule", "pass_rule": "cash CAGR > PSQ CAGR in both periods AND cash max drawdown "
+            "<= PSQ max drawdown in both"}
+    er.create(conn, EXP_GHMCASH, "In the Nasdaq slot's down state, holding cash instead of PSQ raises the slot's CAGR "
+              "in both 2007-2019 and 2020-latest without a deeper drawdown.", "claude (team review 2026-12-16 P3.1)", spec)
+    er.register(conn, EXP_GHMCASH)
+
+
+def ghm_cash_run(conn, cfg, name: str = "nasdaq_ghm") -> list:
+    import costs as costs_mod
+    from erx_momentum import METHODS
+    from pair_momentum import load_pair
+    f = dict(zip(*[[d[0] for d in conn.execute("SELECT * FROM pair_funds LIMIT 0").description],
+                   conn.execute("SELECT * FROM pair_funds WHERE name=?", (name,)).fetchone()]))
+    cm = costs_mod.CostModel(cfg)
+    cool = int((cfg.get("slots") or {}).get("reentry_cooldown_sessions") or 0)
+    latest = conn.execute("SELECT MAX(date) FROM prices WHERE ticker=?", (f["signal"],)).fetchone()[0]
+    w = load_pair(conn, f["bull"], f["bear"], f["signal"], "2005-01-01", latest)
+    want = METHODS[f["method"]][0](w["close_XLE"], f["param"]).reindex(w.index).to_numpy()
+    atr = {}
+    for leg, t in (("ERX", f["bull"]), ("ERY", f["bear"])):
+        a = pd.read_sql_query("SELECT date, atr_14 FROM features WHERE ticker=?", conn, params=(t,))
+        atr[leg] = a.assign(date=a["date"].astype(str).str[:10]).set_index("date")["atr_14"].reindex(
+            [str(d)[:10] for d in w.index]).to_numpy(float)
+    o = {g: w[f"open_{g}"].to_numpy(float) for g in ("ERX", "ERY")}
+    c = {g: w[f"close_{g}"].to_numpy(float) for g in ("ERX", "ERY")}
+    out = []
+    for pname, (a, b) in PAIR_PERIODS.items():
+        idx = [w.index.get_loc(d) for d in w.loc[a:(b or latest)].index]
+        down = int(sum(1 for k in idx if not bool(want[k])))
+        for variant, bear in (("psq", True), ("cash", False)):
+            out.append({"period": pname, "variant": variant, "down_sessions": down,
+                        **pair_with_stop(idx, want, o, c, atr, cm, cool, GHMCASH_STOP, bear=bear)})
+        hold = np.ones(len(want), dtype=bool)
+        out.append({"period": pname, "variant": "qqq_hold", "down_sessions": 0,
+                    **pair_with_stop(idx, hold, o, c, atr, cm, cool, None)})
+    return out
+
+
+def ghm_cash_verdict(rs: list) -> dict:
+    by = {(r["period"], r["variant"]): r for r in rs}
+    per = {p: {"cagr_gain": by[(p, "cash")]["cagr"] - by[(p, "psq")]["cagr"],
+               "dd_change": by[(p, "cash")]["max_dd"] - by[(p, "psq")]["max_dd"]} for p in PAIR_PERIODS}
+    ok = all(v["cagr_gain"] > 0 and v["dd_change"] <= 0 for v in per.values())
+    return {"periods": per, "passes": ok}
+
+
+def ghm_cash_render(rs: list) -> str:
+    v = ghm_cash_verdict(rs)
+    by = {(r["period"], r["variant"]): r for r in rs}
+    L = [f"# {EXP_GHMCASH}: the Nasdaq slot's down state in cash instead of PSQ", "",
+         f"The slot as it trades ({GHMCASH_STOP:g}x ATR stop, re-entry cooldown, costs); cash earns nothing here. "
+         "Pass rule (registered before the run): cash's CAGR above PSQ's in both periods and its max drawdown no worse.", "",
+         "| period | down-state sessions | QQQ-or-PSQ (today) CAGR / max DD | QQQ-or-cash CAGR / max DD | QQQ held (reference) |",
+         "|---|---:|---:|---:|---:|"]
+    for p in PAIR_PERIODS:
+        a, b, h = by[(p, "psq")], by[(p, "cash")], by[(p, "qqq_hold")]
+        L.append(f"| {p} | {a['down_sessions']} | {a['cagr']:+.1%} / {a['max_dd']:.0%} | {b['cagr']:+.1%} / "
+                 f"{b['max_dd']:.0%} | {h['cagr']:+.1%} / {h['max_dd']:.0%} |")
+    L += ["", f"**Verdict: {'PASS' if v['passes'] else 'FAIL'}** — " + "; ".join(
+        f"{p}: CAGR {x['cagr_gain']:+.1%}, max DD {x['dd_change']:+.1%}" for p, x in v["periods"].items()), ""]
+    return "\n".join(L)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for f in ("register", "run", "report", "write"):
         ap.add_argument(f"--{f}", action="store_true")
     ap.add_argument("--slots", action="store_true", help="slot_stops_v1 instead (with --register / --run / --report)")
     ap.add_argument("--wide", action="store_true", help="slot_stops_wide_v1 instead (with --run / --report / --write)")
+    ap.add_argument("--ghm-cash", action="store_true", help=f"{EXP_GHMCASH} (with --register / --run / --write)")
     a = ap.parse_args(argv)
     cfg = load_config()
     runtime.be_nice()
     import sqlite3
     conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
     conn.row_factory = sqlite3.Row
+    if a.ghm_cash:
+        import experiment_registry as er
+        ghm_cash_register(conn)
+        if a.run:
+            rs = ghm_cash_run(conn, cfg)
+            text = ghm_cash_render(rs)
+            print(text)
+            if a.write:
+                (ROOT / "reports" / f"ghm_cash_{date.today().isoformat()}.md").write_text(text)
+            if er.get(conn, EXP_GHMCASH)["status"] == er.REGISTERED:
+                er.start(conn, EXP_GHMCASH)
+                v = ghm_cash_verdict(rs)
+                er.complete(conn, EXP_GHMCASH, {"rows": rs, "verdict": v}, "PASS" if v["passes"] else "FAIL")
+        return 0
     if a.wide:
         holders = wide_register(conn, cfg)
         pair_sink = ROOT / "data" / "slot_stops_wide_pair.json"
