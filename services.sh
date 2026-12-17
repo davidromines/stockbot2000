@@ -24,14 +24,20 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 DIR="$(pwd)"
-LINE="*/5 13-20 * * 1-5 cd $DIR && ./venv/bin/python slot_trader.py --auto --mode SIMULATION >> $DIR/logs/slot_trader.log 2>&1"
+# Team review 2026-12-16 (P1.3): each trader line holds its own lock, so a run that is still going (an entry pass can take
+# ~90 s and stall longer on Robinhood) is never joined by a second one spending the same slot's budget. A skipped run is
+# logged (flock exit 75).
+trader_line() {  # minute spec, mode, log file
+  echo "$1 13-20 * * 1-5 cd $DIR && flock -n -E 75 /tmp/stockbot2000_trader_$2.lock ./venv/bin/python slot_trader.py --auto --mode $2 >> $DIR/logs/$3 2>&1; [ \$? -ne 75 ] || echo \"\$(date -u) skipped: the previous $2 run still holds its lock\" >> $DIR/logs/$3"
+}
+LINE="$(trader_line '*/5' SIMULATION slot_trader.log)"
 # SHADOW beside it: the same decisions and risk checks, nothing placed. Its
 # record is acceptance.py item 26 — LIVE should not be armed without it.
-LINE_SHADOW="2-59/5 13-20 * * 1-5 cd $DIR && ./venv/bin/python slot_trader.py --auto --mode SHADOW >> $DIR/logs/slot_trader_shadow.log 2>&1"
+LINE_SHADOW="$(trader_line '2-59/5' SHADOW slot_trader_shadow.log)"
 # LIVE: the real Robinhood Agentic account. Harmless until armed — it refuses
 # unless config/risk.yaml says execution_mode: LIVE and names the account, and
 # it halts (and alerts) if the Robinhood sign-in has expired.
-LINE_LIVE="4-59/5 13-20 * * 1-5 cd $DIR && ./venv/bin/python slot_trader.py --auto --mode LIVE >> $DIR/logs/slot_trader_live.log 2>&1"
+LINE_LIVE="$(trader_line '4-59/5' LIVE slot_trader_live.log)"
 # Control Center (Addendum D, N1). flock makes the per-minute line a no-op while
 # the server runs; if it dies, the next minute restarts it. Read-only page.
 LINE_CC="* * * * * cd $DIR && flock -n /tmp/stockbot2000_control_center.lock ./venv/bin/python monitor.py --serve --port 8787 >> $DIR/logs/control_center.log 2>&1"
@@ -77,6 +83,12 @@ case "${1:---status}" in
     # replaced schedules are removed first, so an old line never runs beside its successor
     crontab -l 2>/dev/null | grep -qF "$LINE_INTRADAY_OLD" && \
       crontab -l 2>/dev/null | grep -vF "$LINE_INTRADAY_OLD" | crontab - && echo "removed old: ${LINE_INTRADAY_OLD:0:40}..."
+    # a trader line without its lock (before 2026-12-17) is removed, then the loop below adds the locked one
+    for M in SIMULATION SHADOW LIVE; do
+      if crontab -l 2>/dev/null | grep -F "python slot_trader.py --auto --mode $M " | grep -qvF "flock"; then
+        crontab -l 2>/dev/null | grep -vF "python slot_trader.py --auto --mode $M " | crontab - && echo "removed old $M trader line"
+      fi
+    done
     for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_NIGHT" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LABREPORT" "$LINE_LOGROTATE"; do
       if crontab -l 2>/dev/null | grep -qF "$L"; then echo "already installed: ${L:0:60}..."; else
         (crontab -l 2>/dev/null; echo "$L") | crontab - && echo "installed: $L"; fi
