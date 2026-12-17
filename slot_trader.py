@@ -729,6 +729,13 @@ def _last_close(conn, symbol: str, entry_at: str) -> tuple:
     return float(r[1]), float(h or r[1]), r[0]
 
 
+def _expected_close(conn) -> str:
+    """The newest daily close the database should hold now: the session before today (New York). The daily run stores a
+    session's bar the next morning, so today's own close is never expected while the trader runs."""
+    import trading_calendar as tc
+    return str(tc.prev_session(datetime.now(qt.NY).date()))[:10]
+
+
 def _verdict(conn, cfg, slot, pos, price, high, strategy_exit: bool) -> dict:
     """Should this position be exited now? Ordinary slots: on the live quote (checked every 5 minutes). Owner slots with
     slots.close_basis_exits (owner 2026-12-09, "fix this"): stops, take-profits and time limits are judged on the latest
@@ -743,6 +750,13 @@ def _verdict(conn, cfg, slot, pos, price, high, strategy_exit: bool) -> dict:
         return stop_plans.check(plan, {"entry_price": entry, "atr": atr, "high_since_entry": high}, price, sessions,
                                 strategy_exit=strategy_exit)
     c_px, c_high, c_date = _last_close(conn, pos["symbol"], pos["at"])
+    if c_px is not None and price is not None and c_date < _expected_close(conn):
+        # The stored close is older than the last completed session (a failed or partial top-up, as on 12-16): judging
+        # on it would hold a position the market has already taken through its stop. Judge on the live price instead
+        # (team review 2026-12-16, P1.6).
+        v = stop_plans.check(plan, {"entry_price": entry, "atr": atr, "high_since_entry": high}, price, sessions,
+                             strategy_exit=strategy_exit)
+        return {**v, "reason": f"{v['reason']} (stored close {c_date} is stale: live price)"} if v["exit"] else v
     if c_px is not None:
         v = stop_plans.check(plan, {"entry_price": entry, "atr": atr, "high_since_entry": c_high}, c_px, sessions,
                              strategy_exit=strategy_exit)
@@ -940,6 +954,30 @@ def _has_table(conn, name: str) -> bool:
     return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 
 
+def data_not_ready(conn, cfg, mode: str) -> str | None:
+    """Why new entries must wait for data, or None: with freshness.gate_entries on (production), today's freshness check
+    (freshness.ready_today) has not run or failed. Alerts once per session in LIVE."""
+    if not ((cfg or {}).get("freshness") or {}).get("gate_entries"):
+        return None
+    import freshness
+    import notify
+    ok, why = freshness.ready_today(conn)
+    if ok:
+        return None
+    msg = f"no new entries: {why}"
+    try:
+        import killswitch as ks
+        ks.init(conn)
+        key = f"{_session(conn)}:{mode}:stale"
+        if not conn.execute("SELECT 1 FROM system_events WHERE kind='stale_data' AND detail=?", (key,)).fetchone():
+            ks.record_event(conn, "stale_data", key, "warning")
+            if mode == "LIVE":
+                notify.notify("Stockbot2000: no new buys today", f"{msg}. Stops and exits still run.")
+    except Exception as e:      # noqa: BLE001 — the alert must never stop the run
+        log.warning(f"stale-data alert failed: {type(e).__name__}: {e}")
+    return msg
+
+
 def trade(conn, cfg, mode: str, provider) -> list:
     """At the open: exits, then entries (I8)."""
     init(conn)
@@ -992,6 +1030,13 @@ def trade(conn, cfg, mode: str, provider) -> list:
     if wait:
         results.append({"slot": "-", "action": "NONE", "reason": wait, "status": "waiting"})
         return results                      # the hourly/20-minute entry retry picks it up after the delay
+    stale = data_not_ready(conn, cfg, mode)
+    if stale:
+        # Team review 2026-12-16, P1.6: on 12-16 the top-up stored the newest bar for 318 of ~13,000 tickers, the
+        # freshness gate failed, and everything downstream ran on the previous session's data anyway. No new buys
+        # until today's check passes; the stops and exits above have already run.
+        results.append({"slot": "-", "action": "NONE", "reason": stale, "status": "blocked"})
+        return results
 
     broker, engine = _build(conn, cfg, mode, provider)
     ok, diffs = reconcile(conn, broker, mode, cfg)

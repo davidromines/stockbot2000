@@ -236,11 +236,48 @@ def check(conn, cfg: dict, expected: str | None = None) -> Freshness:
         f.ok = False
         f.reason = (f"reference tickers missing the newest bar: "
                     f"{', '.join(f.missing_symbols)}")
+    elif (cov := coverage(conn, expected, cfg)) is not None and cov < float(
+            (cfg.get("freshness", {}) or {}).get("min_coverage", 0.95)):
+        # 2026-12-16: the reference ETFs were checked, but the top-up stored the newest bar for 318 of ~13,000 tickers.
+        f.ok = False
+        f.reason = f"only {cov:.0%} of the most-traded tickers have the {expected} bar"
     else:
         f.ok = True
         f.reason = f"current: {actual}, {f.lag_sessions} session(s) behind {expected}"
     _store(conn, f)
     return f
+
+
+def coverage(conn, expected: str, cfg: dict, n: int = 300) -> float | None:
+    """Share of the n most-traded tickers (by dollar volume on the last features date before `expected`) that hold the
+    `expected` bar. Primary-key and features_date index lookups only: no scan of prices. None when it cannot be
+    measured (no earlier features)."""
+    prev = conn.execute("SELECT MAX(date) FROM features WHERE date < ?", (expected,)).fetchone()[0]
+    if not prev:
+        return None
+    sample = [r[0] for r in conn.execute("SELECT ticker FROM features WHERE date=? AND dollar_volume_20 IS NOT NULL "
+                                         "ORDER BY dollar_volume_20 DESC LIMIT ?", (prev, n))]
+    if not sample:
+        return None
+    have = sum(1 for t in sample if conn.execute("SELECT 1 FROM prices WHERE ticker=? AND date=?",
+                                                 (t, expected)).fetchone())
+    return have / len(sample)
+
+
+def ready_today(conn, today: str | None = None) -> tuple:
+    """(ok, reason): has today's freshness check run and passed? New entries need it (slot_trader); stops and exits do
+    not. A day with no check (an outage before the daily run) is not ready."""
+    today = today or datetime.now(timezone.utc).date().isoformat()
+    try:
+        r = conn.execute("SELECT checked_at, ok, reason FROM freshness_log WHERE substr(checked_at,1,10)=? "
+                         "ORDER BY checked_at DESC LIMIT 1", (today,)).fetchone()
+    except Exception as e:      # noqa: BLE001 — no table means no check
+        if "no such table" in str(e):
+            return False, f"no freshness check has run today ({today})"
+        return False, f"freshness log unreadable ({type(e).__name__})"
+    if not r:
+        return False, f"no freshness check has run today ({today})"
+    return (bool(r[1]), "data current" if r[1] else f"today's freshness check failed: {r[2]}")
 
 
 def _store(conn, f: Freshness) -> None:

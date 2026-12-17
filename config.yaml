@@ -330,6 +330,11 @@ search:
 # current, and anything older means the top-up did not work.
 freshness:
   max_lag_sessions: 1
+  # Share of the 300 most-traded tickers that must hold the newest bar (2026-12-16: the reference ETFs were checked
+  # but the top-up stored the bar for 318 of ~13,000 tickers). slot_trader refuses new entries until today's check
+  # passes (freshness.ready_today); stops and exits still run.
+  min_coverage: 0.95
+  gate_entries: true             # off = entries ignore the freshness check (tests leave it off)
 
 # Phase 7, the strategy league. See docs/PHASES_7_11_STRATEGY_LEAGUE.md.
 league:

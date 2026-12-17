@@ -19,6 +19,7 @@ c = sqlite3.connect(":memory:")
 c.row_factory = sqlite3.Row
 c.execute("CREATE TABLE prices (ticker TEXT, date TEXT, open REAL, high REAL, low REAL, close REAL)")
 st.slots.genome_for = lambda conn, k, v: {}                    # no take-profit lookups beyond the stored plan
+st._expected_close = lambda conn: conn.execute("SELECT MAX(date) FROM prices").fetchone()[0] or ""   # stored = current
 plan = [{"type": "atr", "atr_multiple": 2.0}, {"type": "take_profit", "pct": 5.0}, {"type": "time", "max_hold_days": 20},
         {"type": "strategy"}]
 pos = {"slot_id": 2, "strategy_key": "paper:x", "version": 1, "symbol": "AAA", "price": 10.0, "atr": 0.5,
