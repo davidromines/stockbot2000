@@ -41,5 +41,13 @@ check("monthly reviews (24 months)", 23 <= r["reviews"] <= 25, r["reviews"])
 check("the screen that knows the future beats every eligible name equal-weighted", r["cagr"] > r["universe_cagr"],
       (r["cagr"], r["universe_cagr"]))
 
+# a held name the screen drops on a review (one factor missing) is still worth its price, never $0
+m2 = m.copy()
+ds = pd.Series(sorted(m2[m2["date"] >= "2019-01-01"]["date"].unique()))
+gap = ds.groupby(ds.dt.to_period("M")).min().iloc[12]          # a monthly review date, mid-run
+m2.loc[(m2["date"] == gap) & (m2["ticker"] >= "T30"), "fcf_to_price"] = np.nan
+r2 = cv.backtest(None, cfg, "published_four", "2019-01-01", "2020-12-31", df=m2, **cv.PUB_ARGS)
+check("a held name missing a factor is marked from the market (no fake crash)", r2["max_dd"] < 0.2, r2["max_dd"])
+
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

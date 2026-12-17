@@ -38,6 +38,7 @@ Usage:
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
+import json
 import logging
 
 import numpy as np
@@ -192,6 +193,25 @@ def add_mom_12_1(df: pd.DataFrame) -> pd.DataFrame:
                             tolerance=pd.Timedelta(days=10))
     out["mom_12_1"] = out["_c1"] / out["_c12"] - 1
     return out.drop(columns=["_c12", "_c1"])
+
+
+def _held_marks(conn, df: pd.DataFrame, tickers: list, dt) -> dict:
+    """The latest close on or before `dt` for held names the screen dropped today: from the prices table (no floors),
+    else the panel's own latest row for the name. A name with neither (no bar since it was bought) is left out."""
+    out = {}
+    day = str(pd.Timestamp(dt).date())
+    for t in tickers:
+        r = None
+        if conn is not None:
+            r = conn.execute("SELECT close FROM prices WHERE ticker=? AND date<=? AND close>0 ORDER BY date DESC LIMIT 1",
+                             (t, day)).fetchone()
+        if r:
+            out[t] = float(r[0])
+        else:
+            prev = df[(df["ticker"] == t) & (df["date"] <= dt)]
+            if len(prev):
+                out[t] = float(prev.sort_values("date")["close"].iloc[-1])
+    return out
 
 
 def _load_panel(conn, cfg, start: str, end: str) -> pd.DataFrame:
@@ -369,6 +389,11 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
         prev_px = px
 
         # mark to market before trading
+        # A held name absent from today's screened rows (a missing factor, or below the price / liquidity floors) is
+        # still held: price it from the market, never at zero (team review P3.2 found 76-88% fake drawdowns from that).
+        missing = [t for t in holdings if t not in px]
+        if missing:
+            px = {**px, **_held_marks(conn, df, missing, dt)}
         pos_val = sum(sh * px.get(t, 0.0) for t, sh in holdings.items())
         equity = cash + pos_val
 
@@ -497,9 +522,31 @@ def published_register(conn) -> dict:
     return er.get(conn, EXP_PUB)
 
 
+PUB_V2_REASON = ("v1's backtest valued a held name at $0 on any review where the screen dropped it (a factor missing, "
+                 "or below a floor): fake 76%/88% drawdowns. v2 marks held names from the market (conviction._held_marks). "
+                 "The fix was checked on 2010-2022 only. 2023-latest: v1's defective number was seen, so v2 is that "
+                 "window's SECOND look for this screen; read it with that in mind.")
+
+
+def published_register_v2(conn) -> dict:
+    """The corrected measurement, registered before its run (same hypothesis, pass rule and windows)."""
+    import experiment_registry as er
+    e = er.get(conn, EXP_PUB)
+    if e["version"] >= 2:
+        return e
+    spec = {k: v for k, v in json.loads(e["spec"]).items() if k != "hypothesis"}
+    spec["data_version"] += "; held names marked from the market"
+    er.new_version(conn, EXP_PUB, e["hypothesis"], "claude (team review 2026-12-16 P3.2, measurement fix)", spec,
+                   PUB_V2_REASON)
+    er.register(conn, EXP_PUB)
+    return er.get(conn, EXP_PUB)
+
+
 def published_run(conn, cfg) -> dict:
     import experiment_registry as er
     e = published_register(conn)
+    if e["status"] == er.COMPLETE and e["version"] < 2:
+        e = published_register_v2(conn)
     if e["status"] != er.REGISTERED:
         raise SystemExit(f"{EXP_PUB} is {e['status']}: the 2023-latest window has had its one look")
     er.start(conn, EXP_PUB)
@@ -525,7 +572,7 @@ def published_render(res: dict) -> str:
         L.append(f"| {w} | {v['cagr']:+.1%} | {v['universe_cagr']:+.1%} | {v['max_dd']:.0%} | {v['monthly_turnover']:.0%} "
                  f"| {v['trades']:,} | {'yes' if v['passes'] else 'no'} |")
     L += ["", f"**Verdict: {'PASS' if res['passes'] else 'FAIL'}** (prices to {res['end']}; survivors-only data, so both "
-              "columns are optimistic by about the same survivorship).", ""]
+              "columns are optimistic by about the same survivorship).", "", f"Version 2. {PUB_V2_REASON}", ""]
     return "\n".join(L)
 
 
