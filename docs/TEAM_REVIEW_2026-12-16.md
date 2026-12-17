@@ -8,6 +8,25 @@ test-results analyzer, code reviewer, data engineer, database optimizer), each g
 reading the code, docs, reports and the database (read-only) for themselves. None could change a file, the database or
 place an order. Claude merged their reports below and re-checked the headline claims directly (marked ✔).
 
+## Status 2026-12-17 (owner: "do all of this")
+
+| item | state |
+|---|---|
+| P1.1 stop sales pass the automatic kill switches; halt alerts | **built, live** (`execution._exit_may_pass`, `_alert_halt`; drawdown HALT alert) |
+| P1.2 exchange calendar (holidays, 13:00 early closes) | **built, live** (`trading_calendar.session_close`, `quotes.market_open`) |
+| P1.3 lock on the trader cron lines | **built, live** (per-mode `flock`, crontab reinstalled 12-17 04:00 UTC) |
+| P1.4 split repair | **built, run**: top-up replaces a re-adjusted history whole; 1,322 tickers restated 12-17 (SNDK, EMBJ, ...); SUPN flagged; splits table; market caps undo later splits; splits Yahoo left unadjusted are adjusted here |
+| P1.5 orders never lost or stuck | **built, live** (SUBMITTING first, no-id = UNKNOWN + lookup, CDNS cancelled at the next LIVE pass, exit sales retried up to 3x) |
+| P1.6 stale data blocks new entries | **built, live** (`freshness.gate_entries`, 95% coverage of the 300 most-traded tickers; stale closes not used for exits) |
+| P1.7 basket sizing capital / k | **built, live** |
+| P1.8 stop-plan edge cases, P1.10 drawdown net of deposits | not in the 12-17 list; open |
+| P1.9 nightly off-machine backup | **built**: `backup.py --push` in daily [10/10] from 12-17; + delisted prices, market caps, freshness log |
+| P2.1 honest record | **built, shadow** (`profit_rotation.honest`, table `rotation_honest`): 0 qualify on 12-17 |
+| P2.2 live replicas | **built**: opened by the nightly rotation from 12-17 (family `replica`) |
+| P2.3 sealed window for the holders | registered `sealed_holders_v1`; result below / in CLAUDE.md |
+| P3.1 slot 1 cash instead of PSQ | `ghm_cash_v1` **PASS** (report `reports/ghm_cash_2026-12-17.md`); live switch is the owner's call |
+| P3.2 published-factor basket | registered `published_basket_v1`; result in CLAUDE.md |
+
 ## Bottom line
 
 1. **No strategy shows an edge once open positions are counted.** The nightly profit rotation judges strategies on
