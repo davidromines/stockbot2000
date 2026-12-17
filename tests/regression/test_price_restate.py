@@ -146,6 +146,31 @@ try:
     check("BBB topped up as usual", c2.execute("SELECT MAX(date) FROM prices WHERE ticker='BBB'").fetchone()[0]
           == "2026-12-11")
     c2.close()
+    # --- a split the SOURCE left unadjusted (EMBJ: 4-for-1 on 2026-11-16, Yahoo's history still $78.73 -> $18.90) ------
+    def embj(ticker, period):
+        d = DATES if period == "max" else DATES[DATES >= DATES[-60]]
+        close = pd.Series([20.0 + i * 0.01 for i in range(len(DATES))], index=DATES).loc[d]
+        sd = pd.Timestamp("2026-11-16")
+        close = close.where(close.index >= sd, close * 4)           # unadjusted before the split
+        df = pd.DataFrame({"Open": close, "High": close, "Low": close, "Close": close, "Volume": 1000.0,
+                           "Dividends": 0.0, "Stock Splits": 0.0}, index=pd.DatetimeIndex(d, name="Date"))
+        df.loc[sd, ["Open", "High", "Low", "Close", "Volume"]] = float("nan")   # the event row carries no prices
+        df.loc[sd, "Stock Splits"] = 4.0
+        return df
+    c3 = storage.connect(os.path.join(tmp, "m3.db"))
+    storage.init_db(c3)
+    storage.record_symbols(c3, [{"ticker": "EMBJ", "security_type": "common_stock"}])
+    res = backfill.restate(c3, {"EMBJ": 4.0}, lambda b: raw_for(b, "max", embj))
+    pre = c3.execute("SELECT close FROM prices WHERE ticker='EMBJ' AND date='2026-11-13'").fetchone()[0]
+    post = c3.execute("SELECT close FROM prices WHERE ticker='EMBJ' AND date='2026-11-17'").fetchone()[0]
+    check("a split recorded from a row with no prices", c3.execute("SELECT ratio FROM splits WHERE ticker='EMBJ'")
+          .fetchone()[0] == 4.0)
+    check("the source's unadjusted split is adjusted here: continuous across it", abs(post / pre - 1) < 0.01, (pre, post))
+    vol = c3.execute("SELECT volume FROM prices WHERE ticker='EMBJ' AND date='2026-11-13'").fetchone()[0]
+    check("volume before it multiplied by the ratio", vol == 4000, vol)
+    r = backfill.basis_ratio(c3, "EMBJ", backfill._ingest(c3, backfill.reshape_to_long(embj("EMBJ", "3mo"), ["EMBJ"])))
+    check("the next window, fixed the same way, agrees with the stored bars (no restatement loop)", abs(r - 1) < 1e-9, r)
+    c3.close()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

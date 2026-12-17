@@ -289,6 +289,53 @@ def basis_ratio(conn, ticker: str, sub, n: int = 5) -> float | None:
     return statistics.median(r) if r else None
 
 
+UNADJUSTED_TOL = 0.26      # |log(prev close / close on the split) - log(ratio)| under this: the source did not adjust
+
+
+def fix_unadjusted(conn, df):
+    """Adjust the bars before a split the SOURCE left unadjusted. Yahoo records EMBJ's 4-for-1 split on 2026-11-16 but its
+    "adjusted" history still runs $78.73 -> $18.90 across it, so a re-fetch cannot repair it. For every recorded split
+    (splits table) inside the frame: when the last close before it over the first close on or after it is the split
+    ratio (within ~30%), the earlier bars are divided by the ratio (volume multiplied), as a source adjustment would.
+    A split the source did adjust shows a ratio near 1 and is left alone. Applied to every fetch before it is compared
+    or stored, so stored bars and later fetches agree."""
+    import math
+    import pandas as pd
+    if df is None or df.empty:
+        return df
+    try:
+        ev = conn.execute(f"SELECT ticker, date, ratio FROM splits WHERE ratio > 0 AND ratio != 1 AND ticker IN "
+                          f"({','.join('?' * df['ticker'].nunique())})", list(df["ticker"].unique())).fetchall()
+    except Exception:                                        # noqa: BLE001 — no splits table yet
+        return df
+    if not ev:
+        return df
+    df = df.copy()
+    d = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
+    for tk, day, r in ev:
+        mine = df["ticker"] == tk
+        before, after = mine & (d < str(day)[:10]), mine & (d >= str(day)[:10])
+        if not before.any() or not after.any():
+            continue
+        c0 = float(df.loc[before].sort_values("date")["close"].iloc[-1])
+        c1 = float(df.loc[after].sort_values("date")["close"].iloc[0])
+        if c0 > 0 and c1 > 0 and abs(math.log(c0 / c1) - math.log(float(r))) < UNADJUSTED_TOL:
+            for col in ("open", "high", "low", "close"):
+                if col in df.columns:
+                    df.loc[before, col] = df.loc[before, col] / float(r)
+            if "volume" in df.columns:
+                df.loc[before, "volume"] = df.loc[before, "volume"] * float(r)
+            log.info(f"  {tk}: the source left its {float(r):g}-for-1 split on {str(day)[:10]} unadjusted; adjusted here")
+    return df
+
+
+def _ingest(conn, long_df):
+    """A fetched long frame, ready to compare and store: split events recorded first (the event row can carry no prices
+    and would be dropped), rows without a close and in-progress bars dropped, splits the source left unadjusted fixed."""
+    record_splits(conn, long_df)
+    return fix_unadjusted(conn, completed_bars(long_df.dropna(subset=["close"])))
+
+
 def _replace_history(conn, ticker: str, sub, ratio: float | None) -> str:
     """Replace one ticker's stored bars with `sub` (its whole history as the source serves it now)."""
     from datetime import datetime, timezone
@@ -328,8 +375,7 @@ def restate(conn, ratios: dict, fetch, batch_size: int = 20) -> dict:
         raw = fetch(batch)
         long_df = reshape_to_long(raw, batch) if raw is not None else pd.DataFrame()
         if not long_df.empty:
-            long_df = completed_bars(long_df.dropna(subset=["close"]))
-            record_splits(conn, long_df)
+            long_df = _ingest(conn, long_df)
         for t in batch:
             sub = long_df[long_df["ticker"] == t] if not long_df.empty else None
             out[t] = _replace_history(conn, t, sub, ratios[t])
@@ -471,10 +517,8 @@ def run_backfill(config: dict, limit: int | None = None, retry_failed: bool = Fa
                 storage.mark_failed(conn, t, "no rows after reshape")
             failed += len(batch)
         else:
-            long_df = long_df.dropna(subset=["close"])
-            present = set(long_df["ticker"].unique())
-            long_df = completed_bars(long_df)
-            record_splits(conn, long_df)
+            present = set(long_df.dropna(subset=["close"])["ticker"].unique())
+            long_df = _ingest(conn, long_df)
 
             for ticker in batch:
                 if ticker not in present:
@@ -559,8 +603,7 @@ def check_adjustments(config: dict, period: str = "1y", tolerance: float = 0.02,
     for i, batch in enumerate(chunked(tickers, bcfg.get("batch_size", 50)), start=1):
         raw = fetch_batch(batch, period, "1d", *args)
         if raw is not None:
-            long_df = completed_bars(reshape_to_long(raw, batch).dropna(subset=["close"]))
-            record_splits(conn, long_df)            # additive: the split events this fetch saw
+            long_df = _ingest(conn, reshape_to_long(raw, batch))     # records the split events this fetch saw
             conn.commit()
             for t in batch:
                 sub = long_df[long_df["ticker"] == t] if not long_df.empty else None
