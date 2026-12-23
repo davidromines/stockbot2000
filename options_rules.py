@@ -308,6 +308,11 @@ def battery_strategies(conn, cfg, start="2020-01-01", end=None) -> dict:
     import options_lab as ol
     dates = ol.option_dates(conn, start, end)
     sigs = stock_signals_by_year(conn, cfg, dates)
+    # Only a stored chain can be traded (stored chains only): drop the candidates without one up front, or the walk
+    # looks up hundreds of thousands of absent chains a year. Same trades, minutes instead of hours.
+    have = {(d, sym) for d, sym in conn.execute("SELECT DISTINCT date, symbol FROM option_quotes")}
+    sigs = {d: [c for c in v if (d, c[0]) in have] for d, v in sigs.items()}
+    log.info(f"stock-signal candidates with a stored chain: {sum(len(v) for v in sigs.values()):,}")
     out = {}
     od.FETCH = False                                         # stored chains only: no downloads, comparable universes
     try:
