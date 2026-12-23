@@ -74,6 +74,28 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
+### 2026-12-23 (later) — Stage AF built (market regime engine, shadow); nightly run fixed; START HERE
+
+Owner: "go ahead and build this" (the regime plan's stages 1-4 and the three open items).
+- **AF1-AF2 `market_regime.py`:** FRED VIXCLS, BAA10Y (HY OAS on FRED has only 3 years), T10Y3M, ICSA, NFCI into
+  `rates`, used after their publication lag; table `market_regime` from 2006 (5,275 sessions): GHM phase, 8 +1/-1
+  signals, equal-weight score, label. Daily [4a] (`--load --build --start 90d --shadow`); one line in the phone caption.
+  SPY's next month was +1.1% in risk-off vs +0.9% in risk-on, twice as volatile: the readings flag danger, not returns.
+- **AF3 `regime_map.py`, `regime_map_v1` COMPLETE** (`reports/regime_map_2026-12-23.md`): 15 strategies, both halves
+  must agree. Five fundamental styles (FCF yield, quality ROA, value, debt reduction, earnings surprise) earn MORE per
+  trade on Bear / risk-off entries (e.g. FCF +9.0% / +7.6% vs +1.9% / +1.8% in Bull) and less (still positive) in Bull;
+  no strategy is consistently worse in Bear; momentum, reversal, low-vol, Bollinger, RSI: no preference; slot 2's holder
+  avoids Bull. Survivors-only data: bear-market entries are where dead companies are missing, so the effect is likely
+  overstated (next check: the same map with the synthetic dead companies).
+- **AF4 shadow** (`market_regime.shadow`, table `regime_shadow`): per live slot 1.25x favored / 0.75x avoided / 1.0x,
+  and the book's volatility size (median / today's vol, 0.5-1.5). Blocks nothing. 12-21: slot 2 0.75x, book 0.52x.
+  Review after 60 sessions (~2027-03-23), then the owner decides (AF5).
+- **Nightly run:** the 6-20 h options step was one DoltHub request per candidate chain; the paper step now reads stored
+  chains only (`options_data.FETCH`). The 12-23 run took 1 h 04 min.
+- **Value Fund $1.15:** accounting added the engine's uncharged costs instead of subtracting them (double count once the
+  fund closed trades on 12-21); fixed: 0 ACCOUNTING_PROBLEM.
+- **Honest rotation buffer:** a holder keeps its slot down to 0.9 x the luck bar; a newcomer needs the full bar.
+
 ### 2026-12-23 — market review actioned (owner "go" on all 8); fundamentals coverage fixed; START HERE
 
 Review: `docs/MARKET_REVIEW_2026-12-23.md`. Regime plan (Stage AF, planned): `docs/MARKET_REGIME_PLAN.md`.
