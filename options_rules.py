@@ -289,11 +289,25 @@ def _stats(conn, name: str) -> dict:
     return out
 
 
+def stock_signals_by_year(conn, cfg, dates: list) -> dict:
+    """options_lab.stock_signals one calendar year at a time (each with 400 days of look-back): all of 2020-2026 at once
+    loads every stock's indicators together and passed the 6 GB cap (killed, 2026-12-23)."""
+    import options_lab as ol
+    out = {}
+    for y in sorted({d[:4] for d in dates}):
+        ys = [d for d in dates if d[:4] == y]
+        look = (dt.date.fromisoformat(ys[0]) - dt.timedelta(days=400)).isoformat()
+        part = ol.stock_signals(conn, cfg, look, ys[-1])
+        out.update({d: v for d, v in part.items() if d[:4] == y})
+        log.info(f"stock signals {y}: {sum(len(v) for d, v in part.items() if d[:4] == y)}")
+    return out
+
+
 def battery_strategies(conn, cfg, start="2020-01-01", end=None) -> dict:
     import options_data as od
     import options_lab as ol
     dates = ol.option_dates(conn, start, end)
-    sigs = ol.stock_signals(conn, cfg, dates[0], dates[-1])
+    sigs = stock_signals_by_year(conn, cfg, dates)
     out = {}
     od.FETCH = False                                         # stored chains only: no downloads, comparable universes
     try:
@@ -347,7 +361,9 @@ def run(conn, cfg) -> dict:
     if e["status"] != er.REGISTERED:
         raise SystemExit(f"{EXP} is {e['status']}")
     er.start(conn, EXP)
-    res = {"accuracy": battery_accuracy(conn), "strategies": battery_strategies(conn, cfg)}
+    acc = battery_accuracy(conn)
+    log.info(f"battery A done: {json.dumps(acc, default=str)[:400]}")
+    res = {"accuracy": acc, "strategies": battery_strategies(conn, cfg)}
     n = sum(1 for r in res["strategies"].values() if r.get("passes"))
     er.complete(conn, EXP, res, f"{n} of {len(res['strategies'])} strategy specs pass")
     return res
