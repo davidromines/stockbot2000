@@ -273,13 +273,17 @@ def _leg(q: dict) -> dict:
             "hs": (q["ask"] - q["bid"]) / (q["ask"] + q["bid"])}
 
 
-def pick(conn, symbol: str, date: str, legs: str, dte: tuple, s: dict, delta: float | None = None) -> list | None:
+def pick(conn, symbol: str, date: str, legs: str, dte: tuple, s: dict, delta: float | None = None,
+         spec: dict | None = None) -> list | None:
     """Contracts at the money: legs 'C' (call), 'P' (put), 'S' (straddle),
     'IC' (iron condor), 'CS' (short strangle), 'BCS' (bull call spread),
     'BPS' (bear put spread). Returns leg dicts; short legs have short=True set.
     `delta` moves a single call or put off the money to that absolute delta; None is at the money."""
     rows = [r for r in od.chain(conn, symbol, date) if r["delta"] is not None]
     lo, hi, tgt = dte
+    if legs in ("CBE", "BCSR", "PCSR"):
+        import options_rules
+        return options_rules.pick_formula(rows, symbol, date, legs, dte, s, spec or {}, spot(conn, symbol, date))
     exps = sorted({r["expiration"] for r in rows if lo <= _days(date, r["expiration"]) <= hi},
                   key=lambda e: (not _monthly(e), abs(_days(date, e) - tgt)))
     for exp in exps:
@@ -959,6 +963,14 @@ SIGNAL_FNS = {"iv_cheap": sig_iv_cheap, "iv_rise": sig_iv_rise, "earnings": sig_
               "oversold_call": sig_oversold_call, "insider_call": sig_insider_call}
 
 
+def _cheap_move(conn, date, p, s, state):
+    import options_rules
+    return options_rules.sig_cheap_move(conn, date, p, s, state)
+
+
+SIGNAL_FNS["cheap_move"] = _cheap_move
+
+
 def run(conn, cfg: dict, name: str, dates: list, mode: str = "BACKTEST", signals: dict | None = None,
         spec: dict | None = None) -> int:
     """Walk `dates`: close what is due, then open today's signals. Same code for backtest and paper.
@@ -998,6 +1010,9 @@ def run(conn, cfg: dict, name: str, dates: list, mode: str = "BACKTEST", signals
             if not due:
                 if _days(op, d) >= p["hold"] * 7 // 5:
                     due = "holding limit"
+                elif p.get("exit_dte") and _days(d, exp) <= int(p["exit_dte"]):
+                    # options_rules: time decay ~ premium / (2 x days left) accelerates as expiry nears
+                    due = f"{int(p['exit_dte'])} days to expiry (theta)"
                 elif _days(d, exp) <= 7:
                     due = "a week to expiry"
             if d >= exp:
@@ -1029,7 +1044,7 @@ def run(conn, cfg: dict, name: str, dates: list, mode: str = "BACKTEST", signals
         for sym, why in cands:
             if sym in held or n_today >= p.get("per_day", 99):
                 continue
-            legs = pick(conn, sym, d, p["legs"], p["dte"], s, p.get("delta"))
+            legs = pick(conn, sym, d, p["legs"], p["dte"], s, p.get("delta"), spec=p)
             if not legs:
                 continue
             if is_credit:
