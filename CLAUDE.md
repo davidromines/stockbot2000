@@ -74,6 +74,27 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
+### 2026-12-23 — market review actioned (owner "go" on all 8); fundamentals coverage fixed; START HERE
+
+Review: `docs/MARKET_REVIEW_2026-12-23.md`. Regime plan (Stage AF, planned): `docs/MARKET_REGIME_PLAN.md`.
+- **Nightly run:** the options steps (6-20 h) moved after the backup with time caps (20 / 60 min); restatement and the
+  profit rotation now run right after the pair funds. No new candidates: [9d] templates, [9d2] paper-track-every-idea,
+  [9e] discovery, [9f] factory pipeline and the 22:30 night pipeline line retired (#8).
+- **Slots:** slot 1 Nasdaq GHM $25, holds cash in the down state (`slots.pair_cash_when_down`); slot 3 the factor basket
+  (`paper:589c667aa545`, 10 names equal weight, $25, 10x ATR stop) pinned; slots 2, 4, 5, 6 the profit rotation by the
+  **honest rule from 12-24** (open positions marked, >= 20 dates, luck bar; 12-21: slots 2 and 5 qualify, 4 and 6 do
+  not and will be released); `slots.capital_by_slot` {1: 25, 3: 25}. Single-holding slots size k = 1 (the 12-17 basket
+  fix had sized them as 4-name baskets) and `_resize` lifts an under-allocated one (slot 1 $13 -> $25 at the first
+  10:00 pass).
+- **Buys at 10:00 ET** (`entry_time_v1` PASS: 142 live buys, the 10:00 price 0.74% below the fill, t 7.2); sells and
+  stops still from the open (selling at 10:00 was 0.61% worse).
+- **Funding rule** registered (`funding_rule_v1`, `docs/FUNDING_RULE.md`): 60 sessions from 12-24, net > 0 and drawdown
+  < 15%, then add at most the account's value.
+- **Fundamentals coverage (owner: "fix it"):** since 2026-09 the daily incremental `value_metrics --since` blanked the
+  F-score for ~95% of recent filings (no prior filing in the window); and 10-Q cash flow is year-to-date only, so Q2/Q3
+  filings never had free-cash-flow yield. Fixed (seeded prior filing; YTD annualised x4/3, x2; the F-score's cash tests
+  on one annual scale) and the fundamentals rebuilt (see below).
+
 ### 2026-12-17 — team review P1-P3 built and run (owner: "do all of this"); START HERE
 
 Status table: `docs/TEAM_REVIEW_2026-12-16.md` (top). All on main, suite 205 pass (4 need the real DB, pass on main).
