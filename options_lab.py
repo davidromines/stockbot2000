@@ -1164,7 +1164,15 @@ def mark(conn, cfg: dict, name: str, date: str) -> dict:
 
 
 def step(conn, cfg: dict) -> dict:
-    """Paper: walk every open option fund over the option dates it has not seen yet."""
+    """Paper: walk every open option fund over the option dates it has not seen yet, on STORED chains only."""
+    od.FETCH = False
+    try:
+        return _step(conn, cfg)
+    finally:
+        od.FETCH = True
+
+
+def _step(conn, cfg: dict) -> dict:
     open_funds(conn, cfg)
     out = {}
     for name, started, in conn.execute("SELECT name, started_on FROM option_funds WHERE status='open'").fetchall():

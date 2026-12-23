@@ -110,10 +110,17 @@ def store_chain(conn, symbol: str, date: str, rows: list) -> None:
     conn.commit()
 
 
+# The paper step reads stored chains only (options_lab.step sets this False for its duration): every candidate of the
+# stock-signal books used to fetch its chain from DoltHub one request at a time, which made the step take 6-20 hours on a
+# day with new dates (found 2026-12-23). The daily options stage ([11] options_data --daily) stores the chains; a backtest
+# still fetches what it lacks.
+FETCH = True
+
+
 def chain(conn, symbol: str, date: str) -> list:
-    """The option chain for `symbol` on `date` (dicts), from the local store or fetched once."""
+    """The option chain for `symbol` on `date` (dicts), from the local store, or fetched once while FETCH is on."""
     init(conn)
-    if not _done(conn, "chain", symbol, date):
+    if FETCH and not _done(conn, "chain", symbol, date):
         store_chain(conn, symbol, date, fetch_chain(symbol, date))
     cur = conn.execute("SELECT date, symbol, expiration, strike, cp, bid, ask, iv, delta FROM option_quotes "
                        "WHERE symbol=? AND date=?", (symbol, date))
