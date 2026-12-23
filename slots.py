@@ -268,7 +268,7 @@ def genome_for(conn, key: str, version: int) -> dict | None:
     """
     g = None
     if key.startswith("pair:"):
-        return {"pair": key.split(":", 1)[1], "risk": pair_risk(), "exit": "switch when the fund switches"}
+        return {"pair": key.split(":", 1)[1], "risk": pair_risk(), "exit": "switch when the fund switches", "k": 1}
     if key.startswith("option:"):
         # Stage R: options strategies are bounded by their own expiry and time stop;
         # options_live.py handles P&L-based exits. The option_expiry stop type tells
@@ -288,7 +288,7 @@ def genome_for(conn, key: str, version: int) -> dict | None:
         # top-ranked current holding, with a price stop the fund itself does
         # NOT use (a slot must have one, §15), and sells when the fund does.
         return {"value": key.split(":", 1)[1], "risk": pair_risk("value_risk"),
-                "exit": "sell when the fund sells it"}
+                "exit": "sell when the fund sells it", "k": 1}
     if key.startswith("crypto:"):
         # Stage K5: a crypto trend fund's slot mirrors the fund's holding
         # (crypto_slot_trader.py); its price stop is the fund's own ATR stop,

@@ -37,5 +37,44 @@ state["leg"] = "QQQ"
 cands, exits = st._pair_signals(c, CASH, {"pair": "nasdaq_ghm"})
 check("up state: QQQ, the inverse leg an exit", list(cands["ticker"]) == ["QQQ"] and exits == {"PSQ"})
 
+# --- slot 1 raised to $25 while it holds $12.50 of QQQ: resize in the entry pass ---------------------------------------
+import quotes as qt
+d = sqlite3.connect(":memory:")
+d.row_factory = sqlite3.Row
+d.execute("CREATE TABLE prices (ticker TEXT, date TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL, source TEXT)")
+d.execute("CREATE TABLE features (ticker TEXT, date TEXT, atr_14 REAL, dollar_volume_20 REAL)")
+d.execute("CREATE TABLE fundamentals (ticker TEXT, filed TEXT, market_cap REAL)")
+d.execute("CREATE TABLE risk_metrics (ticker TEXT, date TEXT, beta REAL, ivol REAL, alpha REAL)")
+for dd in ("2026-12-21", "2026-12-22"):
+    d.execute("INSERT INTO prices VALUES ('SPY', ?, 1,1,1,1,1,'t')", (dd,))
+d.execute("INSERT INTO features VALUES ('QQQ', '2026-12-22', 10.0, 5e9)")
+d.execute("INSERT INTO fundamentals VALUES ('QQQ', '2026-01-01', 3e11)")
+d.execute("INSERT INTO risk_metrics VALUES ('QQQ', '2026-11-30', 1.0, 0.2, 0)")
+st.init(d)
+d.execute("INSERT INTO slot_assignments (at, slot_id, action, strategy_key, version, capital_usd, mode, reason) "
+          "VALUES ('2026-12-10T00:00:00', 1, 'ASSIGN', 'pair:nasdaq_ghm', 1, 12.5, 'SIMULATION', 't')")
+d.commit()
+G1 = {"pair": "nasdaq_ghm", "risk": {"stop_atr_multiple": 10.0}, "exit": "switch", "k": 1}
+_gf = slots.genome_for
+slots.genome_for = lambda conn, k, v: G1
+state["leg"] = "QQQ"
+B = {"slots": {"basket": {"k": 4, "weighting": "inverse_vol", "min_dollars": 1.0, "modes": ["SIMULATION"]},
+               "pinned": [{"slot": 1, "key": "pair:nasdaq_ghm", "version": 1}]}}
+_sess = st._session
+st._session = lambda conn: "2026-12-10"          # the lot was bought on an earlier session (as slot 1's QQQ on 12-10)
+r = st.trade(d, B, "SIMULATION", qt.FixedQuotes({"QQQ": 600.0}, conn=d))
+st._session = _sess
+val = lambda: sum(float(p["quantity"]) * float(p["price"]) for p in st.positions_list(d, "SIMULATION"))   # noqa: E731
+check("a single-ETF slot buys its whole capital (k = 1), not a quarter", abs(val() - 12.5) < 0.05, (val(), r))
+B["slots"]["capital_by_slot"] = {1: 25.0}
+r = st.trade(d, B, "SIMULATION", qt.FixedQuotes({"QQQ": 600.0}, conn=d))
+acts = [(x["action"], x.get("symbol")) for x in r if x["action"] in ("BUY", "CLOSE") and x["status"] == "filled"]
+check("raised to $25: the $12.50 lot is sold and $25 bought in one pass", acts == [("CLOSE", "QQQ"), ("BUY", "QQQ")]
+      and abs(val() - 25.0) < 0.05 and len(st.positions_list(d, "SIMULATION")) == 1, (acts, val()))
+r = st.trade(d, B, "SIMULATION", qt.FixedQuotes({"QQQ": 600.0}, conn=d))
+check("at its capital: nothing more", abs(val() - 25.0) < 0.05
+      and not [x for x in r if x["action"] in ("BUY", "CLOSE") and x["status"] == "filled"], r)
+slots.genome_for = _gf
+
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

@@ -1155,6 +1155,29 @@ def trade(conn, cfg, mode: str, provider) -> list:
     return results
 
 
+RESIZE_BELOW = 0.75
+
+
+def _resize(conn, cfg, mode, provider, engine, ok, slot, h, mine, k, cands, results) -> str | None:
+    """A one-holding owner slot (the Nasdaq slot) whose position is worth under slots.resize_below (0.75) of its capital
+    and is still what the slot should hold: sell the lot here, so the entry pass below buys the full capital in one new
+    lot (market review 2026-12-23 #5: slot 1 raised to $25 while holding $13 of QQQ). Same pass, same price: the cost is
+    the spread. Returns the symbol sold, or None."""
+    if k != 1 or len(mine) != 1 or int(slot) not in slots.owner_slots(cfg) or not ok:
+        return None
+    pos = mine[0]
+    if str(pos["symbol"]) not in {str(t) for t in cands["ticker"]} if len(cands) else True:
+        return None
+    px = provider.get(pos["symbol"])
+    px = float(px.get("price") if isinstance(px, dict) else px) if px else None
+    below = float(((cfg or {}).get("slots") or {}).get("resize_below") or RESIZE_BELOW)
+    if not px or float(pos["quantity"]) * px >= below * float(h["capital_usd"]):
+        return None
+    before = len(results)
+    _exit(conn, engine, mode, slot, pos, f"resize to the slot's ${float(h['capital_usd']):.2f}", ok, results)
+    return pos["symbol"] if results[before:] and results[-1].get("status") in ("filled", "partially_filled") else None
+
+
 def _slot_k(bk: dict, g: dict | None) -> int:
     """Names a slot's basket holds: the strategy's own k (the factor basket: its fund's 10, as tested), else slots.basket.k."""
     return int((g or {}).get("k") or bk["k"])
@@ -1186,6 +1209,10 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
             continue
         mine = in_slot.get(slot, [])
         k = _slot_k(bk, cands_by_slot[slot][1])
+        rs_ = _resize(conn, cfg, mode, provider, engine, ok, slot, h, mine, k, cands_by_slot[slot][0], results)
+        if rs_:
+            mine = []
+            taken.discard(rs_)
         need = k - len(mine)
         if need <= 0:
             continue
