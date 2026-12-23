@@ -679,3 +679,16 @@ honest test would be a forward paper fund of the 33 names from today, compared w
 **Assessment.** Not about trading.
 
 **Adopted.** Nothing.
+
+## 2026-12-23 #23 — Owner: option rules of thumb (expected move IV/16 etc., straddle/0.8, breakevens, time value, spread max loss/profit, rough theta)
+
+**What it is.** Standard option arithmetic: expected moves from implied volatility, the straddle as a 1-SD gauge,
+breakevens, time value, spread payoffs, a rough ATM theta.
+
+**Tested** (`options_rules_v1`, `reports/options_rules_2026-12-23.md`). Accurate on our data (divisors within 0.8%,
+straddle/0.8 = the implied 1 SD, rough theta 0.90 of the chains'); typical moves are smaller than implied but jumps make
+realised variance larger than implied at daily and weekly horizons. As contract-choice rules: 0 of 9 strategies pass.
+The one positive is the theta exit on longer-dated ATM signal calls (+3.5%/trade, both halves positive, t 0.81).
+
+**Adopted.** The rules as functions (`options_rules.py`) and the theta exit (`exit_dte`) in the engine; nothing trades
+(options remain off, and the account has no options approval).

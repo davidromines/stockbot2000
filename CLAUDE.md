@@ -74,6 +74,21 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
+### 2026-12-23 (night) — option rules of thumb tested: accurate, but no strategy built on them passes
+
+Owner: "Can these help our options strategies? Build these and run them through a full test battery and back test."
+`options_rules.py`, registered `options_rules_v1` (COMPLETE), report `reports/options_rules_2026-12-23.md`.
+- **Accuracy:** IV/16, /7.21, /3.46 within 0.8% of the exact roots; straddle / 0.8 = the implied 1-SD move (median
+  ratio 1.000 on 9,236 chains); rough ATM theta = 0.90 of the chains' theta (0.96 at 7-14 days, 0.86 at 31-60).
+  On 105,328 stock-dates 71-74% of moves stayed inside the IV move (normal: 68%) — typical moves are smaller than
+  implied — but jumps make realised variance 1.18x (daily) / 1.37x (weekly) implied; monthly 0.93x.
+- **Strategies (stored chains, ask in / bid out; 0 of 9 pass):** stock-signal ATM call -2.9%/trade; chosen by
+  breakeven (within half the expected move, least time decay) -3.5% (median -6.4% vs -46%: steadier, not better);
+  breakeven + sell at 21 days left -1.5%; **ATM call, 45-75-day expiry, sold at 21 days left +3.5%/trade, positive
+  in both halves (+1.6% / +4.6%) but t 0.81** (the only positive: a lead, not a pass); cheap-move straddles -5.8% (IV/HV
+  straddle baseline -12.0%); debit spreads 1.5:1 -14.7%; put credit spreads max loss 2x credit -40.8%.
+- options_lab gained the CBE / BCSR / PCSR legs, exit_dte (theta exit) and the cheap_move signal; paper books unchanged.
+
 ### 2026-12-23 (later) — Stage AF built (market regime engine, shadow); nightly run fixed; START HERE
 
 Owner: "go ahead and build this" (the regime plan's stages 1-4 and the three open items).
