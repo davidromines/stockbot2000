@@ -358,9 +358,12 @@ def register(conn) -> dict:
 def run(conn, cfg) -> dict:
     import experiment_registry as er
     e = register(conn)
-    if e["status"] != er.REGISTERED:
+    if e["status"] == er.REGISTERED:
+        er.start(conn, EXP)
+    elif e["status"] == er.RUNNING:
+        log.info(f"{EXP} resumes (a run started on the registered spec ended before attaching results)")
+    else:
         raise SystemExit(f"{EXP} is {e['status']}")
-    er.start(conn, EXP)
     acc = battery_accuracy(conn)
     log.info(f"battery A done: {json.dumps(acc, default=str)[:400]}")
     res = {"accuracy": acc, "strategies": battery_strategies(conn, cfg)}
