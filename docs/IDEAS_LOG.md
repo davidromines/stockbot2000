@@ -650,3 +650,32 @@ covered 30 of 9,625 reports.
 **Adopted.** Nothing. The missing input is analyst-consensus estimates (what the market expects), which the project
 does not have historically.
 
+
+## 2026-12-23 #20 — "Send this viral article to your GPT and find your AI money opportunity" (@JJBondBuilds, Chinese, read in the browser pane)
+
+**What it is.** A prompt asking a chat model to read a ~10M-view article ("How people will make money with AI in 2027",
+@dravenip) and pick three side businesses that fit the reader's skills, then a 7-day plan to a first sale.
+
+**Assessment.** Career and side-business advice; nothing about markets, signals or risk. A reply calls it attention
+arbitrage, which fits.
+
+**Adopted.** Nothing.
+
+## 2026-12-23 #21 — "JPMorgan's 2027 stock list" / "JPMorgan's 33 Value Picks, Explained" (@PathOfMen_ quoting @TheFinanceGuyyy, 4 images)
+
+**What it is.** A promotional quote of four images listing 33 "value picks" attributed to JPMorgan. No link to a JPMorgan
+publication; top replies say it is chat-model output and paid promotion.
+
+**Assessment.** Unverified source and a one-off discretionary list: it has no history, so it cannot be backtested, and
+"value picks" is what our own published-factor basket (published_basket_v1, PASS 12-17) already selects by rule. The only
+honest test would be a forward paper fund of the 33 names from today, compared with the factor basket.
+
+**Adopted.** Nothing yet. Can be paper-tracked as a 33-name basket if the owner wants (owner rule: paper-track ideas).
+
+## 2026-12-23 #22 — "5 ways to make money with AI in 2027" (@loic_2002 article teaser)
+
+**What it is.** Building apps, content and videos with AI, with a prompt to turn the article into 30 daily tasks.
+
+**Assessment.** Not about trading.
+
+**Adopted.** Nothing.
