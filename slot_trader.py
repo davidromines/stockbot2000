@@ -467,10 +467,14 @@ def entry_wait(cfg: dict, now: datetime | None = None) -> str | None:
     sessions whose ordinal day is even, medium-term ENTRIES wait until `delay_until` New York time; odd sessions buy at
     the open as before. Exits and stops are never delayed. Returns the reason to wait, or None."""
     et = ((cfg or {}).get("slots") or {}).get("entry_timing") or {}
-    if not et.get("experiment"):
-        return None
     ny = now or _ny_now()
     until = str(et.get("delay_until", "10:00"))
+    if et.get("delay_all") and ny.strftime("%H:%M") < until:
+        # entry_time_v1 PASS (market review 2026-12-23 #7): live buys at ~09:35 filled 0.74% above the 10:00 price on
+        # average (142 buys, 37 days, t 7.2); sells at the open did better than at 10:00, so only entries wait.
+        return f"entries wait until {until} ET (entry_time_v1)"
+    if not et.get("experiment"):
+        return None
     if ny.date().toordinal() % 2 == 0 and ny.strftime("%H:%M") < until:
         return f"entry-timing experiment: entries wait until {until} ET on even sessions"
     return None
@@ -1372,6 +1376,11 @@ def main(argv=None) -> int:
                     and not str(h_["strategy_key"]).startswith("intraday:")]
             age = (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 60
             retry = bool(idle) and age >= int(slots.settings(cfg).get("entry_retry_minutes", 60))
+            et_ = (cfg.get("slots") or {}).get("entry_timing") or {}
+            until_ = str(et_.get("delay_until", "10:00"))
+            if et_.get("delay_all") and _ny_now().strftime("%H:%M") >= until_ and \
+                    datetime.fromisoformat(last).astimezone(qt.NY).strftime("%H:%M") < until_:
+                retry = True                 # the first pass after the entry delay: the waiting buys go in now
         if last and not (changed and changed > last) and not retry:
             args.monitor = True
         else:

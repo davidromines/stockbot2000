@@ -1002,6 +1002,64 @@ def ghm_cash_render(rs: list) -> str:
     return "\n".join(L)
 
 
+# --- entry_time_v1: buy at 10:00 ET instead of the open? (market review 2026-12-23 #7) ----------------------------------
+#
+# Live orders go in at the first pass after the open (~09:35 ET), where fills measured ~0.4% worse than the open price
+# (audit D2, inconclusive). Registered before the run: every filled LIVE order with stored minute bars that morning,
+# its fill against the 10:00 ET price (the open of the 10:00 bar, else the nearest bar up to 10:05). Buys: saving =
+# (fill - price at 10:00) / fill; sells: saving = (price at 10:00 - fill) / fill. Passes iff the mean buy saving is > 0
+# with a date-clustered t >= 2 over >= 100 buys; sells reported beside it, deciding nothing.
+EXP_ENTRY = "entry_time_v1"
+
+
+def entry_time_register(conn) -> None:
+    import experiment_registry as er
+    try:
+        er.get(conn, EXP_ENTRY)
+        return
+    except er.RegistryError:
+        pass
+    spec = {"primary_metric": "mean (fill - 10:00 ET price) / fill on LIVE buys", "universe": "every filled LIVE order "
+            "with stored minute bars that day", "entry_rule": "the 10:00 ET minute bar's open (nearest bar to 10:05)",
+            "exit_rule": "sells reported the same way, deciding nothing", "holding_period": "n/a",
+            "cost_assumptions": "actual fills", "evaluation_period": "2026-09-24 to the newest minute bar",
+            "data_version": "minute_bars 2026-12-23", "stopping_rule": "one run", "sample_size": ">= 100 buys",
+            "holdout_policy": "none", "pass_rule": "mean buy saving > 0 AND date-clustered t >= 2 over >= 100 buys"}
+    er.create(conn, EXP_ENTRY, "Buying at 10:00 ET instead of at the open gets cheaper fills on the live account's buys.",
+              "claude (market review 2026-12-23 #7)", spec)
+    er.register(conn, EXP_ENTRY)
+
+
+def entry_time_run(conn) -> dict:
+    import forward_stats as fs
+    rows = conn.execute("SELECT symbol, side, created_at, avg_fill_price FROM orders WHERE mode='LIVE' AND "
+                        "state='FILLED' AND avg_fill_price > 0").fetchall()
+    out = {"BUY": ([], []), "SELL": ([], [])}
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    for sym, side, at, px in rows:
+        day = _dt.fromisoformat(str(at).replace("Z", "+00:00")).astimezone(ny).date().isoformat()
+        r = conn.execute("SELECT open FROM minute_bars WHERE ticker=? AND ts >= ? AND ts <= ? ORDER BY ts LIMIT 1",
+                         (sym, f"{day} 10:00", f"{day} 10:05")).fetchone()
+        if not r or not r[0] or side not in out:
+            continue
+        p10, fill = float(r[0]), float(px)
+        out[side][0].append((fill - p10) / fill if side == "BUY" else (p10 - fill) / fill)
+        out[side][1].append(day)
+    res = {}
+    for side, (x, d) in out.items():
+        if len(x) > 2:
+            cs = fs.cluster_stats(np.asarray(x), np.asarray(d))
+            res[side] = {"n": len(x), "dates": cs["clusters"], "mean": float(np.mean(x)), "t": cs["t"],
+                         "share_cheaper": float(np.mean(np.asarray(x) > 0))}
+        else:
+            res[side] = {"n": len(x)}
+    b = res.get("BUY") or {}
+    res["passes"] = bool(b.get("n", 0) >= 100 and b.get("mean", 0) > 0 and (b.get("t") or 0) >= 2)
+    return res
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for f in ("register", "run", "report", "write"):
@@ -1009,12 +1067,22 @@ def main(argv=None) -> int:
     ap.add_argument("--slots", action="store_true", help="slot_stops_v1 instead (with --register / --run / --report)")
     ap.add_argument("--wide", action="store_true", help="slot_stops_wide_v1 instead (with --run / --report / --write)")
     ap.add_argument("--ghm-cash", action="store_true", help=f"{EXP_GHMCASH} (with --register / --run / --write)")
+    ap.add_argument("--entry-time", action="store_true", help=f"{EXP_ENTRY} (with --run)")
     a = ap.parse_args(argv)
     cfg = load_config()
     runtime.be_nice()
     import sqlite3
     conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
     conn.row_factory = sqlite3.Row
+    if a.entry_time:
+        import experiment_registry as er
+        entry_time_register(conn)
+        if a.run and er.get(conn, EXP_ENTRY)["status"] == er.REGISTERED:
+            er.start(conn, EXP_ENTRY)
+            res = entry_time_run(conn)
+            print(json.dumps(res, indent=2))
+            er.complete(conn, EXP_ENTRY, res, "PASS" if res["passes"] else "FAIL")
+        return 0
     if a.ghm_cash:
         import experiment_registry as er
         ghm_cash_register(conn)

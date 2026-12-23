@@ -502,6 +502,9 @@ slots:
   entry_timing:
     experiment: false
     delay_until: "10:00"
+    # entry_time_v1 PASS (market review 2026-12-23 #7, owner "go"): every session, medium-term BUYS wait until
+    # delay_until; stops, exits and sells still run from the open.
+    delay_all: true
   # A pair-fund slot (bull/bear ETF switching) holds the ETF the fund holds and
   # sells it when the fund switches. The fund's forward record has NO stop; a
   # slot must have a price stop (§15), so this one is added and is the slot's
