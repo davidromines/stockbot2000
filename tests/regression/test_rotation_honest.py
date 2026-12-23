@@ -85,6 +85,17 @@ p2 = pr.plan(c, {"profit_rotation": {**HC["profit_rotation"], "honest_from": "29
 check("before honest_from the closed-trade rule still decides (tp's +3% closed trades keep it)",
       (2, "paper:tp") in p2["keep"], p2)
 
+# the buffer: a holder keeps its slot down to 90% of the bar; a newcomer needs the full bar
+r0 = pr.honest(c, cfg)["win"]
+check("keeps is looser than qualifies (keep_ratio 0.9)", r0["keeps"] or not r0["qualifies"])
+_h = pr.honest
+pr.honest = lambda conn, cfg: {k: ({**v, "qualifies": False, "keeps": True, "why": "t just under the bar"}
+                                   if k == "win" else v) for k, v in _h(conn, cfg).items()}
+p3 = pr.plan(c, HC)
+check("a holder just under the bar (inside the buffer) keeps its slot", (3, "paper:win") in p3["keep"], p3["keep"])
+check("...but is not a candidate for a free slot", "paper:win" not in [x[1] for x in p3["assign"]])
+pr.honest = _h
+
 # --- live replicas (P2.2) -------------------------------------------------------------------------------------------------
 import json
 import league

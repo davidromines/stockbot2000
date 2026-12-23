@@ -297,7 +297,10 @@ def value_fund(conn, cm) -> list:
         as_of=as_of, fund_kind="value", fund_id=v["name"], label="Value Fund",
         capital_usd=float(v["capital_usd"]), gross_usd=float(closed["g"]) + gross_open,
         costs_realized=closed_costs, costs_open=costs_open,
-        equity_original=(float(e["equity_usd"]) + closed_costs) if e else None,
+        # the engine's curve carries no costs; compared with capital + gross - costs_realized it must carry them too,
+        # so they are SUBTRACTED (was added: the costs counted twice, unseen until the fund first closed trades at its
+        # 12-21 review, when it became the nightly run's $1.15 ACCOUNTING_PROBLEM)
+        equity_original=(float(e["equity_usd"]) - closed_costs) if e else None,
         open_positions=n_open, closed_trades=int(closed["n"]), cost_basis="modeled",
         note="engine charges no costs; all costs here are added by this model")]
 

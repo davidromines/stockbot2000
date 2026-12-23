@@ -221,9 +221,15 @@ def evidence_lines(conn, data: dict, mode: str) -> list:
     try:
         import eod_report
         day = (data.get("account") or {}).get("latest_date")
-        return [x for x in eod_report._section_evidence(conn, day, mode) if x and not x.isupper()] if day else []
+        lines = [x for x in eod_report._section_evidence(conn, day, mode) if x and not x.isupper()] if day else []
     except Exception:                                        # noqa: BLE001 — the image never fails on its caption
-        return []
+        lines = []
+    try:                                                     # Stage AF: the market regime, one line
+        import market_regime
+        lines.append(market_regime.summary(market_regime.latest(conn)))
+    except Exception:                                        # noqa: BLE001
+        pass
+    return lines
 
 
 def _sparkline(ax, series, color):

@@ -177,6 +177,9 @@ run "[3i/10] Analog scores (today)" bounded $PY analog.py --daily
 # (fundamentals, SUE, short volume, analog) is current and before paper trading reads it.
 run "[3j/10] Multi-signal composite" bounded $PY composite.py --update
 # N9: the capital books must add up before anything sizes a trade.
+# Stage AF (owner 2026-12-23): the market regime — FRED series (VIX, Baa spread, yield curve, claims, financial
+# conditions), the reading for the last 90 days (look-backs read further), and the shadow sizes per live slot.
+run "[4a/10] Market regime" $PY market_regime.py --load --build --start "$(date -u -d '90 days ago' +%F)" --shadow
 run "[4b/10] Capital books" $PY books.py
 run "[5/10] Paper trading step" $PY paper_trading.py --step
 # Stage R (owner, 2026-09-27): public option prices for the newest sessions, then

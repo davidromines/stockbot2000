@@ -120,7 +120,7 @@ def plan(conn, cfg) -> dict:
         if not h:
             continue
         r = ev.get(str(h["strategy_key"]).split(":", 1)[-1]) if str(h["strategy_key"]).startswith("paper:") else None
-        if r is not None and r["qualifies"]:
+        if r is not None and r.get("keeps", r["qualifies"]):
             keep.append((sl, h["strategy_key"]))
             holding.add(h["strategy_key"])
         else:
@@ -187,7 +187,7 @@ def apply(conn, cfg, send=None) -> dict:
 # SHADOW: it is computed, stored (rotation_honest) and printed beside the live plan; it changes no slot. The owner
 # decides after a week of it whether it should own the rotation.
 
-HONEST = {"min_dates": 20, "max_corr": 0.7, "default_cost_pct": 0.30, "keep_rows": 50}
+HONEST = {"min_dates": 20, "max_corr": 0.7, "default_cost_pct": 0.30, "keep_rows": 50, "keep_ratio": 0.9}
 
 # --- live replicas (team review 2026-12-16, P2.2) ------------------------------------------------------------------------
 # A paper fund holds up to 20 names (research mode); the live slot holds k (4) and so buys a different set: of 24 live
@@ -297,8 +297,13 @@ def honest(conn, cfg) -> dict:
         mid = days[len(days) // 2]
         h1, h2 = [p for d, p in v if d < mid], [p for d, p in v if d >= mid]
         mean = st.mean(p for _, p in v)
-        q = (len(days) >= h["min_dates"] and mean > 0 and bool(h1) and bool(h2) and st.mean(h1) > 0
-             and st.mean(h2) > 0 and t >= bar)
+        base = (len(days) >= h["min_dates"] and mean > 0 and bool(h1) and bool(h2) and st.mean(h1) > 0
+                and st.mean(h2) > 0)
+        q = base and t >= bar
+        # A holder keeps its slot down to keep_ratio of the bar (a newcomer needs all of it): without the buffer a
+        # strategy whose t sits at the bar would be released and re-assigned on alternate days, and forced selling
+        # was the project's largest loss (owner 2026-12-23: "go ahead and build this").
+        keeps = base and t >= bar * float(h["keep_ratio"])
         why = ("qualifies" if q else
                f"{len(days)} entry dates (needs {h['min_dates']})" if len(days) < h["min_dates"] else
                f"mean {mean:+.2f}% per trade with open positions marked" if mean <= 0 else
@@ -306,7 +311,8 @@ def honest(conn, cfg) -> dict:
                f"t {t:.2f} is inside what luck reaches among {len(runs):,} candidates ({bar:.2f})")
         out[rid] = {"key": f"paper:{rid}", "closed": len(closed.get(rid, [])), "open": len(opened.get(rid, [])),
                     "dates": len(days), "mean": mean, "h1": st.mean(h1) if h1 else None,
-                    "h2": st.mean(h2) if h2 else None, "t": t, "bar": bar, "qualifies": q, "why": why}
+                    "h2": st.mean(h2) if h2 else None, "t": t, "bar": bar, "qualifies": q, "keeps": keeps,
+                    "why": why}
     return out
 
 

@@ -51,5 +51,25 @@ n = mr.build(c, "2021-06-01")
 check("build stores one row per session", c.execute("SELECT COUNT(*) FROM market_regime").fetchone()[0] == n and n > 100)
 check("summary line", "Market regime" in mr.summary(mr.latest(c)))
 
+# --- AF4 shadow decisions -------------------------------------------------------------------------------------------------
+import json
+import slots
+c.execute("CREATE TABLE experiment_registry (experiment_id TEXT, version INTEGER, status TEXT, results TEXT)")
+st_ = mr.latest(c)["state"]
+lab_ = mr.latest(c)["label"]
+c.execute("INSERT INTO experiment_registry VALUES ('regime_map_v1', 1, 'COMPLETE', ?)",
+          (json.dumps({"verdicts": {"paper:fav": {"favor": [f"state={st_}"], "avoid": []},
+                                    "paper:avo": {"favor": [], "avoid": [f"label={lab_}"]},
+                                    "paper:none": {"favor": [], "avoid": []}}}),))
+slots.current = lambda conn, cfg: {1: {"strategy_key": "paper:fav"}, 2: {"strategy_key": "paper:avo"},
+                                   3: {"strategy_key": "paper:none"}, 4: {"strategy_key": "pair:x"}, 5: None}
+rows = {r[1]: r for r in mr.shadow(c, {})}
+check("favored regime: 1.25x; avoided: 0.75x; no preference: 1.0x; not in the map: 1.0x",
+      (rows[1][6], rows[2][6], rows[3][6], rows[4][6]) == (1.25, 0.75, 1.0, 1.0)
+      and rows[4][5] == "not mapped", {k: (v[5], v[6]) for k, v in rows.items()})
+check("the book's volatility size is clipped to 0.5-1.5", all(0.5 <= r[7] <= 1.5 for r in rows.values()))
+check("an empty slot is skipped; the log is stored", 5 not in rows
+      and c.execute("SELECT COUNT(*) FROM regime_shadow").fetchone()[0] == 4)
+
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

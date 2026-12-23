@@ -27,6 +27,7 @@ published five days after their week ends, NFCI on the following Wednesday). Rol
     ./venv/bin/python market_regime.py --load              # FRED series into `rates`
     ./venv/bin/python market_regime.py --build [--start 2006-01-01]
     ./venv/bin/python market_regime.py --today             # the latest reading, in words
+    ./venv/bin/python market_regime.py --shadow            # AF4: today's shadow sizes per live slot
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
@@ -184,12 +185,65 @@ def summary(r: dict | None) -> str:
             f"on: {', '.join(on) or 'none'}; off: {', '.join(off) or 'none'}")
 
 
+# --- AF4: shadow decisions (owner 2026-12-23: "go ahead and build this") ---------------------------------------------
+# What a regime-aware trader WOULD do, logged daily beside what the live trader does; it places and blocks nothing.
+# regime_map_v1 (12-23) found no strategy that consistently does worse in Bear or risk-off regimes, and five fundamental
+# styles that consistently do BETTER there (and less well, still positive, in Bull / risk-on). So the shadow rule never
+# stops buying: for each live holder it suggests a size from the regime map — 1.25x when today's regime is one it
+# favors, 0.75x when it is one it avoids, else 1.0x — and, for the book, Moreira-Muir volatility targeting:
+# median SPY volatility / today's, clipped to 0.5-1.5. After 60 sessions the realised trades are weighed with the
+# shadow sizes against the actual ones, and the owner decides (AF5).
+FAVOR_SIZE, AVOID_SIZE = 1.25, 0.75
+
+
+def _map_verdicts(conn) -> dict:
+    import json as _json
+    try:
+        r = conn.execute("SELECT results FROM experiment_registry WHERE experiment_id='regime_map_v1' AND "
+                         "status='COMPLETE' ORDER BY version DESC LIMIT 1").fetchone()
+        return _json.loads(r[0])["verdicts"] if r and r[0] else {}
+    except Exception:                                        # noqa: BLE001 — no map yet: every size 1.0
+        return {}
+
+
+def shadow(conn, cfg) -> list:
+    """Today's shadow decisions, one row per live slot (table regime_shadow). Returns the rows."""
+    import slots
+    conn.execute("""CREATE TABLE IF NOT EXISTS regime_shadow (date TEXT, slot INTEGER, strategy_key TEXT, state TEXT,
+        label TEXT, verdict TEXT, size REAL, book_size REAL, PRIMARY KEY (date, slot))""")
+    r = latest(conn)
+    if not r:
+        return []
+    vol = pd.read_sql_query("SELECT vol20 FROM market_regime WHERE date <= ? ORDER BY date DESC LIMIT 1260", conn,
+                            params=(r["date"],))["vol20"].dropna()
+    book = float(np.clip(vol.median() / r["vol20"], 0.5, 1.5)) if len(vol) and r.get("vol20") else 1.0
+    verd = _map_verdicts(conn)
+    rows = []
+    for sl, h in sorted(slots.current(conn, cfg).items()):
+        if not h:
+            continue
+        k = str(h["strategy_key"])
+        v = verd.get(k) or {}
+        here = {f"state={r['state']}", f"label={r['label']}"}
+        if here & set(v.get("favor") or []):
+            verdict, size = "favor", FAVOR_SIZE
+        elif here & set(v.get("avoid") or []):
+            verdict, size = "avoid", AVOID_SIZE
+        else:
+            verdict, size = ("none" if v else "not mapped"), 1.0
+        rows.append((r["date"], sl, k, r["state"], r["label"], verdict, size, book))
+    conn.executemany("INSERT OR REPLACE INTO regime_shadow VALUES (?,?,?,?,?,?,?,?)", rows)
+    conn.commit()
+    return rows
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--load", action="store_true")
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--start", default="2006-01-01")
     ap.add_argument("--today", action="store_true")
+    ap.add_argument("--shadow", action="store_true", help="log today's shadow decisions (AF4)")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from universe import load_config
@@ -199,7 +253,10 @@ def main(argv=None) -> int:
         print("loaded:", load(conn))
     if a.build:
         print(f"built {build(conn, a.start)} sessions from {a.start}")
-    if a.today or not (a.load or a.build):
+    if a.shadow:
+        for row in shadow(conn, cfg):
+            print(f"  slot {row[1]} {row[2][:28]:<28} {row[5]:<10} size {row[6]:.2f}  book {row[7]:.2f}")
+    if a.today or not (a.load or a.build or a.shadow):
         print(summary(latest(conn)))
     return 0
 
