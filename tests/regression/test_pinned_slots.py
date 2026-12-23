@@ -94,11 +94,12 @@ finally:
 check("a pinned slot with no signal never asks for a stand-in", 1 not in called, called)
 
 live = load_config()
-check("live config: Nasdaq GHM pinned to slot 1 (owner 12-10); slots 2-6 belong to the profit rotation (12-09)",
-      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {1: "pair:nasdaq_ghm"}
-      and slots.rotation_slots(live) == {2, 3, 4, 5, 6})
+check("live config (12-23): Nasdaq GHM pinned to slot 1, the factor basket to slot 3; slots 2, 4, 5, 6 the rotation's",
+      {s_: k for s_, (k, v, w) in slots.pinned(live).items()} == {1: "pair:nasdaq_ghm", 3: "paper:589c667aa545"}
+      and slots.rotation_slots(live) == {2, 4, 5, 6})
 check("live config: every pinned slot may buy in LIVE", all(st.entries_allowed(live, "LIVE", s_) for s_ in range(1, 7)))
-check("live config: 6 slots of $12.50", slots.settings(live)["count"] == 6 and slots.settings(live)["capital_per_slot"] == 12.5)
+check("live config: 6 slots of $12.50, slots 1 and 3 $25 (market review 12-23)", slots.settings(live)["count"] == 6
+      and slots.settings(live)["capital_per_slot"] == 12.5 and slots.settings(live)["capital_by_slot"] == {1: 25.0, 3: 25.0})
 check("live config: stock Runner retired (OFF, its v0 test failed 12-12); twin Runner in SHADOW (scan and log, no orders)",
       live["intraday"]["stage"] == "OFF" and live["intraday_twin"]["stage"] == "SHADOW")
 

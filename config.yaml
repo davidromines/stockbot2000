@@ -442,6 +442,9 @@ slots:
     # PSQ only when QQQ's 12-month AND 1-month returns are both down at a month-end; fewer switches). The old rule
     # (pair:nasdaq_1x, roc 120 / min_hold 20) keeps its paper fund open so the two records can be compared later.
     - {slot: 1, key: "pair:nasdaq_ghm", version: 1, reason: "owner chose the GHM turning-point rule (2026-12-10); old rule nasdaq_1x kept on paper for review"}
+    # Owner 2026-12-17 ("give factor a basket") and 2026-12-23 (market review #3: slot 3, the weakest holder, not slot 5):
+    # the factor basket fund (published_basket_v1 v2 PASS), 10 names at equal weight, $25 (capital_by_slot).
+    - {slot: 3, key: "paper:589c667aa545", version: 1, reason: "owner: the published-factor basket (published_basket_v1 v2 PASS) in slot 3, 2026-12-23"}
     # Slots 2-6 were pinned to five Lab strategies on 12-08; since 12-09 the nightly profit rotation (below) owns them.
     # slot 4 (Energy switching) removed by the owner later 12-08: pair_stop_study_v1 found the rule lost ~28%/yr from 2020
   # Market review 2026-12-23 (owner "go"): the two sleeves with long-history evidence carry $25 (Nasdaq GHM slot 1, the
