@@ -44,7 +44,12 @@ run() {
     done
     local t0=$SECONDS
     local ok=1
-    if ! "$@"; then
+    "$@"
+    local rc=$?
+    if [ $rc -eq 124 ] && [[ "$label" == *"min cap"* ]]; then
+        # a time-capped research step (the options books) stopped at its cap: not a failure, no alert
+        say "STOPPED at its time cap: $label (research only; continues tomorrow)"
+    elif [ $rc -ne 0 ]; then
         say "FAILED: $label (continuing — later stages are independent)"
         fail=1
         ok=0
