@@ -93,7 +93,14 @@ Review: `docs/MARKET_REVIEW_2026-12-23.md`. Regime plan (Stage AF, planned): `do
 - **Fundamentals coverage (owner: "fix it"):** since 2026-09 the daily incremental `value_metrics --since` blanked the
   F-score for ~95% of recent filings (no prior filing in the window); and 10-Q cash flow is year-to-date only, so Q2/Q3
   filings never had free-cash-flow yield. Fixed (seeded prior filing; YTD annualised x4/3, x2; the F-score's cash tests
-  on one annual scale) and the fundamentals rebuilt (see below).
+  on one annual scale) and the fundamentals rebuilt 12-23 05:00 UTC (value_metrics 223k filings, daily_fundamentals
+  11.0M rows): on 12-16 F-score 495 -> 4,172 and free-cash-flow yield 368 -> 2,987 of 4,501 tickers; the basket scores
+  a stock on >= 3 of its 4 factors (banks have no free cash flow): 47 -> ~2,300 of 2,386 liquid names scoreable.
+  `published_basket_v1` v3 (rebuilt data + 3-of-4, 2010-2022 only): +16.6% vs +14.4%/yr, max DD 35%, turnover 10%/mo.
+- **First live pass 12-23:** slot 3 sells IONS at the open and buys the factor fund's 9 names at 10:00 ($2.50 each, as
+  cash allows); slot 1 resizes QQQ to $25. Slots 4 and 6 are released by the honest rotation on 12-24, freeing the cash
+  the factor basket needs. Open: the Value Fund's two ledgers differ by $1.15 (accounting stage FAILED 12-22, research
+  only); the options step's 6-20 h cause is not yet found (it is now capped at 60 min).
 
 ### 2026-12-17 — team review P1-P3 built and run (owner: "do all of this"); START HERE
 
