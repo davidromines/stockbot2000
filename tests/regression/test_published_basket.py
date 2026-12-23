@@ -30,6 +30,13 @@ c12 = df[(df["ticker"] == "T10") & (df["date"] <= dates[60] - pd.Timedelta(days=
 check("12-1 momentum: the close a month back over the close a year back", abs(one["mom_12_1"] - (c1 / c12 - 1)) < 1e-12)
 check("no year of history: none", m[m["date"] < dates[0] + pd.Timedelta(days=360)]["mom_12_1"].isna().all())
 check("a research screen, not a live one", "published_four" in cv.RESEARCH_SCREENS and "published_four" not in cv.SCREENS)
+sc = cv.RESEARCH_SCREENS["published_four"]
+three = pd.DataFrame({"ticker": ["BANK", "TWO", "ALL"], "fcf_to_price": [np.nan, np.nan, 0.1],
+                      "earnings_yield": [0.1, np.nan, 0.1], "piotroski_f": [7, 7, 7], "mom_12_1": [0.2, 0.2, 0.2]})
+ok3 = cv.scoreable(three, sc)
+check("a stock with 3 of the 4 factors (a bank: no free cash flow) is scored; one with 2 is not",
+      list(ok3["ticker"]) == ["BANK", "ALL"], list(ok3["ticker"]))
+check("...on the factors it has (no NaN score)", sc["score"](ok3).notna().all())
 
 cfg = {"risk": {"min_price": 0, "min_dollar_volume": 0}, "costs": {}}
 class CM:

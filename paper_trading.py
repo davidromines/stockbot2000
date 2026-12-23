@@ -446,7 +446,7 @@ def _conviction_step(conn, cfg, run, today, prices, dv, cost_model) -> bool:
     if "mom_12_1" in sc["requires"] and "mom_12_1" not in panel.columns:
         mom = cv.mom_12_1_asof(conn, panel["ticker"].astype(str).unique(), panel["date"].max())
         panel = panel.assign(mom_12_1=panel["ticker"].astype(str).map(mom))
-    day = panel.dropna(subset=[c for c in sc["requires"] if c in panel.columns]).copy()
+    day = cv.scoreable(panel, sc)
     if len(day) < 40:
         log.info(f"'{run['name']}' {today}: only {len(day)} scoreable names, skipping")
         return True

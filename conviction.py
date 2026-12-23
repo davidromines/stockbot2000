@@ -176,9 +176,20 @@ RESEARCH_SCREENS = {
         note="Free-cash-flow yield, earnings yield, F-score and 12-1 momentum, ranked within size bucket and averaged. "
              "Each survived publication in the JKP data (fcf_me +0.52%/month t 4.4 equal-weighted); together they are "
              "cheap, sound and rising. Monthly review, 10 names.",
-        score=lambda d: (_rank(d["fcf_to_price"], d) + _rank(d["earnings_yield"], d) + _rank(d["piotroski_f"], d)
-                         + _rank(d["mom_12_1"], d)) / 4),
+        # A stock is scored on the factors it has, at least 3 of the 4 (owner 2026-12-23: "why can't we score all of
+        # them? fix it"): banks and insurers report no capital spending, so free-cash-flow yield does not exist for them.
+        min_factors=3,
+        score=lambda d: pd.concat([_rank(d[c], d) for c in ("fcf_to_price", "earnings_yield", "piotroski_f",
+                                                             "mom_12_1")], axis=1).mean(axis=1, skipna=True)),
 }
+
+
+def scoreable(df: pd.DataFrame, sc: dict) -> pd.DataFrame:
+    """The rows a screen can score: every required factor present, or at least sc['min_factors'] of them."""
+    need = [c for c in sc["requires"] if c in df.columns]
+    if sc.get("min_factors"):
+        return df[df[need].notna().sum(axis=1) >= int(sc["min_factors"])].copy()
+    return df.dropna(subset=need).copy()
 
 
 def add_mom_12_1(df: pd.DataFrame) -> pd.DataFrame:
@@ -417,9 +428,7 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
     equity_curve, trades, turnover_rows = [], 0, []
 
     for dt in dates:
-        day = df[df["date"] == dt].copy()
-        need = sc["requires"]
-        day = day.dropna(subset=[c for c in need if c in day.columns])
+        day = scoreable(df[df["date"] == dt], sc)
         if len(day) < n_hold * 2:
             continue
         try:
