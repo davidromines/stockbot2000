@@ -172,6 +172,20 @@ def _pick(facts: dict, key: str, want_qtrs=None):
     return None
 
 
+def _annual(facts: dict, key: str):
+    """One flow on an annual scale: the reported year (qtrs 4), else the quarter x 4, else a YEAR-TO-DATE figure
+    annualised (9 months x 4/3, 6 months x 2). 10-Q cash-flow statements report only year-to-date, so before the YTD
+    fallback a Q2 or Q3 filing had no operating cash flow or capex: free-cash-flow yield was missing for half of all
+    filings and the F-score lost its two cash-flow points there (found 2026-12-23, owner: "fix this")."""
+    if not facts:
+        return None
+    for q, mult in ((4, 1.0), (1, 4.0), (3, 4.0 / 3.0), (2, 2.0)):
+        v = _pick(facts, key, {q})
+        if v is not None:
+            return v * mult
+    return None
+
+
 def _safe(num, den, cap=1e6):
     """Ratio guarded against the zero denominators that pervade filings."""
     if num is None or den is None:
@@ -226,11 +240,7 @@ def compute(cur, prev, market_cap=None, mkt: dict | None = None) -> dict:
     # seasonal, but on one scale. Flow-to-flow ratios (margins, coverage,
     # earnings quality) are scale-free and keep the raw values.
     def ann(key, raw):
-        v4 = g(key, {4})
-        if v4 is not None:
-            return v4
-        v1 = g(key, {1})
-        return v1 * 4 if v1 is not None else (raw if raw is None else None)
+        return _annual(cur, key)
     rev_a, ni_a, ocf_a = ann("revenue", rev), ann("net_income", ni), ann("ocf", ocf)
     op_a, da_a, cogs_a = ann("op_income", op_inc), ann("dep_amort", da), ann("cogs", cogs)
     gp_a = ann("gross_profit", gp)
@@ -346,10 +356,12 @@ def _piotroski(cur, prev, m) -> float | None:
     g = lambda k, q=None: _pick(cur, k, q)          # noqa: E731
     p = lambda k, q=None: _pick(prev, k, q)         # noqa: E731
 
-    assets, ni, ocf = g("assets", {0}), g("net_income", {1, 4}), g("ocf", {1, 4})
+    assets, ni = g("assets", {0}), g("net_income", {1, 4})
     pa, pni = p("assets", {0}), p("net_income", {1, 4})
     if assets is None or ni is None:
         return None
+    # the two cash-flow tests on one annual scale: a 10-Q reports operating cash flow year-to-date only
+    ocf, ni_ann = _annual(cur, "ocf"), _annual(cur, "net_income")
 
     roa = _safe(ni, assets)
     proa = _safe(pni, pa)
@@ -358,7 +370,7 @@ def _piotroski(cur, prev, m) -> float | None:
     if roa is not None and roa > 0:                       score += 1
     if ocf is not None and ocf > 0:                       score += 1
     if roa is not None and proa is not None and roa > proa: score += 1
-    if ocf is not None and ni is not None and ocf > ni:    score += 1   # accruals
+    if ocf is not None and ni_ann is not None and ocf > ni_ann: score += 1   # accruals
     # leverage, liquidity, source of funds
     lev, plev = _safe(g("lt_debt", {0}), assets), _safe(p("lt_debt", {0}), pa)
     if lev is not None and plev is not None and lev < plev: score += 1
@@ -581,6 +593,18 @@ def build(conn, limit: int | None = None, since: str | None = None) -> None:
     # Prior-year filing per company, for the change-based metrics. Keyed on CIK
     # rather than ticker because tickers get reused and reassigned; a CIK does not.
     prev_by_cik: dict = {}
+    if since:
+        # An incremental build (daily: the last 120 days) must still see each company's filing BEFORE the window: the
+        # change-based metrics (most of the F-score, the growth rates) compare with it. Without this seed the first
+        # filing in the window had no prior one, and since 2026-09 every daily run blanked the F-score of ~95% of recent
+        # filings (found 2026-12-23).
+        for cik in {r["cik"] for r in rows if r["cik"] is not None}:
+            pr = conn.execute("SELECT adsh FROM sec_filings WHERE cik=? AND ticker IS NOT NULL AND filed < ? "
+                              "ORDER BY filed DESC LIMIT 1", (cik, since)).fetchone()
+            if pr:
+                f = _facts_for(conn, pr[0])
+                if f:
+                    prev_by_cik[cik] = f
     out, n, ok = [], 0, 0
     for r in rows:
         cur = _facts_for(conn, r["adsh"])

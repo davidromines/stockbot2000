@@ -176,8 +176,8 @@ run "[4b/10] Capital books" $PY books.py
 run "[5/10] Paper trading step" $PY paper_trading.py --step
 # Stage R (owner, 2026-09-27): public option prices for the newest sessions, then
 # the option paper funds walk them (bought at the ask, sold at the bid).
-run "[5b/10] Options data" $PY options_data.py --daily
-run "[5c/10] Options paper" bounded $PY options_lab.py --step
+# The options data and option paper books moved to the END of the run, time-capped (market review 2026-12-23 #1): the
+# books are research only and their step had grown to 6-20 hours, holding the money stages behind it.
 run "[5d/10] Kalman pair step" $PY kalman_pair.py --step
 
 # 5. The daily book: best candidate from every system, sell signals on open
@@ -191,6 +191,13 @@ run "[6/10] Daily book" $PY daily_picks.py --report --record
 # 6. Mark the bull/bear switching funds. Replays each curve from its start
 #    date, so a missed day self-heals rather than leaving a hole.
 run "[7/10] Pair funds" $PY pair_funds.py --step
+
+# Money stages first (market review 2026-12-23 #1): the next-open restatement and the profit rotation run here, before
+# the research, so the real-money slots are settled hours before the 13:00 UTC trader start whatever research costs.
+# Addendum F G1: restate closed paper trades at next-open fills beside the originals (paper_trades_restated).
+run "[9k0/10] Restate paper trades (next-open fills)" bounded $PY restate_paper.py
+# Owner 2026-12-08: the nightly profit rotation (from 2026-12-24 by the honest record). Telegram on a change.
+run "[9k8/10] Profit rotation" $PY profit_rotation.py --apply
 
 run "[8/10] Fund report" $PY fund_report.py --live data/live.json
 
@@ -254,15 +261,13 @@ run "[9c2/10] Knowledge Factory cycle" bounded $PY knowledge_factory.py --cycle 
 # Translating new library entries (knowledge_extract.py --run) is run by hand;
 # this line only counts them and messages the owner when any are waiting.
 run "[9c3/10] Library entries waiting" $PY knowledge_extract.py --pending-alert
-run "[9d/10] Factory templates" $PY strategy_factory.py --generate
-# Owner, 2026-09-26: every strategy idea is paper-tracked from the day it exists,
-# judged or not, so no forward record is lost (paper_all.py; no lifecycle change).
-run "[9d2/10] Paper-track every idea" $PY paper_all.py
+# Market review 2026-12-23 #8 (owner "go"): no new strategy candidates — every new candidate raises the luck bar every
+# strategy must clear (4.12 at 2,719). Retired from the run: [9d] factory templates, [9d2] paper-track every idea,
+# [9e] discovery plan, [9f] factory pipeline (and the 22:30 night pipeline cron line). Existing strategies keep their
+# paper records and evaluations.
 # Every Lab validation survivor gets a paper fund too (lab_survivors.py, owner
 # 2026-09-27); idempotent, so a new survivor is enrolled the morning after.
 run "[9d3/10] Paper-track Lab survivors" $PY lab_survivors.py
-run "[9e/10] Discovery plan" $PY discovery.py --plan
-run "[9f/10] Factory pipeline" bounded $PY factory_pipeline.py --run --budget 12
 # Owner, 2026-09-24: backtests include the synthetic dead companies. Every
 # ranked strategy is re-run with them (as_is) and with every death a total loss
 # (zero); ranking.py scores on as_is. Resumable: only new strategies or a new
@@ -288,9 +293,7 @@ run "[9i2/10] Ranking snapshot" bounded $PY journal.py --snapshot
 # Addendum D §12 (N5): HEALTHY / WATCH / DEGRADING / FAILED per strategy from its
 # paper record; appended only when a state changes. Observability — nothing trades on it.
 run "[9j/10] Strategy health" $PY strategy_health.py --run
-# Addendum F G1: restate closed paper trades at next-open fills beside the originals (paper_trades_restated),
-# so the funnel can show an honest column. Cheap, idempotent, read-only on paper_trades.
-run "[9k0/10] Restate paper trades (next-open fills)" bounded $PY restate_paper.py
+# [9k0] restatement: moved up, after the pair funds.
 
 # Stage T: the strategy funnel, failure reasons and near misses (data/funnel.txt).
 run "[9k/10] Strategy funnel" bounded $PY funnel.py
@@ -310,9 +313,7 @@ run "[9k5/10] Timing dial (shadow)" bounded $PY timing_shadow.py --log
 run "[9k6/10] Forecasts (shadow)" bounded $PY predict_service.py --score
 # Stage AD1.3: the slot ledger against Robinhood's own realised P&L by day and its account value (read-only broker calls).
 run "[9k7/10] Ledger check" $PY ledger_check.py --write
-# Owner 2026-12-08: the nightly profit rotation — the best paper models on their own record hold the real-money rotation
-# slots; a model that stops qualifying is replaced by the next best (after [9k0], which it reads). Telegram on a change.
-run "[9k8/10] Profit rotation" $PY profit_rotation.py --apply
+# [9k8] profit rotation: moved up, after the restatement.
 # The pre-LIVE acceptance checklist, daily. Informational: it exits 1 until
 # every item passes (including a SHADOW track record), which is not a failure
 # of the capture, so it is not run through run().
@@ -323,6 +324,11 @@ $PY build_dashboard.py >/dev/null 2>&1 || true
 # --push (team review 2026-12-16, P1.9): commit the backup files only and push them, so they leave this machine every
 # night; a push that fails alerts and fails the stage. The last push by hand had been 12-07.
 run "[10/10] Backup" $PY backup.py --push
+
+# Research last, time-capped (market review 2026-12-23 #1): option chains (20 minutes) and the option paper books (one
+# hour). Stage R: public option prices for the newest sessions, then the paper books walk them (ask in, bid out).
+run "[11/11] Options data (research, 20 min cap)" timeout 20m $PY options_data.py --daily
+run "[11b/11] Options paper (research, 60 min cap)" bounded timeout 60m $PY options_lab.py --step
 
 # 6. Tell someone. A report nobody reads is worth the same as no report, and
 #    a FAILURE nobody hears about is how this project lost eight days of price

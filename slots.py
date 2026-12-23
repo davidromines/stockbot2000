@@ -227,6 +227,12 @@ def current(conn, cfg: dict | None = None) -> dict:
                                  "mode": r["mode"], "rules": rules}
         else:
             out[r["slot_id"]] = None
+    # Owner 2026-12-23 (market review #5): a slot may carry its own capital (slots.capital_by_slot: the Nasdaq slot and
+    # the factor basket $25, the rest capital_per_slot). Applied here so every reader of a holder sees the same budget.
+    caps = {int(k): float(v) for k, v in (settings(cfg or {}).get("capital_by_slot") or {}).items()}
+    for sl, h in out.items():
+        if h and sl in caps:
+            h["capital_usd"] = caps[sl]
     return out
 
 

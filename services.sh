@@ -89,7 +89,11 @@ case "${1:---status}" in
         crontab -l 2>/dev/null | grep -vF "python slot_trader.py --auto --mode $M " | crontab - && echo "removed old $M trader line"
       fi
     done
-    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_NIGHT" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LABREPORT" "$LINE_LOGROTATE"; do
+    # the night factory pipeline is retired (market review 2026-12-23 #8: no new candidates); remove an installed line
+    if crontab -l 2>/dev/null | grep -qF "factory_pipeline.py --run --budget 70"; then
+      crontab -l 2>/dev/null | grep -vF "factory_pipeline.py --run --budget 70" | crontab - && echo "removed the night pipeline line"
+    fi
+    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LABREPORT" "$LINE_LOGROTATE"; do
       if crontab -l 2>/dev/null | grep -qF "$L"; then echo "already installed: ${L:0:60}..."; else
         (crontab -l 2>/dev/null; echo "$L") | crontab - && echo "installed: $L"; fi
     done ;;

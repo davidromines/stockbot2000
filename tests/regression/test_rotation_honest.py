@@ -70,6 +70,21 @@ check("recorded in rotation_honest", c.execute("SELECT COUNT(*) FROM rotation_ho
 check("and never a slot assignment", c.execute("SELECT COUNT(*) FROM slot_assignments").fetchone()[0] == 0)
 check("the report says it changes nothing", "changes nothing" in pr.render_honest(hp))
 
+# --- the honest record runs the rotation (owner 2026-12-23, from 12-24) ----------------------------------------------------
+c.execute("CREATE TABLE IF NOT EXISTS slot_assignments (id INTEGER PRIMARY KEY, slot_id INTEGER, at TEXT, action TEXT, "
+          "strategy_key TEXT, version INTEGER, capital_usd REAL, mode TEXT, reason TEXT, evidence TEXT)")
+slots.current = lambda conn, cfg: {2: {"strategy_key": "paper:tp"}, 3: {"strategy_key": "paper:win"}}
+HC = {"profit_rotation": {"enabled": True, "since": "2026-09-28", "slots": [2, 3], "rule": "honest",
+                          "honest_from": "2000-01-01", "min_trades": 1, "min_days": 1, "max_changes": 2}}
+p = pr.plan(c, HC)
+check("honest rule: a holder that clears the bar keeps its slot", (3, "paper:win") in p["keep"], p["keep"])
+check("one that does not (closed-only it looks good) is released", [x[1] for x in p["release"]] == ["paper:tp"], p["release"])
+check("its slot goes to the next honest qualifier not in a correlated group with a holder",
+      not p["assign"] or p["assign"][0][1] not in ("paper:win", "paper:twin"), p["assign"])
+p2 = pr.plan(c, {"profit_rotation": {**HC["profit_rotation"], "honest_from": "2999-01-01"}})
+check("before honest_from the closed-trade rule still decides (tp's +3% closed trades keep it)",
+      (2, "paper:tp") in p2["keep"], p2)
+
 # --- live replicas (P2.2) -------------------------------------------------------------------------------------------------
 import json
 import league

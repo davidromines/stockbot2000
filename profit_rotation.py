@@ -86,11 +86,31 @@ def _version(conn, key: str) -> int:
     return int(r[0]) if r and r[0] is not None else 1
 
 
+def _honest_as_rows(conn, cfg) -> tuple:
+    """The honest record (open positions marked, >= 20 entry dates, the luck bar) in the shape plan() reads, and the
+    board: its qualifiers, one per correlated group (owner 2026-12-23, market review #4: the honest record runs the
+    rotation from 12-24)."""
+    hp = honest_plan(conn, cfg)
+    names = {r[0]: r[1] for r in conn.execute("SELECT run_id, coalesce(label, name) FROM paper_runs")}
+    ev = {}
+    for rid, r in hp["all"].items():
+        nm = str(names.get(rid) or rid)
+        ev[rid] = {**r, "name": nm.split(":")[0] if nm.startswith("Lab ") else nm[:40], "trades": r["closed"] + r["open"],
+                   "days": r["dates"], "usd": 0.0}
+    skipped = {r["key"] for r in hp["qualifiers"] if "skipped" in r["why"]}
+    board = [ev[r["key"].split(":", 1)[1]] for r in hp["qualifiers"] if r["key"] not in skipped]
+    return ev, board
+
+
 def plan(conn, cfg) -> dict:
-    """{"keep": [(slot, key)], "release": [(slot, key, why)], "assign": [(slot, key, why, row)], "board": [...]}."""
+    """{"keep": [(slot, key)], "release": [(slot, key, why)], "assign": [(slot, key, why, row)], "board": [...]}.
+    profit_rotation.rule: closed (closed paper trades, the original rule) or honest (the shadow honest record)."""
     s = settings(cfg)
-    ev = evaluate(conn, cfg)
-    board = sorted((r for r in ev.values() if r["qualifies"]), key=lambda r: -r["t"])
+    if s.get("rule") == "honest" and datetime.now(timezone.utc).date().isoformat() >= str(s.get("honest_from") or ""):
+        ev, board = _honest_as_rows(conn, cfg)
+    else:
+        ev = evaluate(conn, cfg)
+        board = sorted((r for r in ev.values() if r["qualifies"]), key=lambda r: -r["t"])
     held = slots.current(conn, cfg)
     rot = sorted(slots.rotation_slots(cfg))
     keep, release, assign = [], [], []
@@ -112,12 +132,21 @@ def plan(conn, cfg) -> dict:
     holding |= {k for _, k in keep}
     free = [sl for sl in rot if not held.get(sl) or sl in released]
     pool = [r for r in board if r["key"] not in holding]
+    if s.get("rule") == "honest" and pool:
+        # the honest rule's diversity cap also holds against the holders it keeps (and the pinned paper slots), not only
+        # among the candidates: a newcomer correlated above honest.max_corr with one of them is skipped
+        cap_ = _honest_cfg(cfg)["max_corr"]
+        mine = {k.split(":", 1)[1] for k in holding | {str((held.get(x) or {}).get("strategy_key") or "")
+                                                       for x in held if x not in rot} if str(k).startswith("paper:")}
+        rets = {rid: _equity_returns(conn, rid, s["since"]) for rid in mine}
+        pool = [r for r in pool if not any((cc := _corr(_equity_returns(conn, r["key"].split(":", 1)[1], s["since"]),
+                                                         rets[m])) is not None and cc > cap_ for m in rets)]
     for sl in free:                          # every free slot is filled; only RELEASES are limited per night
         if not pool:
             break
         r = pool.pop(0)
-        assign.append((sl, r["key"], f"profit rotation: {r['name']} — {r['trades']} trades on {r['days']} days, "
-                                     f"{r['mean']:+.2f}% per trade, both halves above zero", r))
+        assign.append((sl, r["key"], f"profit rotation ({s.get('rule', 'closed')}): {r['name']} — {r['trades']} trades "
+                                     f"on {r['days']} days, {r['mean']:+.2f}% per trade, t {r['t']:.2f}", r))
     return {"keep": keep, "release": release, "assign": assign, "board": board, "evaluated": len(ev)}
 
 

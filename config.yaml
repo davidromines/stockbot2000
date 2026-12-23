@@ -444,6 +444,11 @@ slots:
     - {slot: 1, key: "pair:nasdaq_ghm", version: 1, reason: "owner chose the GHM turning-point rule (2026-12-10); old rule nasdaq_1x kept on paper for review"}
     # Slots 2-6 were pinned to five Lab strategies on 12-08; since 12-09 the nightly profit rotation (below) owns them.
     # slot 4 (Energy switching) removed by the owner later 12-08: pair_stop_study_v1 found the rule lost ~28%/yr from 2020
+  # Market review 2026-12-23 (owner "go"): the two sleeves with long-history evidence carry $25 (Nasdaq GHM slot 1, the
+  # factor basket slot 3); every other slot capital_per_slot. slots.current applies it.
+  capital_by_slot: {1: 25.0, 3: 25.0}
+  # ghm_cash_v1 PASS: in the down state the Nasdaq slot holds cash instead of PSQ (slot_trader._pair_signals).
+  pair_cash_when_down: ["nasdaq_ghm"]
   max_per_family: 1   # owner 2026-09-28: one slot per strategy family (was 4; two earnings-surprise variants at corr 0.65 got in)
   # Owner's rule 2026-09-24: slots always hold the top five of the ranking;
   # paper evidence moves strategies up and down continuously. A holder is
@@ -557,7 +562,11 @@ slots:
 # Rotation slots behave like pinned ones: they buy in LIVE, take no stand-ins, keep their strategies' own stops.
 profit_rotation:
   enabled: true
-  slots: [2, 3, 4, 5, 6]
+  slots: [2, 4, 5, 6]        # slot 3 holds the factor basket from 2026-12-23 (pinned)
+  # Market review 2026-12-23 #4 (owner "go"): from 12-24 the honest record decides (open positions marked, >= 20 entry
+  # dates, the luck bar for every candidate): a holder keeps its slot only while it clears the bar.
+  rule: honest
+  honest_from: "2026-12-24"
   since: "2026-09-28"        # the Lab survivors' entries before this were a replay (audit A4)
   min_trades: 30
   min_days: 10
