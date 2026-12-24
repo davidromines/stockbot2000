@@ -82,6 +82,16 @@ def main():
     check("exit_reason is the CLOSE reason", s3["exit_reason"] == "stop", s3["exit_reason"])
     check("holding_days is calendar days", abs(s3["holding_days"] - 1.0) < 1e-9, s3["holding_days"])
 
+    # A basket: two stocks in one slot. Each sale belongs to its own purchase, and a resize sale closes nothing.
+    for i, day, sym, act, px, why in ((7, "10-01", "DDD", "OPEN", 10.0, "entry"), (8, "10-01", "EEE", "OPEN", 200.0, "entry"),
+                                      (9, "10-02", "DDD", "CLOSE", 10.5, "resize to the slot's $25.00"),
+                                      (10, "10-03", "DDD", "CLOSE", 11.0, "exit"), (11, "10-04", "EEE", "CLOSE", 190.0, "exit")):
+        conn.execute("INSERT INTO slot_trades VALUES (?,?,'LIVE',4,'S4',1,?,?,0.1,?,NULL,NULL,?,NULL)",
+                     (i, f"2026-{day}T15:00:00+00:00", sym, act, px, why))
+    s4 = {r["symbol"]: r["gross_return"] for r in lf.round_trips(conn, "LIVE") if r["strategy_key"] == "S4"}
+    check("a basket's sales pair with their own stock's purchase", len(s4) == 2 and abs(s4["DDD"] - 0.10) < 1e-9
+          and abs(s4["EEE"] + 0.05) < 1e-9, s4)
+
     # Another mode's earlier order for the same signal must not set the delay, and a mark
     # older than the window (or from another mode) is not the price the decision saw.
     c2 = sqlite3.connect(":memory:")

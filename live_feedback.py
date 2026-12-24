@@ -121,7 +121,8 @@ def trades(conn, mode="LIVE"):
 
 
 def round_trips(conn, mode="LIVE"):
-    """Pair each CLOSE with the most recent unmatched OPEN of the same slot+strategy."""
+    """Pair each CLOSE with the most recent unmatched OPEN of the same slot+strategy+symbol (a slot holds a basket since
+    12-08: without the symbol, a sale was priced against another stock's purchase). A resize sale leaves the rest open."""
     rows = conn.execute(
         "SELECT id, at, slot_id, strategy_key, symbol, action, price, reason "
         "FROM slot_trades WHERE mode = ? ORDER BY at, id",
@@ -132,13 +133,13 @@ def round_trips(conn, mode="LIVE"):
     for (tid, at, slot_id, key, symbol, action, price, reason) in rows:
         if action not in _ACTIONS:
             continue
-        k = (slot_id, key)
+        k = (slot_id, key, symbol)
         corp = str(reason or "").startswith("corporate action")
         if action == "OPEN":
             # a split restatement keeps the original opening time on the new price basis
             open_by_key[k] = (open_by_key[k][0] if corp and k in open_by_key else at, price, symbol)
             continue
-        if corp:
+        if corp or str(reason or "").startswith("resize"):
             continue
         opened = open_by_key.pop(k, None)
         if not opened:
