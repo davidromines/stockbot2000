@@ -100,7 +100,7 @@ pipeline reads it directly — the old Parquet path is gone.
 `MAX(date)` in `prices`" — the same table it exists to advance — which is
 circular and left the whole universe a session behind every day while reporting
 success. It now asks the data source directly for the last *completed* session.
-See CLAUDE.md before changing anything about staleness.
+See `docs/FINDINGS.md` before changing anything about staleness.
 
 ```bash
 python universe.py --record          # refresh the symbol registry + snapshots
@@ -333,5 +333,5 @@ classifier is gross negative under next-open fills, ETF switching loses to
 buy-and-hold on every index pair, and every one of the five crash-buying paper
 funds is negative. The one live lead is that the same momentum rule is positive
 with tight stops and negative with wide ones, on eleven days of forward data.
-See CLAUDE.md for the full record, including six searches that produced six
+See `docs/FINDINGS.md` for the full record, including six searches that produced six
 measurement artifacts.

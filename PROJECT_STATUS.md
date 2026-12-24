@@ -154,4 +154,4 @@ open-ended losses").
 
 The 2026-10-13 audit and its tables (corporate actions, duplicate trades, the seven families recomputed, phases A–H)
 are in `docs/AUDIT_F_FINAL_REPORT.md`, `docs/AUDIT_A6_FAMILY_VERDICTS.md`, `docs/AUDIT_BC_FINDINGS.md` and
-`docs/AUDIT_D_FINDINGS.md`. The per-day build record is `CLAUDE.md`'s handoff sections and the git log.
+`docs/AUDIT_D_FINDINGS.md`. The per-day build record is `docs/HISTORY.md` and the git log.

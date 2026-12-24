@@ -98,6 +98,7 @@ engine.
   (`storage.flag_price_anomalies`); each is checked before removal. AE4.
 - **CLAUDE.md is ~1,500 lines**, mostly dated session history; the current state is hard to find. Proposal: keep the
   current state and the rules in CLAUDE.md and move the dated history to `docs/HISTORY.md` (owner's call). AE5.
+  **Done 2026-12-24:** 222 KB -> 17 KB; text moved word for word to `docs/HISTORY.md`, `docs/REFERENCE.md`, `docs/FINDINGS.md`.
 - **Generated outputs were versioned:** 52 old run logs under `data/` and the daily research-integrity report (dirty tree
   every day) — untracked in wave 1. Still versioned on purpose: `backups/` (the off-VM copy).
 - **95 ADO task specs in `tasks/`**, almost all finished: archive the finished ones into one file. AE4.
@@ -111,7 +112,7 @@ engine.
 | AE2 | incremental features build, verified equal to a full rebuild on a copy of the database | daily data; every consumer reads `features` | **done 2026-12-12**: newest 80 rows from 680 bars; equal on 32,000 stored rows except bb_pct on extreme-range tickers, where the new value is the correct one |
 | AE3 | profile and speed up the slow stages (table above); `ANALYZE`/`VACUUM` | daily run | open |
 | AE4 | merge clusters into fewer modules (start with `factory_families_*` → one file, then crypto, intraday, stop); shared helpers; remove never-referenced functions; archive finished `tasks/` | imports change; live modules last, one per merge | open |
-| AE5 | CLAUDE.md split: current state + rules vs dated history | docs only | owner's call |
+| AE5 | CLAUDE.md split: current state + rules vs dated history | docs only | **done 2026-12-24** |
 | AE6 | a linter in `requirements.txt` (pyflakes or ruff) and a test that fails on unused imports and on SQL values not passed as parameters | none | open |
 
 ## Retired in wave 1 (restore any with `git show 69c7fd4:<file>`)
