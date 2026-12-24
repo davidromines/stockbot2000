@@ -559,6 +559,14 @@ slots:
              fx_fcf_to_price_ca1145fb34@v1, fx_kf_factor_fbe86e6e56@v1, fx_kf_quality_511bbd4369@v1,
              fx_kf_quality_53c233da03@v1, fx_momentum_9_1_6be9694eef@v1]
 
+# The owner's two P&L messages (pnl_report.py, Stage AH). A jump in the account value that the trades do not explain is
+# read as money moved in or out when it is over both limits; smaller gaps are late price marks.
+pnl_report:
+  send_at: "06:00"
+  timezone: America/Los_Angeles
+  cash_move_usd: 5.0
+  cash_move_pct: 3.0
+
 # The nightly profit rotation (profit_rotation.py, daily.sh [9k8]; owner 2026-12-08: "a system that will always find the
 # next best model and move it into the real money system"). Each paper strategy is judged on its OWN closed paper
 # trades since `since` (next-open fills, after costs): it qualifies with >= min_trades trades on >= min_days separate
