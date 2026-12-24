@@ -269,7 +269,7 @@ def main():
         ok = True
     except sqlite3.Error as e:
         ok = repr(e)
-    check("init on a read-only connection without the v3 columns does not raise (daily_snapshot, 2026-10-21)",
+    check("init on a read-only connection without the v3 columns does not raise (2026-10-21)",
           ok is True, ok)
 
     print()

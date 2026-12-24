@@ -48,11 +48,10 @@ LINE_SPREAD="17 * * * * cd $DIR && ./venv/bin/python crypto_costs.py --log >> $D
 # also rests at the broker). Exits at once unless allow_crypto is true or a
 # crypto slot position is open.
 LINE_CRYPTO="41 * * * * cd $DIR && ./venv/bin/python crypto_slot_trader.py --auto --mode LIVE >> $DIR/logs/crypto_slot_trader.log 2>&1"
-# Addendum D §16 (N10): the end-of-day report to the owner's alert channels, after the close.
-# 2026-10-21 (owner "ok go" on the image report): the text report still runs and writes its file and log; the phone
-# gets the one-page image instead (daily_snapshot.py, evidence lines in its caption).
-LINE_EOD="10 21 * * 1-5 cd $DIR && ./venv/bin/python eod_report.py --mode LIVE >> $DIR/logs/eod_report.log 2>&1"
-LINE_SNAPSHOT="12 21 * * 1-5 cd $DIR && ./venv/bin/python daily_snapshot.py --mode LIVE --send >> $DIR/logs/daily_snapshot.log 2>&1"
+# The owner's daily and weekly P&L messages (Stage AH, 2026-12-24): 6 AM Pacific the day after a session, and Saturday.
+# pnl_report.py reads the Pacific clock itself, so the hour holds across the clock change; every run after the first only
+# tries again what Telegram refused or an outage missed.
+LINE_PNL="*/15 13-23 * * * cd $DIR && ./venv/bin/python pnl_report.py --due >> $DIR/logs/pnl_report.log 2>&1"
 # Owner-only Telegram commands (telegram_bot.py): a 55 s long-poll pass every minute,
 # flock so only one runs. Read-only status plus a confirmed /kill and /resume.
 LINE_TG="* * * * * cd $DIR && flock -n /tmp/stockbot2000_telegram.lock ./venv/bin/python telegram_bot.py --poll --seconds 55 >> $DIR/logs/telegram_bot.log 2>&1"
@@ -60,8 +59,6 @@ LINE_TG="* * * * * cd $DIR && flock -n /tmp/stockbot2000_telegram.lock ./venv/bi
 # the daily job's budget of 12 would take months to clear ~900 queued ideas. 22:30 UTC every
 # night, hard-stopped after 7 hours (before the 07:00 daily job), one at a time (flock), and
 # skipped when another pipeline run is already going (two would need ~9 GB).
-# Weekly research digest to Telegram (digest.py): Sundays 17:00 UTC = 10 AM Pacific.
-LINE_DIGEST="0 17 * * 0 cd $DIR && ./venv/bin/python digest.py --send >> $DIR/logs/digest.log 2>&1"
 LINE_NIGHT="30 22 * * * cd $DIR && ! pgrep -f '[f]actory_pipeline.py --run' >/dev/null && flock -n /tmp/stockbot2000_night.lock timeout 7h ./venv/bin/python factory_pipeline.py --run --budget 70 >> $DIR/logs/factory_night.log 2>&1"
 # Addendum G: the Intraday Momentum Runner service (intraday_runner.py). Started at 13:20 and 14:20 UTC on weekdays so it
 # covers the New York session in both EDT and EST; flock keeps one instance, and the process ends itself at 16:05 New York
@@ -72,8 +69,6 @@ LINE_NIGHT="30 22 * * * cd $DIR && ! pgrep -f '[f]actory_pipeline.py --run' >/de
 LINE_INTRADAY="*/10 13-20 * * 1-5 cd $DIR && flock -n /tmp/stockbot2000_intraday.lock ./venv/bin/python intraday_runner.py --serve >> $DIR/logs/intraday_runner.log 2>&1"
 LINE_INTRADAY_OLD="20 13,14 * * 1-5 cd $DIR && flock -n /tmp/stockbot2000_intraday.lock ./venv/bin/python intraday_runner.py --serve >> $DIR/logs/intraday_runner.log 2>&1"
 LINE_OUTAGE="* * * * * cd $DIR && ./venv/bin/python outage_check.py >> $DIR/logs/outage_check.log 2>&1"
-# Owner 2026-12-08: the real-money report on the pinned strategies after Friday's close (16:20 ET in winter).
-LINE_LABREPORT="20 21 * * 5 cd $DIR && ./venv/bin/python lab_live_report.py --send >> $DIR/logs/lab_live_report.log 2>&1"
 # Code review 2026-12-10: rotate any log over 20 MB (3 compressed copies kept), before the 07:00 daily job.
 LINE_LOGROTATE="30 6 * * * cd $DIR && /usr/sbin/logrotate -s $DIR/logs/.logrotate.state $DIR/ops/logrotate.conf >> $DIR/logs/logrotate.log 2>&1"
 TAG="slot_trader.py --auto"
@@ -93,7 +88,13 @@ case "${1:---status}" in
     if crontab -l 2>/dev/null | grep -qF "factory_pipeline.py --run --budget 70"; then
       crontab -l 2>/dev/null | grep -vF "factory_pipeline.py --run --budget 70" | crontab - && echo "removed the night pipeline line"
     fi
-    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_EOD" "$LINE_SNAPSHOT" "$LINE_TG" "$LINE_DIGEST" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LABREPORT" "$LINE_LOGROTATE"; do
+    # the four reports Stage AH replaced
+    for OLD in eod_report.py daily_snapshot.py digest.py lab_live_report.py; do
+      if crontab -l 2>/dev/null | grep -qF "./venv/bin/python $OLD "; then
+        crontab -l 2>/dev/null | grep -vF "./venv/bin/python $OLD " | crontab - && echo "removed: $OLD"
+      fi
+    done
+    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_PNL" "$LINE_TG" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LOGROTATE"; do
       if crontab -l 2>/dev/null | grep -qF "$L"; then echo "already installed: ${L:0:60}..."; else
         (crontab -l 2>/dev/null; echo "$L") | crontab - && echo "installed: $L"; fi
     done ;;

@@ -31,6 +31,9 @@ try:
     check("it missed Friday's market hours only", r["sessions"] == ["2026-12-04"], r["sessions"])
     check("no weekday nightly run fell inside it (Sat/Sun none, Mon's is at 07:00)", r["daily_runs"] == [], r["daily_runs"])
     check("the message is in Pacific time", "Fri 12-04 7:46 AM PT" in sent[0] and "Sun 12-06 7:03 PM PT" in sent[0], sent[0])
+    line = oc.one_line(U(2026, 12, 4, 15, 46), U(2026, 12, 7, 3, 3), r)
+    check("the phone gets one line with the cost", "\n" not in line and "2 d 11 h, until Sun Dec 6 7:03 PM Pacific" in line
+          and "missed market hours on 1 day, so stops were not checked" in line, line)
     check("recorded in system_events", c.execute("SELECT kind, severity FROM system_events").fetchone() == ("outage", "warning"))
     check("the next minute is quiet again", oc.check(U(2026, 12, 7, 3, 4), hb, sent.append, catch_up=lambda now: False) is None and len(sent) == 1)
 

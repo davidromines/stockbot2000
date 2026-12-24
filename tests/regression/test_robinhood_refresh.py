@@ -68,16 +68,16 @@ def main() -> int:
           m and "22 days old" in m and "days left" not in m and "--login" in m)
     sent = []
     import notify as _nt
-    saved_notify, saved_login_at = _nt.notify, rh.login_at
+    saved_notify, saved_login_at = _nt.problem, rh.login_at
     try:
-        _nt.notify = lambda *a, **k: sent.append(a)
+        _nt.problem = lambda *a, **k: sent.append(a)
         rh.login_at = lambda *a, **k: now - 63 * 86400
         rh._check_login_age()
     finally:
-        _nt.notify, rh.login_at = saved_notify, saved_login_at
+        _nt.problem, rh.login_at = saved_notify, saved_login_at
     check("a successful refresh with a 63-day-old login sends no alert (only a failed refresh alerts)", sent == [])
     import notify
-    check("the alert uses a notify function that exists", hasattr(notify, "notify") and callable(notify.notify))
+    check("the alert uses a notify function that exists", callable(notify.problem) and "--login" in notify.SIGN_IN)
     tok = asyncio.run(st.get_tokens())
     check("get_tokens strips issued_at for the MCP client", tok.access_token == "A2" and not hasattr(tok, "issued_at")
           or "issued_at" not in tok.model_dump())

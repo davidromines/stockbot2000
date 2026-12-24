@@ -71,10 +71,28 @@ def account(conn, cfg) -> dict:
             "open_stake": lv["open_stake"], "since": lv["since"], "daily_vol": float(daily.std()) if len(daily) > 2 else np.nan}
 
 
+def _human_name(conn, strategy_key: str, version) -> str:
+    """A name for a non-technical reader: the hand-given one where there is one. A Lab-discovered strategy's own "name"
+    is the rule expression it evolved, so it gets a short generic label instead."""
+    if not strategy_key:
+        return "?"
+    if strategy_key.startswith("paper:"):
+        r = conn.execute("SELECT label, name, family FROM paper_runs WHERE run_id=?", (strategy_key[6:],)).fetchone()
+        if r:
+            label, name, family = r
+            if family == "lab_search":
+                return f"Lab-discovered strategy ({(name or strategy_key)[-8:]})"
+            if label or name:
+                return label or name
+        return "strategy"
+    r = conn.execute("SELECT name FROM league_strategies WHERE strategy_key=? AND version=?",
+                     (strategy_key, version)).fetchone()
+    return r[0] if r and r[0] else strategy_key
+
+
 def occupants(conn, cfg, lv_closed, lv_open) -> pd.DataFrame:
     """Each slot's CURRENT occupant, scored only on trades opened at or after its own assignment."""
     import slots
-    import daily_snapshot as ds
     rows = []
     for sl, h in slots.current(conn, cfg).items():
         if not h:
@@ -82,7 +100,7 @@ def occupants(conn, cfg, lv_closed, lv_open) -> pd.DataFrame:
         since = h["since"]
         closed = [t for t in lv_closed if t["slot"] == sl and t["opened"] >= since]
         opn = [t for t in lv_open if t["slot"] == sl and t["opened"] >= since]
-        rows.append({"slot": sl, "name": ds._human_name(conn, h["strategy_key"], h["version"]), "since": since[:10],
+        rows.append({"slot": sl, "name": _human_name(conn, h["strategy_key"], h["version"]), "since": since[:10],
                      "closed": len(closed), "closed_net": sum(t["net"] for t in closed), "closed_stake": sum(t["stake"] for t in closed),
                      "open": [(t["symbol"], t["ret_pct"], t["gross"]) for t in opn]})
     return pd.DataFrame(rows)

@@ -263,10 +263,8 @@ class ExecutionEngine:
             if self.mode != "LIVE":
                 return
             import notify
-            notify.notify("Stockbot2000 trading halted",
-                          "Automatic halt: " + "; ".join(reasons) + ". New buys are refused; "
-                          + ("stop-loss and exit sales of held shares still go." if exit_allowed
-                             else "this order was refused."))
+            notify.problem("automatic halt", "The risk limits stopped new buys: " + ", ".join(reasons) + "."
+                           + (" Stops and exits still work." if exit_allowed else ""))
         except Exception as e:      # noqa: BLE001 — an alert must never stop the run
             log.warning(f"halt alert failed: {type(e).__name__}: {e}")
 

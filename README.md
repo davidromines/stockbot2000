@@ -256,8 +256,8 @@ work on your local model, per the design goal.
 
 | Script | What it makes |
 |---|---|
-| `eod_report.py --mode LIVE [--send]` | The detailed end-of-day text report (17 sections; cron 21:10 UTC weekdays) |
-| `daily_snapshot.py --mode LIVE [--dry-run \| --out F.png \| --send]` | One portrait image: real-account P&L, a card and sparkline per slot, one plain-English line. Needs `matplotlib`. **On cron since 2026-10-21: sent to Telegram at 21:12 UTC weekdays** (the text `eod_report.py` still runs at 21:10 and writes its file, no longer sends). Caption carries the evidence lines; Runner slots show today's trades. Slot figures are scoped to each slot's current assignment |
+| `pnl_report.py --daily \| --weekly [--day D] [--send]` | The owner's two phone messages: the day's (week's) P&L, the running P&L, each open position. `--due` is the cron entry (6 AM Pacific after each session; Saturdays for the week), each sent once |
+| `notify.py --problem KEY "text" \| --log "text" \| --test` | The only other thing that reaches the phone: one PROBLEM line, once a day for each key. Everything else goes to `logs/events.log` |
 | `audit_forward.py [--reported] [--families a,b]` | Read-only audit of forward families from raw `paper_trades` (Addendum F, Phase A1-A3): dedupe, clustered t, bootstrap, next-open honest-fill recompute. Writes `reports/audit_forward_<date>.md/.json` |
 | `restate_paper.py [--report]` | Restates closed paper trades at next-open fills into `paper_trades_restated` beside the originals (Addendum F G1); daily stage `[9k0]` |
 | `audit_selection.py` | Read-only multiple-testing and enrollment audit (Addendum F, Phase A4-A5): Holm / BH / max-T, effective tests, retroactive-replay split. Writes `reports/audit_selection_<date>.md` |
@@ -291,7 +291,6 @@ work on your local model, per the design goal.
 | `crypto_swing_study.py --register \| --run [--write]` | Registered `crypto_swing_v1`: crypto breakout / momentum / dip rules held 12-48 h at Robinhood's crypto buy and sell prices (FAIL 2026-10-21) |
 | `options_liquid_test.py --register \| --run \| --report [--write]` | Registered `options_liquid_v1`: the long call/put strategies with no per-contract cap, and with the entry gap limited to 5% (FAIL 2026-10-22). Resumable per variant |
 | `earnings_call_test.py --register \| --run [--write]` | Registered `earnings_itm_call_v1`: predict an earnings beat (walk-forward logistic on surprises and fundamentals), buy an in-the-money call 5 sessions before the report (FAIL 2026-10-22) |
-| `digest.py --send` | Weekly Telegram digest (Sundays) |
 
 Outside ideas the owner shares are reviewed in `docs/IDEAS_LOG.md`; the current audit plan is
 `docs/ADDENDUM_F_PROFITABILITY_AUDIT.md`.
@@ -316,7 +315,7 @@ modeling in the backtest, and yfinance is unofficial/free with no SLA.
 
 ## The funds
 
-`fund_report.py` rebuilds this every morning and sends it to Telegram.
+`fund_report.py` rebuilds this every morning.
 
 | | What |
 |---|---|

@@ -40,6 +40,8 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 - Buys at 10:00 ET; stops and exits judged on the daily close, sold at the next open (a 2x-stop live fall sells at once).
 - Off: stock Runner, options, crypto, strategy search (`search.mode: FROZEN`). Shadow only: twin-ETF Runner, regime engine.
 - Drawdown tiers: notice 10%, entries paused at 20%, stop at 35%.
+- The phone gets only the daily and weekly P&L (`pnl_report.py`, 6 AM Pacific, weekly on Saturday) and one-line PROBLEM
+  messages (`notify.problem`, once a day each). All else goes to `logs/events.log`. Never add another message type unasked.
 - **No strategy has a demonstrated edge.** Do not overclaim.
 
 **The owner's controls:** `touch data/KILL_SWITCH` stops everything and flattens (delete it to resume);
@@ -47,9 +49,6 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 /resume`; sign-in expired -> `./venv/bin/python robinhood_mcp.py --login` (owner only).
 
 **Open now**
-- **Notification revamp (owner, 12-24):** remove every current notification; replace with a daily P&L report (yesterday's $,
-  running account $, each open position's P&L) and a weekly one. Plan written, `docs/NOTIFICATIONS_PLAN.md` (Stage AH);
-  its three questions are with the owner; nothing built.
 - **Idle cash, 12-24:** $59 of $77 uninvested. Slot 1's QQQ re-buy and slot 3's factor names were refused by the 1.30
   book beta cap (`slot_trader.beta_block`). It divides by invested dollars only (cash is ignored) and refuses even a
   purchase that LOWERS the book's beta while the result is still above the cap. Owner's decision; nothing changed.

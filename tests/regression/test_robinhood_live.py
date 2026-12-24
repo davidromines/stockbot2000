@@ -164,6 +164,7 @@ def main():
                                                                                    "max_hold_days": 20}}
         import notify
         notify.notify = lambda *a, **k: []
+        notify.problem = lambda *a, **k: False
         done = st.resolve_pending(c, {}, rl.LiveBroker(c, "403446024", call=FakeRH()), "LIVE")
         pos = st.open_positions(c, "LIVE")
         check("pending order resolved into the slot log", len(done) == 1 and pos.get(2, {}).get("quantity") == 0.4,

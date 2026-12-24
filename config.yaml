@@ -484,7 +484,7 @@ slots:
   # Stage AD2.1 / AD3.1 (owner H6 + H7a, 2026-10-19): a slot holds a basket of its strategy's top k names, the slot's
   # capital split by inverse volatility (equal risk per name at an ATR stop). Runs in the modes listed. SIMULATION is the
   # shadow; LIVE is added after the 20-session freeze (H4) and the basket's shadow record, by the owner. Reports that read
-  # one position per slot (live_pnl, daily_snapshot, eod_report) must be checked before LIVE is listed.
+  # one position per slot (live_pnl) must be checked before LIVE is listed.
   # LIVE added 2026-12-07 (owner's H6 choice of 10-19, the freeze over, the owner's approval of the open changes): the
   # SIMULATION baskets ran from 11-05 without a mechanical fault (7 closed, +$0.18 on $29: too few to judge returns).
   # Single-name positions held today keep their slot until their own exit; the slot then refills as a basket. With
@@ -558,6 +558,14 @@ slots:
              fx_earnings_surprise_e6229d3e21@v1, fx_fcf_to_price_1f0e73d4f1@v1, fx_fcf_to_price_aedd20cf42@v1,
              fx_fcf_to_price_ca1145fb34@v1, fx_kf_factor_fbe86e6e56@v1, fx_kf_quality_511bbd4369@v1,
              fx_kf_quality_53c233da03@v1, fx_momentum_9_1_6be9694eef@v1]
+
+# The owner's two P&L messages (pnl_report.py, Stage AH). A jump in the account value that the trades do not explain is
+# read as money moved in or out when it is over both limits; smaller gaps are late price marks.
+pnl_report:
+  send_at: "06:00"
+  timezone: America/Los_Angeles
+  cash_move_usd: 5.0
+  cash_move_pct: 3.0
 
 # The nightly profit rotation (profit_rotation.py, daily.sh [9k8]; owner 2026-12-08: "a system that will always find the
 # next best model and move it into the real money system"). Each paper strategy is judged on its OWN closed paper

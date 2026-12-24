@@ -491,6 +491,18 @@ def _atr(conn, symbol: str) -> float | None:
     return float(r[0]) if r and r[0] else None
 
 
+def _halt_problem(conn, e: Exception) -> None:
+    """Tell the owner a live run failed. An expired sign-in is reported at once; anything else when the run before it
+    failed too, because a single dropped connection (11-05) is over five minutes later."""
+    import notify
+    if type(e).__name__ == "NeedsLogin":
+        notify.problem("sign-in", notify.SIGN_IN)
+        return
+    last = conn.execute("SELECT outcome FROM trader_runs WHERE mode='LIVE' ORDER BY id DESC LIMIT 1").fetchone()
+    if last and last[0] == "halted":
+        notify.problem("live halted", f"Live trading is stopped: {type(e).__name__}: {str(e)[:200]}")
+
+
 def _heartbeat(conn, mode: str, outcome: str, **kw) -> None:
     """Record this run for the Control Center. Never raises: a failed heartbeat
     must not be able to stop, delay or alter a trade."""
@@ -898,12 +910,9 @@ def emergency(conn, cfg, mode: str, provider, why: str) -> list:
                                      "ORDER BY at DESC LIMIT 20"))
     if not seen:
         ks.record_event(conn, "emergency_alert", why, "critical")
-        try:
-            import notify
-            notify.notify("Stockbot2000 KILL SWITCH", f"Global kill switch engaged: {why}. "
-                          f"{len([r for r in results if r['action'] == 'CLOSE'])} slot position(s) closed.")
-        except Exception as e:                               # noqa: BLE001
-            log.error(f"alert failed: {type(e).__name__}: {e}")
+    import notify
+    notify.problem("kill switch", f"The kill switch is on ({why}). Trading is stopped" + (
+        " and every position is being sold." if ks.emergency_policy(risk_engine.load_limits()) == "flatten" else "."))
     return results
 
 
@@ -1436,16 +1445,8 @@ def main(argv=None) -> int:
             # Fail closed, loudly: no trading, and the owner is told once a day
             # (an expired Robinhood sign-in, an unreadable account, a transport error).
             import killswitch as ks
-            day = _session(conn)
-            seen = conn.execute("SELECT COUNT(*) FROM system_events WHERE kind='live_halt' AND "
-                                "substr(at,1,10)=?", (day,)).fetchone()[0]
             ks.record_event(conn, "live_halt", f"{type(e).__name__}: {e}", "critical")
-            if not seen:
-                try:
-                    import notify
-                    notify.notify("Stockbot2000 LIVE halted", f"{type(e).__name__}: {e}")
-                except Exception:                                # noqa: BLE001
-                    pass
+            _halt_problem(conn, e)
             print(f"LIVE halted: {type(e).__name__}: {e}")
             _heartbeat(conn, args.mode, "halted", pass_="trade" if args.trade else "monitor",
                        error=f"{type(e).__name__}: {e}"[:500])

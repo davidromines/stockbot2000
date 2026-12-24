@@ -1,11 +1,10 @@
-"""Reports read basket slots (Stage AD2.1 item 1): every member is paired by slot and symbol in live_pnl, eod_report,
+"""Reports read basket slots (Stage AD2.1 item 1): every member is paired by slot and symbol in live_pnl,
 the Control Center and the Telegram bot; a one-stock slot reads exactly as before."""
 import runtime  # noqa: F401
 import json
 import sqlite3
 
 import control_center as cc
-import eod_report as er
 import live_pnl
 import slot_trader
 import telegram_bot as tb
@@ -34,12 +33,6 @@ lp = live_pnl.compute(c, {"costs": {}}, "LIVE")
 check("live_pnl: the closed member is paired with its own OPEN (BBB 20 -> 18)",
       len(lp["closed"]) == 1 and lp["closed"][0]["symbol"] == "BBB" and abs(lp["closed"][0]["gross"] - (-0.5)) < 1e-9, lp["closed"])
 check("live_pnl: every open member counts (AAA, CCC in slot 1; DDD in slot 2)", sorted(o["symbol"] for o in lp["open"]) == ["AAA", "CCC", "DDD"])
-check("eod_report: all open positions are listed", [p["symbol"] for p in er._section_positions(c, "LIVE")] == ["AAA", "CCC", "DDD"])
-check("eod_report: realised P&L pairs a close with its own name", abs(er._realized_gross(c, "2026-10-21", "LIVE")[0] + 0.5) < 1e-9)
-sl = {r["slot"]: r for r in er._section_slots(c, "LIVE", [])}
-check("eod_report: a basket slot shows its names and the combined marked result",
-      sl[1]["symbol"] == "AAA+CCC" and abs(sl[1]["current_usd"] - (0.1 * 5 + 0.5 * -1)) < 0.005, sl[1])
-check("eod_report: a one-stock slot reads as before", sl[2]["symbol"] == "DDD" and abs(sl[2]["current_usd"] - 0.4) < 0.005, sl[2])
 pos, closed = cc.live_positions(c)
 check("control center: a basket slot is one combined card listing its members",
       pos[1]["symbol"] == "2 names: AAA, CCC" and len(pos[1]["members"]) == 2 and abs(pos[1]["cost_basis"] - 10.0) < 1e-9, pos[1])

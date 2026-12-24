@@ -18,7 +18,8 @@ commit in `docs/CODE_REVIEW.md`.
 | `runtime.py` | CPU thread caps and nice level. **Must be imported before numpy/pandas/xgboost.** |
 | `storage.py` | Owns `market_data.db` — schema, upserts, ingest state. Only module writing SQL to it. |
 | `costs.py` | Commission, spread by liquidity tier, slippage, SEC/FINRA fees. One cost model so backtest and paper agree. |
-| `notify.py` | Telegram + desktop delivery. Formats the slate for a phone; red/green emoji because Telegram has no text colour. |
+| `notify.py` | What reaches the phone (Telegram): `send` (the P&L reports) and `problem` (one line, once a day for each problem). `notify()` only writes to `logs/events.log`. |
+| `pnl_report.py` | The daily and the weekly P&L message (Stage AH). Money moved in or out is taken out of the P&L. |
 | `monitor.py` | Live process//job dashboard served on the VM. |
 
 ### Data acquisition

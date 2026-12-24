@@ -44,10 +44,12 @@ def sell_fees(notional: float, quantity: float, cfg: dict) -> float:
     return sec + taf
 
 
-def compute(conn, cfg: dict, mode: str = "LIVE") -> dict:
-    """Closed and open slot trades for `mode`, each OPEN paired with the next CLOSE of its slot and symbol."""
+def compute(conn, cfg: dict, mode: str = "LIVE", until: str | None = None, marks: dict | None = None) -> dict:
+    """Closed and open slot trades for `mode`, each OPEN paired with the next CLOSE of its slot and symbol. `until`
+    gives the same picture as of that time; `marks` {(slot, symbol): price} saves reading slot_marks again."""
+    until = until or "9999"
     rows = conn.execute("SELECT at, slot_id, strategy_key, symbol, action, quantity, price, reason FROM slot_trades "
-                        "WHERE mode=? ORDER BY at, id", (mode,)).fetchall()
+                        "WHERE mode=? AND at<=? ORDER BY at, id", (mode, until)).fetchall()
     opened, closed, restated = {}, [], {}
     for at, slot, key, sym, action, qty, price, reason in rows:
         # Paired by slot AND symbol (Stage AD2.1): a basket slot holds several names; one per slot is the same thing.
@@ -69,14 +71,15 @@ def compute(conn, cfg: dict, mode: str = "LIVE") -> dict:
             closed.append({**o, "quantity": q, "exit": float(price), "closed": at, "stake": o["entry"] * q,
                            "gross": gross, "costs": costs, "net": gross - costs,
                            "ret_pct": (float(price) / o["entry"] - 1) * 100})
-    marks = {}
-    try:
-        for slot, sym, price in conn.execute("SELECT slot_id, symbol, price FROM slot_marks WHERE mode=? "
-                                             "ORDER BY at, id", (mode,)):
-            if price is not None:                 # a run with no quote writes NULL; keep the last real mark
-                marks[(slot, sym)] = float(price)
-    except sqlite3.Error:
-        pass
+    if marks is None:
+        marks = {}
+        try:
+            for slot, sym, price in conn.execute("SELECT slot_id, symbol, price FROM slot_marks WHERE mode=? "
+                                                 "AND at<=? ORDER BY at, id", (mode, until)):
+                if price is not None:             # a run with no quote writes NULL; keep the last real mark
+                    marks[(slot, sym)] = float(price)
+        except sqlite3.Error:
+            pass
     open_ = []
     for o in opened.values():
         m = marks.get((o["slot"], o["symbol"]))

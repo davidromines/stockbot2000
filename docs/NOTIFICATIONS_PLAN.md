@@ -1,8 +1,8 @@
-# Notifications rebuild — plan (Stage AH)
+# Notifications rebuild (Stage AH)
 
 Owner, 2026-12-24: remove every current notification and replace them with new ones: a daily P&L report and a weekly
 P&L report. "I want to simplify, focus on p&l." Existing code may be reused, but the messages are new.
-**Status: plan. Nothing built.**
+**Status: built 2026-12-24**, after the owner took the recommended answer to all three questions below.
 
 ## The two new messages
 
@@ -71,14 +71,16 @@ How each number is made:
 | Nightly slot changes (`profit_rotation.py`) | log only |
 | Intraday Runner events, crypto fills, options halted | log only |
 | Backup not pushed, search down, library entries waiting | log only |
-| **Trading halted, kill switch** | PROBLEM message (question 1) |
-| **Robinhood sign-in failed** | PROBLEM message (question 1) |
-| **Nightly run failed, server was offline** | PROBLEM message (question 1) |
+| **Trading halted, kill switch** | PROBLEM message; live runs halted by a fault are reported from the second in a row |
+| **Robinhood sign-in failed** | PROBLEM message, at once |
+| **Nightly run failed, server was offline** | PROBLEM message |
 | Phone commands (`/status`, `/positions`, `/kill` ...) | kept: they answer the owner, they never message first |
 
 "Log only" means `logs/events.log`, which the Control Center can show. Nothing is lost, it stops reaching the phone.
 
-## Questions for the owner
+## Questions for the owner — answered 2026-12-24
+
+Problem messages: yes, one line. Position lines in the daily: since bought. Send time: 6 AM Pacific the next day.
 
 1. **Problem messages.** Recommended: keep one kind, one line, at most once a day per problem, only when trading has stopped
    or the owner has to act. Example: `PROBLEM: Robinhood sign-in expired. Trading is stopped until you sign in.` On 10-01 the
@@ -90,11 +92,11 @@ How each number is made:
 
 | step | what | touches live trading? |
 |---:|---|---|
-| 1 | `pnl_report.py`: `build` / `render` / `--daily` / `--weekly` / `--send`; one sent-log row per report so nothing goes out twice, and a failed send is retried | no |
+| 1 | `pnl_report.py`: `build` / `render` / `--daily` / `--weekly` / `--send`; one entry per report in `data/notify_sent.json` so nothing goes out twice, and a failed send is retried | no |
 | 2 | `notify.py` rewritten: `send` (the two reports), `problem` (question 1), and the old `notify()` call becomes log only, so most senders go quiet with no edit | shared by the live trader |
 | 3 | Halt, kill switch, sign-in, nightly failure and outage call `problem` | yes: a few lines in `slot_trader.py`, `execution.py` |
 | 4 | Remove `daily_snapshot.py`, `eod_report.py`, `digest.py`, `lab_live_report.py` and their tests; move what `profit_report.py` and `telegram_bot.py` still use | no |
-| 5 | `services.sh`: drop the four old cron lines, add the two new ones (6 AM Pacific all year, across the clock change) | no |
+| 5 | `services.sh`: drop the four old cron lines, add one new one (`pnl_report.py --due`; it reads the Pacific clock, so 6 AM holds across the clock change) | no |
 | 6 | Tests: P&L maths, deposits, holidays, no double send, every old message stays off the phone, each problem sent once | no |
 | 7 | Docs, then one test message of each kind to the owner's phone | no |
 
