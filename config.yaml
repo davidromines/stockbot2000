@@ -497,6 +497,7 @@ slots:
     modes: [SIMULATION, LIVE]
   # Stage AD3.4 (owner H7b): no purchase may lift the medium-term book's dollar-weighted beta to SPY above this (all
   # modes, LIVE included: a risk limit that only ever refuses a purchase). Intraday Runner positions are not counted.
+  # Owner 2026-12-24: cash counts, at beta 0 - the cap is on the whole account, not on the invested part of it.
   book:
     beta_cap: 1.3
     assume_unknown_beta: 1.5    # an unmeasured name is not treated as a calm one

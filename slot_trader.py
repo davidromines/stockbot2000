@@ -226,10 +226,21 @@ def _measured_beta(conn, symbol: str, n: int = 252, min_n: int = 60) -> float | 
     return None if var <= 0 else sum((a - mx) * (b - my) for a, b in zip(x, y)) / var
 
 
-def beta_block(conn, cfg, held_positions: list, symbol: str, dollars: float) -> str | None:
+def _account_value(broker) -> float | None:
+    """The account's value now, cash included, for the beta cap; None when it cannot be read."""
+    try:
+        return float(broker.get_account().get("equity") or 0) or None
+    except Exception as e:                                   # noqa: BLE001 — the cap then counts invested dollars only
+        log.warning(f"account value unreadable for the beta cap: {type(e).__name__}")
+        return None
+
+
+def beta_block(conn, cfg, held_positions: list, symbol: str, dollars: float, equity: float | None = None) -> str | None:
     """Stage AD3.4 (owner H7b): the reason a purchase would push the medium-term book's dollar-weighted beta above
-    `slots.book.beta_cap`, else None. Intraday positions are not counted. An unknown beta is taken as
-    `assume_unknown_beta` (1.5): an unmeasured name is not treated as a calm one."""
+    `slots.book.beta_cap`, else None. Owner 2026-12-24: cash counts, at beta 0, so `equity` (the account's value) is
+    what the beta dollars are divided by; without it only invested dollars are, which refuses sooner. Intraday
+    positions are not counted, nor is their money counted as cash. An unknown beta is taken as `assume_unknown_beta`
+    (1.5): an unmeasured name is not treated as a calm one."""
     b = ((cfg or {}).get("slots") or {}).get("book") or {}
     cap = b.get("beta_cap")
     if not cap:
@@ -239,6 +250,10 @@ def beta_block(conn, cfg, held_positions: list, symbol: str, dollars: float) -> 
             if not str(p.get("strategy_key", "")).startswith("intraday:")]
     rows.append((symbol, float(dollars)))
     tot = sum(d for _, d in rows)
+    if equity:
+        intraday = sum(float(p["quantity"]) * float(p["price"]) for p in held_positions
+                       if str(p.get("strategy_key", "")).startswith("intraday:"))
+        tot = max(tot, float(equity) - intraday)
     if tot <= 0:
         return None
     book = sum((_beta(conn, s_) if _beta(conn, s_) is not None else unknown) * d for s_, d in rows) / tot
@@ -1101,6 +1116,7 @@ def trade(conn, cfg, mode: str, provider) -> list:
     waiting = [s_ for s_, h_ in held.items() if h_ is not None and s_ not in positions and s_ in cands_by_slot]
     rf = regime_filter.check(conn, cfg, slots_waiting=waiting) if waiting else {"block": False}
     no_cash = False
+    equity = None                           # read once, at the first candidate
     used_standins = set()
     for slot, h in held.items():
         if h is None or slot in positions or slot not in cands_by_slot:
@@ -1136,7 +1152,8 @@ def trade(conn, cfg, mode: str, provider) -> list:
                 results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": "no live quote",
                                 "status": "skipped"})
                 continue
-            blocked = beta_block(conn, cfg, list(positions.values()), pick, float(h["capital_usd"]))
+            equity = equity or _account_value(broker)
+            blocked = beta_block(conn, cfg, positions_list(conn, mode), pick, float(h["capital_usd"]), equity)
             if blocked:
                 results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": blocked, "status": "skipped"})
                 continue
@@ -1213,6 +1230,7 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
                and len(in_slot.get(s_, [])) < _slot_k(bk, cands_by_slot[s_][1])]
     rf = regime_filter.check(conn, cfg, slots_waiting=waiting) if waiting else {"block": False}
     used_standins = set()
+    equity = None                           # read once, at the first candidate
     for slot, h in held.items():
         if h is None or slot not in cands_by_slot:
             continue
@@ -1243,6 +1261,8 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
                 buyer, cands, g, picks = sb_
                 used_standins.add((buyer["strategy_key"], buyer["version"]))
         chosen = []
+        # What this pass has already bought or sold counts too, and so do the names chosen for this slot below.
+        book = positions_list(conn, mode)
         for pick in picks:
             if len(chosen) >= need:
                 break
@@ -1250,11 +1270,13 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
                 results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": "no live quote",
                                 "status": "skipped"})
                 continue
-            blocked = beta_block(conn, cfg, positions, pick, min(per_name, budget))
+            equity = equity or _account_value(engine.broker)
+            blocked = beta_block(conn, cfg, book, pick, min(per_name, budget), equity)
             if blocked:
                 results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": blocked, "status": "skipped"})
                 continue
             chosen.append(pick)
+            book.append({"symbol": pick, "quantity": 1.0, "price": min(per_name, budget)})
         if not chosen:
             results.append({"slot": slot, "action": "NONE", "reason": "entry rule fired on nothing new",
                             "status": "no_action"})

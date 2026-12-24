@@ -6,6 +6,19 @@ under this line.
 
 ---
 
+## 2026-12-24 — The beta cap counts cash
+
+Owner: "Yes to your recommendation". $59 of $77 sat uninvested because the 1.30 book beta cap divided by invested dollars
+only: with $17 in stocks at an average beta near 1.65, it refused QQQ (beta 1.45) and even names that would have lowered
+the book (DK, beta -0.24, refused at 1.42).
+
+- **Rule now:** beta dollars divided by the account's value (cash at beta 0), read from the broker once per entry pass. Same
+  1.30 cap, same modes, purchases only. If the account cannot be read, only invested dollars count (the old, stricter rule).
+- **Closed at the same time:** each candidate was checked against the book as it stood when the pass began, so several
+  purchases in one pass could together exceed the cap. The old rule mostly hid this; counting cash would have exposed it.
+  Purchases, sales and names already chosen in the pass now count.
+- **On the 12-24 book:** account beta 0.37; QQQ at $25 is allowed. Filling slot 1 and a slot-3-like basket gives about 1.1.
+
 ## 2026-12-24 — Notifications rebuilt (Stage AH)
 
 Owner: "completely revamp the entire notification system ... simplify, focus on p&l". Plan, mock-ups and the three answers:
