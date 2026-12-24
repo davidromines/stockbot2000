@@ -6,7 +6,7 @@ under this line.
 
 ---
 
-## 2026-12-24 — Stress battery built and run (Stage AG1, AG2)
+## 2026-12-24 — Stress battery built and run, shadow gate on (Stage AG1, AG2, AG3)
 
 Owner: "review the project plan and build the next item". Plan, rules and result table: `docs/STRESS_BATTERY_PLAN.md`.
 
@@ -18,7 +18,12 @@ Owner: "review the project plan and build the next item". Plan, rules and result
   its total falls even when each trade is as good.
 - **Bug fixed on the way:** `live_feedback.round_trips` could price a basket sale against another stock's purchase; it now
   matches slot, strategy and symbol.
-- **Next:** AG3, the shadow gate in the rotation. AG4 (what a failing holder does) is the owner's decision.
+- **Shadow gate (AG3):** `stress_gate.py`, daily.sh [9k9], table `stress_gate_shadow`. Each night it records the battery's
+  verdict beside every slot decision and tests strategies it has not seen (6 a night at most, about 6 minutes). Night 1:
+  slot 3 keep; slots 1, 2, 5 flag; next in line, 1 of 5 passes. Changes no slot.
+- **Also changed:** only the published-factor fund is measured as a basket (another conviction fund would have been measured
+  as if it were that one); `--report` shows every strategy's newest battery.
+- **Next:** AG4, after 20 nights or sooner: whether the battery gets a veto, and what a failing holder does. Owner's.
 
 ## 2026-12-24 — The beta cap counts cash
 

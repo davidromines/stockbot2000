@@ -65,15 +65,15 @@ rescued by passing the others: the verdict lists every failure, and the gate cou
 |---|---|---|
 | AG1 **built 2026-12-24** | `stress_battery.py`: the six tests, the three adapters, the table, regression tests (each test pinned on a synthetic strategy built to pass or fail it) | a day |
 | AG2 **run 2026-12-24** | registered `stress_battery_v1` (pass rules above, fixed before the run): every real-money sleeve today plus the rotation's qualifiers; report | half a day + run |
-| AG3 | shadow gate: the profit rotation and any new pinned slot record the battery verdict beside each decision for 20 nights; changes nothing | half a day |
+| AG3 **built 2026-12-24**, night 1 of 20 recorded | shadow gate (`stress_gate.py`, daily.sh [9k9], table `stress_gate_shadow`): the profit rotation and any new pinned slot record the battery verdict beside each decision for 20 nights; changes nothing | half a day |
 | AG4 | owner decision: enforce the battery for newcomers; what happens to a current holder that fails (release, halve, or keep and watch) | — |
 
 Test 6 accrues with live trading; it is reported from AG2 on and re-read monthly.
 
 ## Result of `stress_battery_v1` (2026-12-24)
 
-Report: `reports/stress_battery_2026-12-24.md`. Slots 4 and 6 were empty and nothing qualified in the rotation, so four
-sleeves were run. **1 of 4 passes.**
+Report: `reports/stress_battery_2026-12-24.md`. Slots 4 and 6 were empty, and the rotation's only two
+qualifiers already hold slots 2 and 5, so four sleeves were run. **1 of 4 passes.**
 
 | slot | strategy | trades | permutation (needs 95%) | costs | delay | plateau | regimes | verdict |
 |---|---|---:|---|---|---|---|---|---|
@@ -92,6 +92,20 @@ sleeves were run. **1 of 4 passes.**
 - **Fill gap:** buys placed at the open filled 0.72% above it (59 buys, t 2.8), not the 0.4% charged in test 2. Scaled to
   that, slots 2 and 5 would keep roughly 15% and 40% of their backtest gain (an estimate, not a run). Buys moved to 10:00
   since; only 2 fills so far.
+
+## The shadow gate, night 1 (2026-12-24)
+
+Beside the holders it tests the five candidates closest behind the rotation's bar, so a newcomer usually has its verdict
+on the night it qualifies. `stress_gate.py --report` lists the nights so far and each strategy's paper trades since.
+
+- Holders: slot 3 would be kept; slots 1, 2 and 5 flagged.
+- Next in line: 1 of 5 passes, `paper:82a070d32cd3` (+0.74% a trade against about +0.61% for random names on its dates).
+  Not a finding: the Lab search saw these same years, its sealed look is unspent, and its forward record (111 trades on 29
+  dates, +1.04%, t 2.71) is still under the rotation's bar of 4.12.
+- For Lab strategies a fail says more than a pass: they were bred on this history, so passing it is the easy direction.
+
+**For AG4:** on night 1 the only two strategies that clear the rotation's rule (slots 2 and 5) both fail the battery. If it
+held a veto over holders as well as newcomers, slots 1, 2 and 5 would be in cash and only slot 3 would trade.
 
 ## What to expect
 
