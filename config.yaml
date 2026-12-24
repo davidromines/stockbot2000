@@ -587,11 +587,13 @@ profit_rotation:
   min_days: 10
   max_changes: 2
 
-# Stage AG3: the stress battery beside every slot decision, in SHADOW (stress_gate.py, daily.sh [9k9]). Changes no slot.
+# Stage AG3/AG4: the stress battery beside every slot decision (stress_gate.py, daily.sh [9k9]).
 stress_gate:
+  block_newcomers: true      # owner 2026-12-24 "Yes for new comers": the rotation fills a slot only with a battery PASS;
+                             # untested or untestable = blocked. Holders and pinned slots are only recorded.
   next_in_line: 5            # candidates closest behind the rotation's bar, tested before they qualify
   max_tests: 6               # untested strategies a night
-  nights: 20                 # then the owner decides whether it holds a veto (AG4)
+  nights: 20                 # then the owner decides about holders that fail (AG4)
 
 # Sourced market-cap fallback (market_caps.py) for names the filings miss —
 # GEN and NWSA were refused as "unknown" on the first LIVE session. The filing

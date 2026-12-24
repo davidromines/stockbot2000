@@ -6,6 +6,16 @@ under this line.
 
 ---
 
+## 2026-12-24 — The stress battery holds back newcomers (Stage AG4, first half)
+
+Owner: "Yes for new comers". Rule and edge cases: `docs/STRESS_BATTERY_PLAN.md`, "The rule for newcomers".
+
+- **Rule now:** `profit_rotation.py` puts a strategy in a free slot only if its newest stress battery is a PASS. Untested,
+  untestable or unreadable = blocked, and the slot stays empty. Setting: `stress_gate.block_newcomers`.
+- **Unchanged:** holders (slots 2 and 5) are kept and released by the rotation's own rule; slots 1 and 3 are the owner's pins.
+- **Effect that night:** none. Nothing was waiting to enter.
+- **Open:** what a failing holder does, after the gate's 20 nights (~2027-01-20). Owner's.
+
 ## 2026-12-24 — Stress battery built and run, shadow gate on (Stage AG1, AG2, AG3)
 
 Owner: "review the project plan and build the next item". Plan, rules and result table: `docs/STRESS_BATTERY_PLAN.md`.

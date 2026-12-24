@@ -322,9 +322,9 @@ run "[9k6/10] Forecasts (shadow)" bounded $PY predict_service.py --score
 # Stage AD1.3: the slot ledger against Robinhood's own realised P&L by day and its account value (read-only broker calls).
 run "[9k7/10] Ledger check" $PY ledger_check.py --write
 # [9k8] profit rotation: moved up, after the restatement.
-# Stage AG3: the stress battery's verdict beside tonight's slot decisions, SHADOW for 20 nights (stress_gate_shadow).
-# About six minutes on a night with an untested strategy, seconds otherwise. Changes no slot.
-run "[9k9/10] Stress gate (shadow)" bounded timeout 45m $PY stress_gate.py
+# Stage AG3/AG4: test the strategies the stress battery has not seen (the rotation needs a PASS to let one in, so a new
+# one waits a night) and record its verdict beside tonight's slot decisions. About six minutes with something to test.
+run "[9k9/10] Stress gate" bounded timeout 45m $PY stress_gate.py
 # The pre-LIVE acceptance checklist, daily. Informational: it exits 1 until
 # every item passes (including a SHADOW track record), which is not a failure
 # of the capture, so it is not run through run().

@@ -66,7 +66,8 @@ rescued by passing the others: the verdict lists every failure, and the gate cou
 | AG1 **built 2026-12-24** | `stress_battery.py`: the six tests, the three adapters, the table, regression tests (each test pinned on a synthetic strategy built to pass or fail it) | a day |
 | AG2 **run 2026-12-24** | registered `stress_battery_v1` (pass rules above, fixed before the run): every real-money sleeve today plus the rotation's qualifiers; report | half a day + run |
 | AG3 **built 2026-12-24**, night 1 of 20 recorded | shadow gate (`stress_gate.py`, daily.sh [9k9], table `stress_gate_shadow`): the profit rotation and any new pinned slot record the battery verdict beside each decision for 20 nights; changes nothing | half a day |
-| AG4 | owner decision: enforce the battery for newcomers; what happens to a current holder that fails (release, halve, or keep and watch) | — |
+| AG4, newcomers **on since 2026-12-24** | owner: "Yes for new comers". The rotation gives a slot only to a strategy whose newest battery is a PASS (`stress_gate.block_newcomers`) | an hour |
+| AG4, holders: **open** | owner decision after the 20 nights (~2027-01-20): what happens to a current holder that fails (release, halve, or keep and watch) | — |
 
 Test 6 accrues with live trading; it is reported from AG2 on and re-read monthly.
 
@@ -104,8 +105,18 @@ on the night it qualifies. `stress_gate.py --report` lists the nights so far and
   dates, +1.04%, t 2.71) is still under the rotation's bar of 4.12.
 - For Lab strategies a fail says more than a pass: they were bred on this history, so passing it is the easy direction.
 
-**For AG4:** on night 1 the only two strategies that clear the rotation's rule (slots 2 and 5) both fail the battery. If it
-held a veto over holders as well as newcomers, slots 1, 2 and 5 would be in cash and only slot 3 would trade.
+**For the holder decision:** on night 1 the only two strategies that clear the rotation's rule (slots 2 and 5) both fail the
+battery. If it held a veto over holders as well as newcomers, slots 1, 2 and 5 would be in cash and only slot 3 would trade.
+
+## The rule for newcomers (on since 2026-12-24)
+
+- A newcomer still has to clear the rotation's own rule, and now needs a battery PASS for its current version too.
+- Not tested yet, not testable, or verdicts unreadable = blocked; the slot stays empty. The gate tests qualifiers later the
+  same night, so an untested one can enter the next night.
+- Holders and the owner's pins are not judged by it. A holder that is released counts as a newcomer if it comes back, so
+  the strategies in slots 2 and 5 could not return without a pass.
+- A blocked strategy is set aside before the correlation check, so it cannot shut out a similar one that passed.
+- The nightly report (`data/profit_rotation.txt`) lists each blocked qualifier and why. `block_newcomers: false` turns it off.
 
 ## What to expect
 
