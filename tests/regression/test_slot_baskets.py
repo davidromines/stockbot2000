@@ -121,12 +121,41 @@ check("intraday positions are not part of the medium-term book",
                     "AAA", 20.0) is None)
 check("an unknown beta is assumed 1.5, not calm", st.beta_block(c3, CAP, [], "ZZZ", 20.0) is not None)
 check("no cap configured: nothing is refused", st.beta_block(c3, {}, held, "CCC", 20.0) is None)
+# owner 2026-12-24: the account's cash counts, at beta 0
+check("cash counts: $20 at 1.0 plus $20 at 2.8 is 0.76 of a $100 account", st.beta_block(c3, CAP, held, "CCC", 20.0, 100.0) is None)
+why = st.beta_block(c3, CAP, held, "CCC", 20.0, 50.0)
+check("the cap still binds on the whole account: the same purchase in a $50 account is refused at 1.52", why and "1.52" in why, why)
+check("an account value below what is invested never loosens the cap",
+      "1.90" in (st.beta_block(c3, CAP, held, "CCC", 20.0, 10.0) or ""))
+runner = [{"symbol": "DDD", "quantity": 6, "price": 10, "strategy_key": "intraday:momentum_runner"}]
+check("money in an intraday position is not counted as cash", st.beta_block(c3, CAP, held + runner, "CCC", 20.0, 100.0) is not None)
+
+
+class Unreadable:
+    def get_account(self):
+        raise RuntimeError("no answer")
+
+
+check("an unreadable account counts invested dollars only (the stricter rule)", st._account_value(Unreadable()) is None
+      and st.beta_block(c3, CAP, held, "CCC", 20.0, st._account_value(Unreadable())) is not None)
 c4 = fixture()
 pt._genome_signals = lambda conn, cfg, g: (pd.DataFrame({"ticker": ["CCC", "AAA"]}), set())
-r6 = st.trade(c4, CAP, "SIMULATION", qt.FixedQuotes(quotes, conn=c4))
+ONE = {"slots": {**CAP["slots"], "count": 1, "capital_per_slot": 20.0}}       # a $20 account: one slot is all of it
+r6 = st.trade(c4, ONE, "SIMULATION", qt.FixedQuotes(quotes, conn=c4))
 check("on the original path the cap skips the high-beta pick for the next candidate",
       [x["symbol"] for x in r6 if x["action"] == "BUY"] == ["AAA"]
       and any("beta" in str(x.get("reason")) and x.get("symbol") == "CCC" for x in r6), r6)
+
+c6 = fixture()
+c6.execute("UPDATE risk_metrics SET beta=2.8 WHERE ticker='EEE'")
+c6.commit()
+st._BETA_CACHE.clear()
+pt._genome_signals = lambda conn, cfg, g: (pd.DataFrame({"ticker": ["CCC", "EEE", "AAA"]}), set())
+r8 = st.trade(c6, {"slots": {**ONE["slots"], "basket": BASKET["slots"]["basket"]}}, "SIMULATION", qt.FixedQuotes(quotes, conn=c6))
+check("names bought in one pass add up: each fits alone, the second at 2.8 would make the account 1.40 and is refused",
+      sorted(x["symbol"] for x in r8 if x["action"] == "BUY") == ["AAA", "CCC"]
+      and any("1.40" in str(x.get("reason")) and x.get("symbol") == "EEE" for x in r8), r8)
+st._BETA_CACHE.clear()
 
 # --- the entry-timing experiment (AD2.5): off unless switched on; delays entries only, on even sessions --------------
 from datetime import datetime
