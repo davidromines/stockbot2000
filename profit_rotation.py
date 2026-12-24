@@ -12,6 +12,8 @@ The rotation slots (profit_rotation.slots) hold the best qualifiers:
   - a holder that no longer qualifies is released (its positions are sold at the next live pass) and the slot goes to
     the best qualifier not already held;
   - an empty slot is filled the same way;
+  - a newcomer also needs a PASS from the stress battery (owner 2026-12-24: "Yes for new comers"; stress_gate.
+    block_newcomers). Not tested yet, or not testable, is not a pass: the slot stays empty. Holders are not judged by it;
   - a holder that still qualifies is never swapped for a slightly better model: forced selling on reassignment was the
     project's largest loss (October: 17 of 23 exits, -3.30% each).
 At most `max_changes` slots change a night. Every change is recorded in slot_assignments and sent to the owner.
@@ -86,6 +88,19 @@ def _version(conn, key: str) -> int:
     return int(r[0]) if r and r[0] is not None else 1
 
 
+def battery_block(conn, cfg, key: str) -> str | None:
+    """Why the stress battery keeps `key` out of a slot, or None if it may enter. Whatever goes wrong here blocks the
+    newcomer and nothing else: keeping and releasing holders must not depend on it."""
+    try:
+        import stress_gate as sg
+        if not sg.settings(cfg)["block_newcomers"]:
+            return None
+        v, why, _ = sg.verdict(conn, key, _version(conn, key))
+    except Exception as e:                                   # noqa: BLE001
+        return f"stress battery unreadable ({type(e).__name__}: {e})"
+    return None if v == "PASS" else "stress battery: not tested yet" if v is None else f"stress battery: {v} ({why})"
+
+
 def _honest_as_rows(conn, cfg) -> tuple:
     """The honest record (open positions marked, >= 20 entry dates, the luck bar) in the shape plan() reads, and the
     board: its qualifiers, one per correlated group (owner 2026-12-23, market review #4: the honest record runs the
@@ -97,13 +112,14 @@ def _honest_as_rows(conn, cfg) -> tuple:
         nm = str(names.get(rid) or rid)
         ev[rid] = {**r, "name": nm.split(":")[0] if nm.startswith("Lab ") else nm[:40], "trades": r["closed"] + r["open"],
                    "days": r["dates"], "usd": 0.0}
-    skipped = {r["key"] for r in hp["qualifiers"] if "skipped" in r["why"]}
+    skipped = {r["key"] for r in hp["qualifiers"] if "skipped" in r["why"] or "blocked" in r["why"]}
     board = [ev[r["key"].split(":", 1)[1]] for r in hp["qualifiers"] if r["key"] not in skipped]
     return ev, board
 
 
 def plan(conn, cfg) -> dict:
-    """{"keep": [(slot, key)], "release": [(slot, key, why)], "assign": [(slot, key, why, row)], "board": [...]}.
+    """{"keep": [(slot, key)], "release": [(slot, key, why)], "assign": [(slot, key, why, row)], "board": [...],
+    "blocked": [(key, why)]}.
     profit_rotation.rule: closed (closed paper trades, the original rule) or honest (the shadow honest record)."""
     s = settings(cfg)
     if s.get("rule") == "honest" and datetime.now(timezone.utc).date().isoformat() >= str(s.get("honest_from") or ""):
@@ -131,7 +147,11 @@ def plan(conn, cfg) -> dict:
              and (sl, held[sl]["strategy_key"]) not in keep]
     holding |= {k for _, k in keep}
     free = [sl for sl in rot if not held.get(sl) or sl in released]
-    pool = [r for r in board if r["key"] not in holding]
+    mine_ = holding | {str(h["strategy_key"]) for h in held.values() if h}
+    blocked = [(r["key"], w) for r in sorted(ev.values(), key=lambda r: -r["t"]) if r["qualifies"]
+               and r["key"] not in mine_ and (w := battery_block(conn, cfg, r["key"]))]
+    shut = {k for k, _ in blocked}
+    pool = [r for r in board if r["key"] not in holding and r["key"] not in shut]
     if s.get("rule") == "honest" and pool:
         # the honest rule's diversity cap also holds against the holders it keeps (and the pinned paper slots), not only
         # among the candidates: a newcomer correlated above honest.max_corr with one of them is skipped
@@ -147,7 +167,8 @@ def plan(conn, cfg) -> dict:
         r = pool.pop(0)
         assign.append((sl, r["key"], f"profit rotation ({s.get('rule', 'closed')}): {r['name']} — {r['trades']} trades "
                                      f"on {r['days']} days, {r['mean']:+.2f}% per trade, t {r['t']:.2f}", r))
-    return {"keep": keep, "release": release, "assign": assign, "board": board, "evaluated": len(ev)}
+    return {"keep": keep, "release": release, "assign": assign, "board": board, "evaluated": len(ev),
+            "blocked": blocked}
 
 
 def apply(conn, cfg, send=None) -> dict:
@@ -339,8 +360,14 @@ def honest_plan(conn, cfg) -> dict:
     s, h = settings(cfg), _honest_cfg(cfg)
     hv = honest(conn, cfg)
     ranked = sorted((r for r in hv.values() if r["qualifies"]), key=lambda r: -r["t"])
+    held = slots.current(conn, cfg)
+    mine = {h["strategy_key"] for h in held.values() if h}
     chosen, rets = [], {}
     for r in ranked:
+        # before the correlation check, so a strategy the battery keeps out cannot also shut out one like it that passed
+        if r["key"] not in mine and (w := battery_block(conn, cfg, r["key"])):
+            r["why"] = f"qualifies; blocked: {w}"
+            continue
         rid = r["key"].split(":", 1)[1]
         rets[rid] = _equity_returns(conn, rid, s["since"])
         if any((c := _corr(rets[rid], rets[o["key"].split(":", 1)[1]])) is not None and c > h["max_corr"]
@@ -350,7 +377,6 @@ def honest_plan(conn, cfg) -> dict:
         chosen.append(r)
         if len(chosen) >= len(slots.rotation_slots(cfg)):
             break
-    held = slots.current(conn, cfg)
     holders = []
     for sl in sorted(slots.rotation_slots(cfg)):
         k = (held.get(sl) or {}).get("strategy_key")
@@ -399,6 +425,7 @@ def render(p: dict, cfg) -> str:
     L += [f"  keep   slot {sl}: {k}" for sl, k in p["keep"]]
     L += [f"  OUT    slot {sl}: {k} — {w}" for sl, k, w in p["release"]]
     L += [f"  IN     slot {sl}: {k} — {w}" for sl, k, w, _ in p["assign"]]
+    L += [f"  BLOCKED {k} — qualifies, but {w}" for k, w in p.get("blocked", [])]
     L.append("  next best (qualifying, ranked by consistency):")
     held = {k for _, k in p["keep"]} | {k for _, k, _, _ in p["assign"]}
     for r in p["board"][:15]:

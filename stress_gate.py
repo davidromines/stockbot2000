@@ -1,22 +1,25 @@
 """
-Stage AG3 — the stress battery's verdict beside every slot decision, in SHADOW (plan: docs/STRESS_BATTERY_PLAN.md).
+Stage AG3/AG4 — the stress battery beside every slot decision (plan: docs/STRESS_BATTERY_PLAN.md).
 
-Every night, after the profit rotation has acted, this records what the battery (stress_battery.py) says about each
-strategy the decision touched. It changes no slot and nothing reads it back: after `nights` of it the owner decides
-whether the battery should hold a veto (AG4).
+NEWCOMERS (owner 2026-12-24: "Yes for new comers"): while `block_newcomers` is on, the profit rotation gives a slot only to
+a strategy whose newest battery (stress_battery.py) is a PASS: profit_rotation.battery_block reads verdict() below.
+HOLDERS and the owner's pins are only recorded: after `nights` of it the owner decides about them.
+
+Every night, after the rotation has acted, this tests what has no verdict yet and records what the battery says about each
+strategy the decision touched. It changes no slot itself.
 
     decision    who                                                            the battery would
     pinned      the holder of a slot the owner pinned                          keep it / flag it
     kept        a rotation holder that stays                                   keep it / flag it
     assigned    a strategy the rotation put in a slot tonight                  allow it / refuse it
-    qualifies   clears the rotation's rule, but no slot was free for it        allow it / refuse it
+    qualifies   clears the rotation's rule but holds no slot                   allow it / refuse it
     next        the closest behind the bar: enough dates, above zero in both   allow it / refuse it
                 halves, ranked by t (`next_in_line` of them)
     released    left a slot tonight                                            (recorded only)
 
 A strategy version is tested once, the first night it appears, at most `max_tests` a night (about six minutes for the
-first and seconds for each one more: they share the price panels). Until then its verdict is "wait", which is what a
-veto would have to say too. Testing the next in line first means a newcomer usually has its verdict on the night it
+first and seconds for each one more: they share the price panels). Until then its verdict is "wait": it cannot enter.
+Testing the next in line first means a newcomer usually has its verdict on the night it
 qualifies. The sealed window stays sealed: a genome without its one look at 2023+ is tested to 2022-12-31.
 
     ./run_bounded.sh ./venv/bin/python stress_gate.py            # test the untested, record tonight (daily.sh [9k9])
@@ -35,7 +38,7 @@ import slots
 import stress_battery as sb
 from universe import load_config
 
-DEFAULTS = {"next_in_line": 5, "max_tests": 6, "nights": 20}
+DEFAULTS = {"block_newcomers": False, "next_in_line": 5, "max_tests": 6, "nights": 20}
 HOLDERS = ("pinned", "kept")
 
 
@@ -119,8 +122,13 @@ def record(conn, cfg, as_of: str | None = None, test=sb.run) -> list:
     return rows
 
 
-def render(rows: list, nights: int, need: int) -> str:
-    L = [f"STRESS GATE (shadow; changes nothing) — night {nights} of {need}"]
+def _title(cfg) -> str:
+    return "STRESS GATE (" + ("newcomers need a pass; holders only recorded)" if settings(cfg)["block_newcomers"] else
+                              "shadow; changes nothing)")
+
+
+def render(rows: list, nights: int, cfg: dict) -> str:
+    L = [f"{_title(cfg)} — night {nights} of {settings(cfg)['nights']}"]
     for _, key, ver, sl, what, v, why, at, w in rows:
         L.append(f"  {f'slot {sl}' if sl else '':<7}{what:<10}{key} v{ver}: "
                  + ("not tested yet" if v is None else v + (f" ({why})" if why else "") + f", tested {at[:10]}")
@@ -135,7 +143,7 @@ def report(conn, cfg) -> str:
     if not nights:
         return "STRESS GATE: no night recorded"
     since = pr.honest(conn, {**cfg, "profit_rotation": {**(cfg.get("profit_rotation") or {}), "since": first}})
-    L = [f"STRESS GATE (shadow) — {nights} of {settings(cfg)['nights']} nights since {first}", "",
+    L = [f"{_title(cfg)} — {nights} of {settings(cfg)['nights']} nights since {first}", "",
          "| strategy | nights | as | verdict | would | paper trades since | mean per trade |", "|---|---:|---|---|---|---:|---:|"]
     for key, ver, n, what in conn.execute("SELECT strategy_key, version, COUNT(*), GROUP_CONCAT(DISTINCT decision) FROM "
                                           "stress_gate_shadow GROUP BY 1, 2 ORDER BY MIN(as_of), MIN(rowid)").fetchall():
@@ -160,8 +168,7 @@ def main(argv=None) -> int:
         print(report(conn, cfg))
         return 0
     rows = record(conn, cfg)
-    print(render(rows, conn.execute("SELECT COUNT(DISTINCT as_of) FROM stress_gate_shadow").fetchone()[0],
-                 settings(cfg)["nights"]))
+    print(render(rows, conn.execute("SELECT COUNT(DISTINCT as_of) FROM stress_gate_shadow").fetchone()[0], cfg))
     return 0
 
 

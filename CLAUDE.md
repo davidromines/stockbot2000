@@ -35,7 +35,7 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 |---|---|---|
 | 1 | pinned: Nasdaq GHM rule (`pair:nasdaq_ghm`), QQQ or cash, 10x ATR stop | $25 |
 | 3 | pinned: published-factor basket (`paper:589c667aa545`), 10x ATR stop | $25 |
-| 2, 4, 5, 6 | nightly `profit_rotation.py`, honest rule from 12-24 (a slot stays empty when nothing qualifies) | $12.50 |
+| 2, 4, 5, 6 | nightly `profit_rotation.py`, honest rule from 12-24, newcomers also need a stress battery PASS (else the slot stays empty) | $12.50 |
 
 - Buys at 10:00 ET; stops and exits judged on the daily close, sold at the next open (a 2x-stop live fall sells at once).
 - Off: stock Runner, options, crypto, strategy search (`search.mode: FROZEN`). Shadow only: twin-ETF Runner, regime engine.
@@ -52,8 +52,8 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 **Open now**
 - Funding rule clock runs 60 sessions from 12-24 (`docs/FUNDING_RULE.md`); regime shadow review ~2027-03-23.
 - **Stress battery (Stage AG), run 12-24: only slot 3 passes.** Slots 1, 2 and 5 fail the random-version test (slot 2 also a
-  settings cliff). Nothing changed: what a failing holder does is the owner's decision (AG4). The
-  shadow gate (AG3, `stress_gate.py`, nightly [9k9]) records its verdicts for 20 nights; night 1 was 12-24. `docs/STRESS_BATTERY_PLAN.md`, `reports/stress_battery_2026-12-24.md`.
+  settings cliff). Owner 12-24: newcomers need a pass (`stress_gate.block_newcomers`); holders stay as they are. What a failing
+  holder does is the owner's decision after 20 recorded nights (`stress_gate.py`, nightly [9k9]; night 1 was 12-24). `docs/STRESS_BATTERY_PLAN.md`, `reports/stress_battery_2026-12-24.md`.
 
 ## Where everything else is
 

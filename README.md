@@ -258,7 +258,7 @@ work on your local model, per the design goal.
 |---|---|
 | `pnl_report.py --daily \| --weekly [--day D] [--send]` | The owner's two phone messages: the day's (week's) P&L, the running P&L, each open position. `--due` is the cron entry (6 AM Pacific after each session; Saturdays for the week), each sent once |
 | `stress_battery.py --register \| --run [--write] \| --report` | Six stress tests on every strategy holding real money (random picks, worse costs, a session's delay, settings moved 20%, years and regimes, live against paper), one verdict each. Run it under `run_bounded.sh`. |
-| `stress_gate.py [--report]` | Nightly shadow: what the stress battery says about each strategy the slot decision touched. Tests the untested ones; changes no slot. |
+| `stress_gate.py [--report]` | Nightly: tests strategies the stress battery has not seen and records its verdict beside each slot decision. The profit rotation fills a slot only with a strategy that passed (`stress_gate.block_newcomers`); holders are only recorded. |
 | `notify.py --problem KEY "text" \| --log "text" \| --test` | The only other thing that reaches the phone: one PROBLEM line, once a day for each key. Everything else goes to `logs/events.log` |
 | `audit_forward.py [--reported] [--families a,b]` | Read-only audit of forward families from raw `paper_trades` (Addendum F, Phase A1-A3): dedupe, clustered t, bootstrap, next-open honest-fill recompute. Writes `reports/audit_forward_<date>.md/.json` |
 | `restate_paper.py [--report]` | Restates closed paper trades at next-open fills into `paper_trades_restated` beside the originals (Addendum F G1); daily stage `[9k0]` |
