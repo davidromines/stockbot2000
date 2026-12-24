@@ -692,3 +692,16 @@ The one positive is the theta exit on longer-dated ATM signal calls (+3.5%/trade
 
 **Adopted.** The rules as functions (`options_rules.py`) and the theta exit (`exit_dte`) in the engine; nothing trades
 (options remain off, and the account has no options approval).
+
+## 2026-12-24 #24 — "6 quick stress tests that kill fake strategies" (owner-pasted post, no link)
+
+**What it is.** Random permutation (beat 95% of 1,000 shuffled runs), 2x fees plus extra slippage, a one-bar signal delay,
+a +/-20% parameter plateau, walk-forward across trend / chop / crash regimes, and a 50-100 trade live fill-vs-sim audit.
+
+**Assessment.** Sound, and mostly built already: `robustness.py` has cost x2 / slippage x3, entry and exit +1 session,
++/-10% constants and regime splits; `audit_execution.py`, `live_feedback.py` and the live replicas cover fills. The gap is
+where it runs: only the factory pipeline calls it, so none of the sleeves holding real money (Nasdaq GHM, factor basket,
+Lab holders) went through it. Missing pieces: a per-strategy permutation p-value, costs at the measured live fill gap
+(~0.4-0.7% per buy), +/-20% with a cliff check, one per-sleeve regime verdict, live vs paper per trade.
+
+**Adopted.** Into the plan as Stage AG (`docs/STRESS_BATTERY_PLAN.md`, roadmap row AG). Not built.

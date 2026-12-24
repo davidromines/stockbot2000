@@ -1,0 +1,64 @@
+# Stress battery for the real-money sleeves — plan (Stage AG)
+
+Owner, 2026-12-24: "Add this to the project plan" — six stress tests that kill fake strategies before they touch real
+money (an outside post, `docs/IDEAS_LOG.md` #24): random permutation, 2x costs, signal delay, parameter plateau,
+multi-regime walk-forward, live fill-vs-sim audit.
+
+## What we already have, and the gap
+
+`robustness.py` (Phase 13 §28, built 2026-09-24) already runs most of these, but **only the factory pipeline calls it**.
+None of the strategies holding real money went through it:
+
+| sleeve | how it got its slot | battery run? |
+|---|---|---|
+| slot 1 Nasdaq GHM (pair fund) | registered tests `nasdaq_turning_points_v1`, `ghm_cash_v1`, `slot_stops_wide_v1` | no (not a genome) |
+| slot 3 published-factor basket (conviction fund) | `published_basket_v1` v3 | no (not a genome) |
+| slots 2, 4, 5, 6 Lab holders (profit rotation) | evolutionary search -> paper record -> honest luck bar | no (search survivors skip the factory) |
+
+| # | test in the post | what exists | where | gap |
+|---:|---|---|---|---|
+| 1 | random permutation, beat 95% of 1,000 shuffles | random-entry null (`benchmark.py`), random genomes through the gates (`control.py`), max-T sign-flip on forward excess (`audit_selection.py`), trade-order shuffle (drawdown only, `robustness.py`) | research | no per-strategy test on shuffled data with a p-value |
+| 2 | 2x costs + extra slippage | spread x2 + slippage x2, slippage x3 | `robustness.py` | not run on live sleeves; not at the **measured** live fill gap (buys at the open filled ~0.4% worse than the open, `audit_execution.py`; `entry_time_v1`: 0.74% vs the 10:00 price, 142 buys) |
+| 3 | signal delay | entry +1 session, exit +1 session | `robustness.py` | not run on live sleeves; no intraday delay test for the 10:00 buy |
+| 4 | parameter plateau +/-20% | +/-10% on the entry constants and the stop, holding period x0.5 / x1.5 | `robustness.py` | +/-10% only; no cliff check (smooth fall-off) |
+| 5 | multi-regime walk-forward | two-period rules on every registered test; sealed 2023+ (`sealed_holders_v1`: 0 of 5 Lab holders pass); `regime_map_v1` (bull / correction / bear / rebound, risk on/off); bear-window checks (`market_checks.py`) | several modules | no single per-sleeve verdict across rolling yearly windows and regimes |
+| 6 | live fill-vs-sim audit, 50-100 tiny real trades | fill vs open (`audit_execution.py`), expected vs actual per trade (`live_feedback.py`), live replicas in paper (`profit_rotation.ensure_replicas`, 12-17) | research | no per-sleeve comparison of each live trade with the same trade in its paper record |
+
+Live trades since 12-08 per slot (buys): slot 1 2, slot 2 8, slot 3 1, slot 4 9, slot 5 12, slot 6 14. Test 6 reaches 50
+trades per sleeve only for the busy Lab slots, in about two months; fill gaps can be pooled across sleeves now.
+
+## The battery (`stress_battery.py`)
+
+One runner, one verdict per sleeve, every number stored (table `stress_battery`, in the backup). Adapters so every kind
+of sleeve can be tested: a genome (Lab holders, factory strategies) goes through `robustness.py`; the GHM rule through
+`erx_momentum.run_switch`; the factor basket through `conviction`'s backtest.
+
+| # | test | how | proposed pass rule (fixed at registration) |
+|---:|---|---|---|
+| 1 | permutation | stock pickers: each date's picks replaced by the same number of random names from that date's eligible list (keeps timing and market, removes the selection), 1,000 runs. Timing rules (GHM): the signal's dates shifted in whole blocks (circular shift), 1,000 runs. Also the post's literal version (each ticker's returns shuffled), reported only. | real net beats >= 95% of runs (p <= 0.05) |
+| 2 | costs | costs x2, and every buy charged the measured live fill gap | net > 0 in both |
+| 3 | delay | entry +1 session, exit +1 session; for the 10:00 buy, +30 minutes on stored minute bars (reported while minute history is short) | net > 0 at +1 session |
+| 4 | plateau | every constant, lookback, stop and hold at -20%, -10%, +10%, +20% | >= 75% of variants net > 0, and no variant at +/-20% below half the base net (no cliff) |
+| 5 | regimes | yearly walk-forward windows 2007-2026 (each year out of sample for anything chosen before it) and `market_regime` labels at entry | net > 0 in >= 60% of years; no regime with >= 20 trades below -1%/trade |
+| 6 | live vs sim | each live trade against the same symbol and date in its paper record (fill gap, P&L gap); pooled fill gap across sleeves | reported; a sleeve whose live result trails its paper by more than test 2's charge is flagged |
+
+A strategy that fails the test it was chosen on (for example, a Lab holder selected for its paper record) is not
+rescued by passing the others: the verdict lists every failure, and the gate counts them.
+
+## Stages
+
+| stage | what | effort |
+|---|---|---|
+| AG1 | `stress_battery.py`: the six tests, the three adapters, the table, regression tests (each test pinned on a synthetic strategy built to pass or fail it) | a day |
+| AG2 | registered `stress_battery_v1` (pass rules above, fixed before the run): every real-money sleeve today plus the rotation's qualifiers; report | half a day + run |
+| AG3 | shadow gate: the profit rotation and any new pinned slot record the battery verdict beside each decision for 20 nights; changes nothing | half a day |
+| AG4 | owner decision: enforce the battery for newcomers; what happens to a current holder that fails (release, halve, or keep and watch) | — |
+
+Test 6 accrues with live trading; it is reported from AG2 on and re-read monthly.
+
+## What to expect
+
+The published rules (GHM, the factor basket) have fewest constants and the longest record, so the plateau and regime
+tests should be kind to them; their weak spot is test 5's bear years. The Lab holders are search survivors chosen on a
+short paper record and failed the sealed 2023+ look (0 of 5), so permutation and plateau are where they are most likely
+to fail. A fail is the battery working, not a reason to loosen it.

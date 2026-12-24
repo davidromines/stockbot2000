@@ -74,6 +74,14 @@ needs `--suite`; check 26 needs more SHADOW sessions). **As of 2026-10-13 it is 
 owner switched the session to manual approval to finish it. Expect the same
 in a new session for anything touching orders.
 
+### 2026-12-24 — Stage AG planned: stress battery for the real-money sleeves (PLAN ONLY)
+
+Owner: "Add this to the project plan" (six stress tests from an outside post, ideas log #24). `docs/STRESS_BATTERY_PLAN.md`,
+roadmap row AG. Most tests exist in `robustness.py`, but only the factory pipeline calls it: slot 1 GHM, slot 3 factor
+basket and the Lab holders never went through it. AG1 `stress_battery.py` (permutation p-value, costs at the measured live
+fill gap, +1 session delay, +/-20% plateau with a cliff check, yearly + regime walk-forward, live vs paper per trade);
+AG2 registered `stress_battery_v1`; AG3 shadow gate in the rotation; AG4 owner decision. Nothing built.
+
 ### 2026-12-23 (night) — option rules of thumb tested: accurate, but no strategy built on them passes
 
 Owner: "Can these help our options strategies? Build these and run them through a full test battery and back test."
