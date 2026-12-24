@@ -27,11 +27,25 @@ None of the strategies holding real money went through it:
 Live trades since 12-08 per slot (buys): slot 1 2, slot 2 8, slot 3 1, slot 4 9, slot 5 12, slot 6 14. Test 6 reaches 50
 trades per sleeve only for the busy Lab slots, in about two months; fill gaps can be pooled across sleeves now.
 
-## The battery (`stress_battery.py`)
+## The battery (`stress_battery.py`, built 2026-12-24)
 
 One runner, one verdict per sleeve, every number stored (table `stress_battery`, in the backup). Adapters so every kind
-of sleeve can be tested: a genome (Lab holders, factory strategies) goes through `robustness.py`; the GHM rule through
-`erx_momentum.run_switch`; the factor basket through `conviction`'s backtest.
+of sleeve can be tested: a genome (Lab holders, factory strategies) through `simulator.simulate`, every signal it gives;
+the GHM slot as it trades (QQQ or cash, 10x ATR stop) through `risk_sweep.pair_with_stop`; the factor basket through
+`conviction.backtest`.
+
+**Settled while building, before any sleeve was run:**
+
+- **Net** is the sum of returns on a constant stake, so compounding cannot hide a bad year.
+- **The cliff rule (test 4) reads a stock picker per trade.** A tighter threshold trades less, so its total falls even when
+  each trade is as good; on totals nearly every stock picker would fail for that reason alone. It cuts both ways: a looser
+  threshold that adds many poor trades is now a cliff. A variant that never trades counts as a failure.
+- A threshold on a rank scales the share of names it selects (top 10% at 1.2 is the top 12%).
+- **The sealed window stays sealed:** a genome without its one look at 2023+ is run to 2022-12-31 only (slot 5's holder).
+- A test that cannot run is not a pass.
+- **Not covered:** prices are survivors-only for the genomes and the basket (the null carries the same bias, the other tests
+  are flattered); a genome is tested on all its signals while its slot holds 3 to 4 names; the basket slot's 10x ATR stop is
+  not in its backtest; the timing rule trades too rarely for the 20-trade regime check to bite.
 
 | # | test | how | proposed pass rule (fixed at registration) |
 |---:|---|---|---|
@@ -49,7 +63,7 @@ rescued by passing the others: the verdict lists every failure, and the gate cou
 
 | stage | what | effort |
 |---|---|---|
-| AG1 | `stress_battery.py`: the six tests, the three adapters, the table, regression tests (each test pinned on a synthetic strategy built to pass or fail it) | a day |
+| AG1 **built 2026-12-24** | `stress_battery.py`: the six tests, the three adapters, the table, regression tests (each test pinned on a synthetic strategy built to pass or fail it) | a day |
 | AG2 | registered `stress_battery_v1` (pass rules above, fixed before the run): every real-money sleeve today plus the rotation's qualifiers; report | half a day + run |
 | AG3 | shadow gate: the profit rotation and any new pinned slot record the battery verdict beside each decision for 20 nights; changes nothing | half a day |
 | AG4 | owner decision: enforce the battery for newcomers; what happens to a current holder that fails (release, halve, or keep and watch) | — |
