@@ -6,6 +6,28 @@ under this line.
 
 ---
 
+## 2026-12-24 — Notifications rebuilt (Stage AH)
+
+Owner: "completely revamp the entire notification system ... simplify, focus on p&l". Plan, mock-ups and the three answers:
+`docs/NOTIFICATIONS_PLAN.md`.
+
+- **What reaches the phone now.** The daily P&L (6 AM Pacific the day after a session: the day's $, the running $ since
+  Sep 24, each open position since bought), the weekly P&L (Saturday, same shape, positions by the week's change), and one
+  PROBLEM line, once a Pacific day for each problem: kill switch, automatic halt, live trading halted, sign-in expired,
+  nightly run failed, server was offline. Phone commands still answer; `/report` now shows the daily P&L.
+- **What stopped.** The image report, the end-of-day text report, the Friday real-money report, the Sunday digest, every
+  buy, sell, drawdown, slot, Runner, backup and search message, and desktop popups. `notify.notify()` writes a line to
+  `logs/events.log`, so its callers needed no edit.
+- **Changed behaviour.** One failed live run is no longer reported; two in a row are. An expired sign-in is reported at once.
+- **P&L maths.** Account value to account value (`live_equity`), so it includes stocks sold that day. Money moved in or out
+  (a jump over both $5 and 3% that the trades do not explain) is taken out and shown on its own line. Checked by
+  replaying every session since 09-24: the daily numbers sum to exactly -$10.93 with no false money-moved line. 11-13 and
+  11-16 have no account reading, so the next report covers "Nov 13 - Nov 17".
+- **Sending.** One cron line, `pnl_report.py --due` every 15 minutes from 13:00 to 23:59 UTC; each report is recorded in
+  `data/notify_sent.json` once Telegram accepts it, so a refused one is tried again and none goes out twice.
+- **Tests never message the owner:** `run_tests.sh` exports `STOCKBOT_QUIET=1`.
+- **Undo:** revert the merge, then `./services.sh --install`.
+
 ## Current state — READ THIS FIRST
 
 ### LIVE TRADING IS ON — since 2026-09-24 15:39 UTC (read this first)

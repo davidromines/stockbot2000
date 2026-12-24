@@ -89,7 +89,7 @@ bull/inverse ETF pairs), owner-waived evidence gates; $5 a trade since 10-19.
 | **Found by the rehearsal:** the old engine never stopped a held stock below $5 and booked it at its entry after 20 sessions — 35 trades recorded at 0.00% (true −15% to −96%), 701 open positions (median −44%); fixed and booked | done |
 | Accounting v2 / v3: open positions on the adjusted series; closed trades from the restated record | LIVE |
 | 17 wider-stop (6× ATR) paper strategies, excluded from slots until their own record (owner option (a)) | paper since 10-22 |
-| One-page image report to Telegram, evidence lines in the caption | LIVE since 10-21 |
+| Daily and weekly P&L messages to Telegram (`pnl_report.py`), one-line PROBLEM messages; replaced the image report 12-24 | LIVE since 12-24 |
 | Basket slots, risk-adjusted ordering, entry-timing experiment, evidence-weighted allocator | shadow / SIMULATION; owner decisions after the 20-session freeze (~11-16) |
 | Prediction service, timing dial, live attribution, ledger check, Runner prospective test | daily stages [9k2]–[9k7] |
 
