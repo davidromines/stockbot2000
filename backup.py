@@ -119,6 +119,7 @@ GROUPS = {
         "holdout_results",          # one look per strategy at 2023 -> today: the record IS the rule
         "market_checks",            # bull-market checks per strategy (recomputable, kept for history)
         "stress_battery",           # Stage AG: six stress tests per real-money sleeve, one row a test
+        "stress_gate_shadow",       # Stage AG3: the battery's verdict beside each night's slot decisions
         # Addendum G: the Intraday Runners' decision record — every qualifying signal (traded or
         # refused), the service heartbeat and open-position state. Added 2026-10-19 (Stage AD1.4).
         "intraday_runner_signals", "intraday_heartbeat", "intraday_state",

@@ -122,6 +122,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `discovery.py` | What to test next: priority, budgets, failure records, recycling as new versions. |
 | `robustness.py` | §28 collapse tests and pre-defined SPY regimes. |
 | `stress_battery.py` | Stage AG: six stress tests on every sleeve holding real money, one verdict each (`--register`, `--run`, `--report`). Three adapters: genome, timing rule, factor basket. |
+| `stress_gate.py` | Stage AG3: the battery's verdict beside each night's slot decisions (table `stress_gate_shadow`), shadow for 20 nights (`--report`). Changes no slot. |
 | `factory_pipeline.py` | DISCOVERED -> ... -> PAPER -> QUALIFIED -> LIVE_CANDIDATE. Backtests admit, only forward evidence qualifies. |
 | `leagues.py` | Nine leagues, tiers per B11, evidence from accounting. |
 | `data_providers.py` / `finsaber.py` / `dataset_compare.py` | Provider interface, the FINSABER validation store, cross-dataset checks and survivorship tags. |
