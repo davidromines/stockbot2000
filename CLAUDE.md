@@ -48,7 +48,8 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 
 **Open now**
 - **Notification revamp (owner, 12-24):** remove every current notification; replace with a daily P&L report (yesterday's $,
-  running account $, each open position's P&L) and a weekly one. Review done, plan not yet shown, nothing built.
+  running account $, each open position's P&L) and a weekly one. Plan written, `docs/NOTIFICATIONS_PLAN.md` (Stage AH);
+  its three questions are with the owner; nothing built.
 - **Idle cash, 12-24:** $59 of $77 uninvested. Slot 1's QQQ re-buy and slot 3's factor names were refused by the 1.30
   book beta cap (`slot_trader.beta_block`). It divides by invested dollars only (cash is ignored) and refuses even a
   purchase that LOWERS the book's beta while the result is still above the cap. Owner's decision; nothing changed.
