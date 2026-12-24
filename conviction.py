@@ -192,13 +192,13 @@ def scoreable(df: pd.DataFrame, sc: dict) -> pd.DataFrame:
     return df.dropna(subset=need).copy()
 
 
-def add_mom_12_1(df: pd.DataFrame) -> pd.DataFrame:
+def add_mom_12_1(df: pd.DataFrame, slow: int = 365, fast: int = 30) -> pd.DataFrame:
     """12-1 momentum from the panel's own weekly closes: the close ~1 month back over the close ~12 months back (each
     the latest review on or before that day, within 10 days), so the latest month is skipped as published. A ticker
-    without both reviews (it failed the floors then) has none."""
+    without both reviews (it failed the floors then) has none. `slow` / `fast` (days) only for the parameter tests."""
     out = df.sort_values("date").reset_index(drop=True)
     base = df[["ticker", "date", "close"]].sort_values("date")
-    for days, col in ((365, "_c12"), (30, "_c1")):
+    for days, col in ((slow, "_c12"), (fast, "_c1")):
         b = base.rename(columns={"close": col}).assign(date=lambda x: x["date"] + pd.Timedelta(days=days))
         out = pd.merge_asof(out, b.sort_values("date"), on="date", by="ticker", direction="backward",
                             tolerance=pd.Timedelta(days=10))
@@ -396,7 +396,7 @@ def add_size_buckets(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
              n_hold=20, entry_pct=0.90, exit_pct=0.60, capital=10000.0, monthly: bool = False,
-             df: pd.DataFrame | None = None) -> dict:
+             df: pd.DataFrame | None = None, screen: dict | None = None) -> dict:
     """
     Run one conviction screen with weekly review.
 
@@ -408,8 +408,11 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
     measurement of the strategy, not a plan for the account. Twenty equal
     positions out of $100 would be $5 each, below the price of a single share of
     most things worth owning, and the resulting rounding would swamp the result.
+
+    `screen` replaces the named screen's definition (parameter tests). `spells` in the result lists every holding:
+    ticker, review bought, review sold (None: still held), gross return, cost per $ staked.
     """
-    sc = {**SCREENS, **RESEARCH_SCREENS}[name]
+    sc = screen or {**SCREENS, **RESEARCH_SCREENS}[name]
     if df is None:
         df = _load_panel(conn, cfg, start, end)
     if df.empty:
@@ -424,6 +427,7 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
         dates = sorted(pd.Series(dates).groupby(pd.Series(dates).dt.to_period("M")).min())
     universe_ew, prev_px = 1.0, None            # every eligible name, equal-weighted, no costs: the null
     holdings: dict = {}          # ticker -> shares
+    opened, spells = {}, []      # ticker -> (review, price, cost per $) ; closed holdings
     cash = capital
     equity_curve, trades, turnover_rows = [], 0, []
 
@@ -464,7 +468,10 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
                 continue                    # unpriceable this week; revisit next
             if r is None or r < exit_pct:
                 proceeds = holdings[t] * p
-                cash += proceeds - float(cm.round_trip(proceeds, 5e7, holdings[t])) / 2
+                fee = float(cm.round_trip(proceeds, 5e7, holdings[t])) / 2
+                cash += proceeds - fee
+                d0, p0, c0 = opened.pop(t)
+                spells.append((t, d0, pd.Timestamp(dt), p / p0 - 1, c0 + fee / proceeds))
                 del holdings[t]
                 sold += 1; trades += 1
 
@@ -481,8 +488,10 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
                 continue
             sh = size / px[t]
             cash -= size
-            cash -= float(cm.round_trip(size, 5e7, sh)) / 2
+            fee = float(cm.round_trip(size, 5e7, sh)) / 2
+            cash -= fee
             holdings[t] = sh
+            opened[t] = (pd.Timestamp(dt), px[t], fee / size)
             bought += 1; trades += 1
 
         pos_val = sum(sh * px.get(t, 0.0) for t, sh in holdings.items())
@@ -490,6 +499,7 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
         if len(holdings):
             turnover_rows.append((sold + bought) / max(len(holdings), 1))
 
+    spells += [(t, d0, None, px.get(t, p0) / p0 - 1, c0) for t, (d0, p0, c0) in opened.items()]
     if len(equity_curve) < 10:
         raise SystemExit(f"{name}: too few review dates to measure.")
     eq = pd.DataFrame(equity_curve, columns=["date", "equity", "n", "universe"]).set_index("date")
@@ -507,7 +517,7 @@ def backtest(conn, cfg, name: str, start="2010-01-01", end="2026-09-11",
     return {"name": name, "cagr": cagr, "max_dd": dd, "sharpe": sharpe,
             "final": final, "years": yrs, "trades": trades,
             "monthly_turnover": monthly_turnover, "reviews": len(eq),
-            "universe_cagr": universe_cagr, "equity": eq}
+            "universe_cagr": universe_cagr, "equity": eq, "spells": spells}
 
 
 def _benchmark(conn, start, end, capital=10000.0) -> dict:

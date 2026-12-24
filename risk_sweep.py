@@ -826,10 +826,17 @@ def pair_stop_run(conn, cfg, name: str = "nasdaq_ghm") -> list:
     return out
 
 
-def pair_with_stop(idx: list, want, o: dict, c: dict, atr: dict, cm, cool: int, km, bear: bool = True) -> dict:
+def pair_with_stop(idx: list, want, o: dict, c: dict, atr: dict, cm, cool: int, km, bear: bool = True,
+                   detail: bool = False) -> dict:
     """One period of the pair slot with an ATR stop of `km` x ATR (None: no stop). `want[k]` True = the bull leg ('ERX')
     from the open after bar k, else the bear leg ('ERY'), or cash when `bear` is False. A leg sold on a stop is not
-    bought back for `cool` sessions; the slot waits in cash (cash earns nothing here)."""
+    bought back for `cool` sessions; the slot waits in cash (cash earns nothing here). `detail` adds the
+    equity curve and every holding: (leg, bar bought, bar sold or None if still held, gross return, cost per $ staked)."""
+    spells, bought, paid = [], None, 0.0
+
+    def sold(k):
+        spells.append((held, bought, k, o[held][k] / o[held][bought] - 1, paid + half(eq, sh) / eq))
+
     eq, held, sh, stop_px, pending, blocked, stops, switches, curve = 100.0, None, 0.0, None, False, {}, 0, 0, []
     half = lambda e, n: cm.round_trip(e, dollar_volume=20_000_000, shares=n) / 2      # noqa: E731 — one leg's cost
     for k in idx[1:]:
@@ -837,14 +844,17 @@ def pair_with_stop(idx: list, want, o: dict, c: dict, atr: dict, cm, cool: int, 
         if held:
             eq = sh * o[held][k]                       # marked at this open
         if pending:                                    # the stop fired at the last close: sell at this open
+            sold(k)
             eq -= half(eq, sh)
             blocked[held], held, pending = k + cool, None, False
             stops += 1
         if held and held != tgt:                       # the fund switches: sell this leg
+            sold(k)
             eq -= half(eq, sh)
             held = None
             switches += 1
         if tgt and held is None and blocked.get(tgt, -1) <= k:  # buy the leg the rule wants, unless it is cooling off
+            bought, paid = k, half(eq, 0) / eq
             eq -= half(eq, 0)
             held, sh = tgt, eq / o[tgt][k]
             a_ = atr[tgt][k - 1]
@@ -855,9 +865,14 @@ def pair_with_stop(idx: list, want, o: dict, c: dict, atr: dict, cm, cool: int, 
         curve.append(eq)
     eqs = np.asarray(curve)
     years = max(len(idx) / 252, 1e-9)
-    return {"cagr": float((eq / 100) ** (1 / years) - 1) if eq > 0 else -1.0, "final": float(eq),
-            "max_dd": float(np.max(1 - eqs / np.maximum.accumulate(eqs))) if len(eqs) else 0.0,
-            "stops": stops, "switches": switches}
+    out = {"cagr": float((eq / 100) ** (1 / years) - 1) if eq > 0 else -1.0, "final": float(eq),
+           "max_dd": float(np.max(1 - eqs / np.maximum.accumulate(eqs))) if len(eqs) else 0.0,
+           "stops": stops, "switches": switches}
+    if detail:
+        if held:                                       # still held: marked at the last close, not sold
+            spells.append((held, bought, None, c[held][idx[-1]] / o[held][bought] - 1, paid))
+        out |= {"curve": eqs, "spells": spells}
+    return out
 
 
 def pair_verdict(prs: list) -> dict:

@@ -395,6 +395,9 @@ def simulate(genome: dict, panel: Panel, cost_model, position_size_usd: float,
         "exit_reason": reason,
         "entry_price": entry_px,
         "exit_price": exit_px,
+        # Bars from the signal to the exit fill, so a caller can price the same exit a session later (stress_battery).
+        "exit_offset": first.astype("int64") + 2,
+        "costs_series": np.broadcast_to(np.asarray(costs, dtype="float64"), net.shape),
     }
 
 
@@ -404,7 +407,8 @@ def _empty_result() -> dict:
             "n_take_profit": 0, "n_gapped": 0,
             "win_rate": 0.0, "avg_hold_days": 0.0, "pnl_series": np.array([]),
             "entry_rows": np.array([], dtype=int), "exit_reason": np.array([]),
-            "entry_price": np.array([]), "exit_price": np.array([])}
+            "entry_price": np.array([]), "exit_price": np.array([]),
+            "exit_offset": np.array([], dtype="int64"), "costs_series": np.array([])}
 
 
 def trades_frame(result: dict, panel: Panel) -> pd.DataFrame:
