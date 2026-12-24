@@ -14,6 +14,8 @@ import runtime  # noqa: F401  — must precede numpy/pandas
 import os
 import sqlite3
 import sys
+import tempfile
+from pathlib import Path
 
 import pandas as pd
 
@@ -160,7 +162,9 @@ def main():
     # --- §25 emergency: the env switch, never the real data/KILL_SWITCH file ---
     import notify
     alerts = []
-    notify.notify = lambda title, body, html=None: alerts.append(body) or []
+    notify.SENT = Path(tempfile.mkdtemp()) / "sent.json"
+    notify.notify = lambda *a, **k: []
+    notify.send = lambda text: alerts.append(text) or True
     c4 = fixture()
     assign(c4, 1, "fx_test")
     assign(c4, 2, "fx_other")

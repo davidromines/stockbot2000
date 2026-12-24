@@ -85,6 +85,7 @@ def _patch():
     pt._genome_signals = lambda conn, cfg, g: (pd.DataFrame({"ticker": ["AAA", "BBB"]}), set())
     import notify
     notify.notify = lambda *a, **k: []
+    notify.problem = lambda *a, **k: False
 
 
 def run(with_suite: bool = True) -> list:

@@ -343,13 +343,13 @@ run "[11b/11] Options paper (research, 60 min cap)" bounded timeout 60m $PY opti
 #    data and three hours of a stalled search without noticing.
 #    Retired 2026-12-07 (owner approved the audit's list): the manual-order slate (orders.py --build +
 #    notify.py --slate) and the fund-standings message. Orders have been placed by the slot trader since 2026-09-24,
-#    so the slate told the owner to place September's trades by hand every night. The daily image report
-#    (daily_snapshot.py, 21:12 UTC) is the success message; a failure still alerts below.
+#    so the slate told the owner to place September's trades by hand every night. A good night sends nothing
+#    (the P&L reports are pnl_report.py, from cron); a failure sends one line.
 if [ "$fail" -eq 0 ]; then
     say "Daily capture complete"
 else
     say "Daily capture finished WITH FAILURES — see above"
-    $PY notify.py --alert "Daily capture FAILED. Check logs/daily.log — the symbol directory step is the one that must not be missed, because a skipped day loses that day's delistings permanently." >/dev/null 2>&1 || true
+    $PY notify.py --problem nightly "The nightly data run failed. Details are in logs/daily.log on the server." >/dev/null 2>&1 || true
 fi
 exit $fail
 

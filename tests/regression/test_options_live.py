@@ -77,6 +77,7 @@ def main():
     killswitch.record_event = lambda *a, **k: None
     import notify
     notify.notify = lambda *a, **k: None
+    notify.problem = lambda *a, **k: False
 
     armed["allow_options"] = False
     r = ol.run(db(), cfg, FakeRH(), ACCT, NOW)

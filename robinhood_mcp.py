@@ -508,8 +508,7 @@ def main(argv=None) -> int:
                 print("refresh failed — run --login")
                 try:                                           # the 10-01 outage went unnoticed for days
                     import notify
-                    notify.notify("Robinhood sign-in", "Token refresh failed. LIVE trading halts when the current "
-                                  "token expires. Run: ./venv/bin/python robinhood_mcp.py --login")
+                    notify.problem("sign-in", notify.SIGN_IN)
                 except Exception as e:                         # noqa: BLE001
                     log.warning(f"refresh-failure alert failed: {type(e).__name__}")
                 return 3

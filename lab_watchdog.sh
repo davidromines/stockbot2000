@@ -67,5 +67,5 @@ if [ -f data/lab_loop.pid ] && [ -d "/proc/$(cat data/lab_loop.pid)" ]; then
     echo "  started ok, pid $(cat data/lab_loop.pid)" >> logs/lab_watchdog.log
 else
     echo "  FAILED TO START" >> logs/lab_watchdog.log
-    $PY notify.py --alert "Strategy search is DOWN and the watchdog could not restart it. Check logs/lab_loop.log." >/dev/null 2>&1 || true
+    $PY notify.py --log "Strategy search is DOWN and the watchdog could not restart it. Check logs/lab_loop.log." >/dev/null 2>&1 || true
 fi

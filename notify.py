@@ -9,8 +9,8 @@ The phone gets three things, through Telegram:
 Everything else the system has to say goes through notify(), which appends a line to logs/events.log and sends nothing:
 fills, new slot holders, drawdown notices, the Runner, options, crypto, backups.
 
-A message that Telegram refuses is not recorded as sent, so the next run tries it again. STOCKBOT_NO_PHONE=1 (set by
-run_tests.sh and acceptance.py) stops every send.
+A message that Telegram refuses is not recorded as sent, so the next run tries it again. STOCKBOT_QUIET=1 (set by
+run_tests.sh) stops every send and every log line, so tests never message the owner.
 
     python notify.py --problem nightly "Last night's data run failed."
     python notify.py --log "text"
@@ -46,6 +46,10 @@ FLAT_DOT = "⚪"      # white circle
 
 TELEGRAM_MAX = 4000           # Telegram's limit is 4,096 characters a message
 MAX_PARTS = 6                 # a longer message is cut, never sent as a flood
+
+# Two places find this one (the token refresh and the trader); one key and one text make it one message a day.
+SIGN_IN = ("Robinhood sign-in expired. Trading stops until you sign in: "
+           "./venv/bin/python robinhood_mcp.py --login")
 
 
 def _telegram_creds():
@@ -108,7 +112,7 @@ def _post(c: dict, text: str) -> bool:
 
 def send(text: str) -> bool:
     """Put `text` on the owner's phone exactly as laid out. True only if all of it arrived."""
-    if os.environ.get("STOCKBOT_NO_PHONE"):
+    if os.environ.get("STOCKBOT_QUIET"):
         return False
     c = _telegram_creds()
     return bool(c) and all([_post(c, part) for part in chunks(text)])
@@ -157,6 +161,8 @@ def problem(key: str, text: str) -> bool:
 
 def notify(title: str, body: str = "") -> list:
     """Write one line to logs/events.log. Nothing reaches the phone. Returns the channels used."""
+    if os.environ.get("STOCKBOT_QUIET"):
+        return []
     line = " | ".join(p for p in (" ".join(str(title).split()), " ".join(str(body).split())) if p)
     try:
         EVENTS.parent.mkdir(parents=True, exist_ok=True)

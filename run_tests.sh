@@ -21,7 +21,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 export PYTHONPATH="$PWD:${PYTHONPATH:-}"
 PY=./venv/bin/python
-export STOCKBOT_NO_PHONE=1          # no test may message the owner
+export STOCKBOT_QUIET=1          # no test may message the owner or write to logs/events.log
 
 FILTER="${1:-}"
 pass=0; fail=0; failed=()

@@ -2,10 +2,14 @@
 Everything the system says through notify() only goes to logs/events.log. Bot replies stay spaced for a phone."""
 import runtime  # noqa: F401
 import os
+import re
+import sqlite3
 import tempfile
 from pathlib import Path
 
 import notify
+import robinhood_mcp
+import slot_trader
 import telegram_bot
 
 FAILS = []
@@ -39,9 +43,10 @@ notify.SENT, notify.EVENTS = tmp / "sent.json", tmp / "events.log"
 notify._telegram_creds = lambda: {"token": "t", "chat_id": "1"}
 notify.requests.post = lambda url, json=None, timeout=None: posts.append(json["text"]) or R(code[0])
 
-os.environ["STOCKBOT_NO_PHONE"] = "1"
-check("the test switch stops every send", not notify.send("x") and not notify.problem("k", "x") and not posts)
-os.environ.pop("STOCKBOT_NO_PHONE")
+os.environ["STOCKBOT_QUIET"] = "1"
+check("the test switch stops every send", not notify.send("x") and not notify.problem("k", "x") and not notify.notify("x") and
+      not posts and not notify.EVENTS.exists())
+os.environ.pop("STOCKBOT_QUIET")
 check("a report goes out exactly as laid out", notify.send("A\n\nB\nC; D") and posts == ["A\n\nB\nC; D"], posts)
 posts.clear()
 check("a long one goes out in parts", notify.send(paras) and len(posts) == 3, len(posts))
@@ -71,6 +76,32 @@ check("a damaged sent file does not stop a message", notify.problem("y", "Y.") a
       f"problem y {notify.datetime.now(notify.PT).date()}"))
 notify.send = lambda text: 1 / 0
 check("problem() never raises", notify.problem("z", "Z.") is False)
+
+# A live run that fails: an expired sign-in is told at once, anything else when it happens twice in a row.
+told = []
+notify.problem = lambda key, text: told.append((key, text))
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE trader_runs (id INTEGER PRIMARY KEY, mode TEXT, outcome TEXT)")
+db.execute("INSERT INTO trader_runs (mode, outcome) VALUES ('LIVE', 'ok')")
+slot_trader._halt_problem(db, robinhood_mcp.NeedsLogin("expired"))
+check("an expired sign-in is told at once", told == [("sign-in", notify.SIGN_IN)], told)
+told.clear()
+slot_trader._halt_problem(db, OSError("Connection closed"))
+check("one dropped connection is not", told == [])
+db.execute("INSERT INTO trader_runs (mode, outcome) VALUES ('LIVE', 'halted')")
+slot_trader._halt_problem(db, OSError("Connection closed"))
+check("two failed runs in a row are", told == [("live halted", "Live trading is stopped: OSError: Connection closed")], told)
+
+# The whole list of what can reach the phone. Adding to it is the owner's decision.
+root = Path(notify.__file__).parent
+src = {f.name: f.read_text() for g in ("*.py", "*.sh") for f in root.glob(g)}
+check("only notify.py and the command bot talk to Telegram",
+      {n for n, s in src.items() if "api.telegram.org" in s} == {"notify.py", "telegram_bot.py"})
+check("only the P&L report sends a message of its own", {n for n, s in src.items() if "notify.send(" in s} == {"pnl_report.py"})
+keys = sorted(k for n, s in src.items() if n != "notify.py"
+              for k in re.findall(r"""notify\.problem\(\s*"([^"]+)"|notify\.py --problem (\S+)""", s) for k in k if k)
+check("the problem list", keys == ["automatic halt", "kill switch", "live halted", "nightly", "server offline",
+                                   "sign-in", "sign-in"], keys)
 
 posts.clear()
 telegram_bot.requests.post = lambda url, json=None, timeout=None: posts.append(json) or R()

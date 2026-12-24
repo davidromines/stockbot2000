@@ -201,6 +201,7 @@ def main() -> int:
     # 6. the global switch — the env var, never the real data/KILL_SWITCH file
     import notify
     notify.notify = lambda *a, **k: []
+    notify.problem = lambda *a, **k: False
     # A fresh decision: the same symbol in the same session is (correctly) a
     # duplicate, so clear this session's slot ledger first, as the unit test does.
     for t in ("signals", "orders", "slot_trades"):

@@ -101,6 +101,14 @@ def message(start: datetime, end: datetime, cost: dict) -> str:
     return "\n".join(lines)
 
 
+def one_line(start: datetime, end: datetime, cost: dict) -> str:
+    """The same, for the owner's phone; `message` goes to the log."""
+    n = len(cost["sessions"])
+    return (f"The server was offline for {_span(end - start)}, until {end.astimezone(PT):%a %b %-d %-I:%M %p} Pacific. "
+            + (f"It missed market hours on {n} day{'s' if n > 1 else ''}, so stops were not checked." if n
+               else "No market hours were missed."))
+
+
 def check(now: datetime | None = None, path: Path = HEARTBEAT, send=None, conn=None, catch_up=None) -> dict | None:
     """Stamp `path`; return (and send) the outage report when the previous stamp is more than GAP_MIN minutes old.
     `catch_up` (default catch_up_listings) runs once on an outage."""
@@ -116,7 +124,9 @@ def check(now: datetime | None = None, path: Path = HEARTBEAT, send=None, conn=N
         text += "\nToday's listing snapshot was missing and has been recorded now."
     if send is None:
         import notify
-        send = lambda body: notify.notify("Stockbot2000: server was offline", body)
+        def send(body):
+            notify.notify("server was offline", body)
+            notify.problem("server offline", one_line(prev, now, cost))
     try:
         send(text)
     except Exception as e:                                       # noqa: BLE001 — the stamp is already written
