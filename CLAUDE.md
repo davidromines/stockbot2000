@@ -51,7 +51,9 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 
 **Open now**
 - Funding rule clock runs 60 sessions from 12-24 (`docs/FUNDING_RULE.md`); regime shadow review ~2027-03-23.
-- Stage AG (stress battery) is planned, not built: `docs/STRESS_BATTERY_PLAN.md`.
+- **Stress battery (Stage AG), run 12-24: only slot 3 passes.** Slots 1, 2 and 5 fail the random-version test (slot 2 also a
+  settings cliff). Nothing changed: what a failing holder does is the owner's decision (AG4). AG3 (shadow gate) is next to
+  build. `docs/STRESS_BATTERY_PLAN.md`, `reports/stress_battery_2026-12-24.md`.
 
 ## Where everything else is
 

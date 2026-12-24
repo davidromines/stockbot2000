@@ -6,6 +6,20 @@ under this line.
 
 ---
 
+## 2026-12-24 — Stress battery built and run (Stage AG1, AG2)
+
+Owner: "review the project plan and build the next item". Plan, rules and result table: `docs/STRESS_BATTERY_PLAN.md`.
+
+- **Built:** `stress_battery.py`, five deciding tests plus live against paper, for each sleeve holding real money.
+  `simulator.py`, `risk_sweep.py` and `conviction.py` now also return each trade; their results are unchanged.
+- **Result (`stress_battery_v1`, registered first, run once):** the factor basket (slot 3) passes; Nasdaq GHM (slot 1) and
+  both Lab holders (slots 2 and 5) fail the random-version test. No slot was changed.
+- **Changed before registration:** the cliff rule reads stock pickers per trade, because a tighter threshold trades less and
+  its total falls even when each trade is as good.
+- **Bug fixed on the way:** `live_feedback.round_trips` could price a basket sale against another stock's purchase; it now
+  matches slot, strategy and symbol.
+- **Next:** AG3, the shadow gate in the rotation. AG4 (what a failing holder does) is the owner's decision.
+
 ## 2026-12-24 — The beta cap counts cash
 
 Owner: "Yes to your recommendation". $59 of $77 sat uninvested because the 1.30 book beta cap divided by invested dollars

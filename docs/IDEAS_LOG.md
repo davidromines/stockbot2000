@@ -704,4 +704,5 @@ where it runs: only the factory pipeline calls it, so none of the sleeves holdin
 Lab holders) went through it. Missing pieces: a per-strategy permutation p-value, costs at the measured live fill gap
 (~0.4-0.7% per buy), +/-20% with a cliff check, one per-sleeve regime verdict, live vs paper per trade.
 
-**Adopted.** Into the plan as Stage AG (`docs/STRESS_BATTERY_PLAN.md`, roadmap row AG). Not built.
+**Adopted.** Into the plan as Stage AG (`docs/STRESS_BATTERY_PLAN.md`, roadmap row AG). Built and run 2026-12-24
+(`stress_battery.py`, registered `stress_battery_v1`): 1 of 4 real-money sleeves passes (the factor basket).

@@ -64,11 +64,34 @@ rescued by passing the others: the verdict lists every failure, and the gate cou
 | stage | what | effort |
 |---|---|---|
 | AG1 **built 2026-12-24** | `stress_battery.py`: the six tests, the three adapters, the table, regression tests (each test pinned on a synthetic strategy built to pass or fail it) | a day |
-| AG2 | registered `stress_battery_v1` (pass rules above, fixed before the run): every real-money sleeve today plus the rotation's qualifiers; report | half a day + run |
+| AG2 **run 2026-12-24** | registered `stress_battery_v1` (pass rules above, fixed before the run): every real-money sleeve today plus the rotation's qualifiers; report | half a day + run |
 | AG3 | shadow gate: the profit rotation and any new pinned slot record the battery verdict beside each decision for 20 nights; changes nothing | half a day |
 | AG4 | owner decision: enforce the battery for newcomers; what happens to a current holder that fails (release, halve, or keep and watch) | — |
 
 Test 6 accrues with live trading; it is reported from AG2 on and re-read monthly.
+
+## Result of `stress_battery_v1` (2026-12-24)
+
+Report: `reports/stress_battery_2026-12-24.md`. Slots 4 and 6 were empty and nothing qualified in the rotation, so four
+sleeves were run. **1 of 4 passes.**
+
+| slot | strategy | trades | permutation (needs 95%) | costs | delay | plateau | regimes | verdict |
+|---|---|---:|---|---|---|---|---|---|
+| 1 | Nasdaq GHM | 11 | **fail, 71.4%** | pass | pass | pass | pass | FAIL |
+| 2 | Lab `4aa94ad90f91` | 191,194 | **fail, 20.1%** | pass | pass | **fail, `rsi_14 < 40` x1.2** | pass | FAIL |
+| 3 | factor basket `589c667aa545` | 77 | pass, 98.8% | pass | pass | pass | pass | PASS |
+| 5 | Lab `8b0b9f47a11b` | 129,675 | **fail, 0.0%** | pass | pass | pass | pass | FAIL |
+
+- **Slots 2 and 5:** random eligible names bought on the same dates did as well or better, so the stock picking adds
+  nothing. Their dates do beat random dates for the same names (100% of runs, reported only).
+- **Slot 1:** 11 trades in 20 years; its calendar cannot be told from the same calendar shifted. Most of its gain is
+  holding QQQ.
+- **Slot 3 is a pass, not proof.** The result leans on a few holdings (checked after the run, not part of the verdict):
+  without its two best it beats 93.9% of random versions, without its five best 90.6%. Survivors-only prices; the slot's
+  10x ATR stop is not in the backtest; the same names from random dates did better 75% of the time.
+- **Fill gap:** buys placed at the open filled 0.72% above it (59 buys, t 2.8), not the 0.4% charged in test 2. Scaled to
+  that, slots 2 and 5 would keep roughly 15% and 40% of their backtest gain (an estimate, not a run). Buys moved to 10:00
+  since; only 2 fills so far.
 
 ## What to expect
 

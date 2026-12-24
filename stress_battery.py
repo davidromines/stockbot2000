@@ -661,8 +661,11 @@ def render(rows: list, gap: dict | None = None) -> str:
               f"- **regimes**: {y['value']:.0%} of {y['years']} years made money (losing: "
               f"{', '.join(map(str, y['losing_years'])) or 'none'}); "
               + ", ".join(f"{k} {pct(v['mean'])} ({v['trades']:,})" for k, v in y["by_regime"].items()),
-              f"- **live**: {live['buys']} buys; {live['matched_buys']} also in its paper record, filled {pct(live['fill_gap'])} from it; "
-              f"{live['closed_matched']} closed trades returned {pct(live['live_minus_paper'])} against paper"
+              f"- **live**: {live['buys']} buys, "
+              + (f"{live['matched_buys']} also in its paper record, filled {pct(live['fill_gap'])} from it"
+                 if live["matched_buys"] else "none matched to its paper record")
+              + (f"; {live['closed_matched']} closed trades returned {pct(live['live_minus_paper'])} against paper"
+                 if live["closed_matched"] else "; no closed trade to compare")
               + (" — **trails**" if live["trails"] else "")]
     if gap:
         L += ["", "## Live fills against the day's open, all sleeves", "", "| placed | buys | mean | t (by date) |", "|---|---:|---:|---:|"]
