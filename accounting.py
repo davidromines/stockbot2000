@@ -115,7 +115,7 @@ def init(conn) -> None:
             try:
                 conn.execute(f"ALTER TABLE fund_accounting ADD COLUMN {col} {typ}")
             except sqlite3.OperationalError:
-                # A read-only reader (daily_snapshot, the Telegram bot) reaches init through slots.current(); it does
+                # A read-only reader (a report, the Telegram bot) reaches init through slots.current(); it does
                 # not need the columns, and the read-write daily stage adds them. Found 2026-10-21 by the suite.
                 pass
     conn.commit()

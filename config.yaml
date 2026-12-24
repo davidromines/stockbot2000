@@ -484,7 +484,7 @@ slots:
   # Stage AD2.1 / AD3.1 (owner H6 + H7a, 2026-10-19): a slot holds a basket of its strategy's top k names, the slot's
   # capital split by inverse volatility (equal risk per name at an ATR stop). Runs in the modes listed. SIMULATION is the
   # shadow; LIVE is added after the 20-session freeze (H4) and the basket's shadow record, by the owner. Reports that read
-  # one position per slot (live_pnl, daily_snapshot, eod_report) must be checked before LIVE is listed.
+  # one position per slot (live_pnl) must be checked before LIVE is listed.
   # LIVE added 2026-12-07 (owner's H6 choice of 10-19, the freeze over, the owner's approval of the open changes): the
   # SIMULATION baskets ran from 11-05 without a mechanical fault (7 closed, +$0.18 on $29: too few to judge returns).
   # Single-name positions held today keep their slot until their own exit; the slot then refills as a basket. With

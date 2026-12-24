@@ -2,9 +2,8 @@
 End-to-end proof that a breached stop becomes a SELL the user actually sees.
 
 The stop-loss path had never run with a non-empty sells list. Every sell field
-in the order JSON, every SELL line in the rendered slate, and the red SELL block
-in the Telegram formatter were written but never exercised, because no position
-had breached its stop while the pipeline was watching.
+in the order JSON and every SELL line in the rendered slate was written but never
+exercised, because no position had breached its stop while the pipeline was watching.
 
 Runs against a throwaway SQLite file seeded with the real TNON numbers — entry
 $5.5401, stop $4.8753, and the $3.91 close that breached it — so nothing here
@@ -17,7 +16,6 @@ import os
 import tempfile
 
 import daily_picks as dp
-import notify
 import orders
 import storage
 from universe import load_config
@@ -68,18 +66,6 @@ print("  3. order JSON           -> pnl_pct carried:",
 if js["sells"][0].get("pnl_pct") is None:
     fails.append("sell JSON lost pnl_pct")
 
-# 4. the Telegram body renders a RED sell block with escaped markup
-plain, html = notify.format_slate(js)
-ok_red = notify.SELL_DOT in html and "SELL" in html
-ok_esc = "<=" not in html          # the reason contains "<=", which must be escaped
-print(f"  4. telegram format      -> red marker: {ok_red}   HTML escaped: {ok_esc}")
-if not ok_red:
-    fails.append("no red SELL marker in the Telegram body")
-if not ok_esc:
-    fails.append("unescaped '<' in the Telegram body — Telegram would 400 the message")
-
-print()
-print(plain)
 print()
 print("  RESULT:", "PASS" if not fails else "FAIL — " + "; ".join(fails))
 conn.close()

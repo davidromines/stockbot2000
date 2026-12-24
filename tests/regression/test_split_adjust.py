@@ -52,8 +52,6 @@ check("live_pnl: no closed trade, one open position that keeps its original open
       and lp["open"][0]["entry"] == 50.0, lp)
 
 # a real exit after the restatement: one trade, +10% on either basis, opened on the original date, in every consumer
-import digest
-import eod_report
 import live_attribution
 import live_feedback
 import ranking
@@ -75,11 +73,6 @@ check("feedback: one round trip opened 10-01 at +10%", len(rt) == 1 and rt[0]["o
       and abs(rt[0]["gross_return"] - 0.10) < 1e-9, rt)
 check("feedback: the restatement rows are not fills (2 fills: the buy and the exit)",
       len(live_feedback.trades(c, "LIVE")) == 2, live_feedback.trades(c, "LIVE"))
-g, k = eod_report._realized_gross(c, exit_at[:10], "LIVE")
-check("EOD: the exit day books one trade, +$4.00 (the same-day restatement is not a trade)", k == 1 and abs(g - 4.0) < 1e-9,
-      (g, k))
-d = digest._collect_live(c, "2026-10-01T00:00:00")
-check("digest: one closed trade, +$4.00", d["closed"] == 1 and abs(d["net_usd"] - 4.0) < 1e-9, d)
 
 c2 = db()
 check("an unconfirmed ratio is left alone (reconciliation decides)",

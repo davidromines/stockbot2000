@@ -144,6 +144,14 @@ def main():
             check("/positions lists the real position dict", "slot 1 SNDK 0.01069 @ 1801.6" in (out or ""), out)
         finally:
             slot_trader.open_positions, slot_trader.positions_list = real_op, real_pl
+        book = sqlite3.connect(":memory:")
+        slot_trader.init(book)
+        book.execute("CREATE TABLE IF NOT EXISTS live_equity (at TEXT, session TEXT, equity REAL, buying_power REAL)")
+        book.executemany("INSERT INTO live_equity VALUES (?,?,?,0)", [("2026-12-22T20:50:00", "2026-12-22", 80.0),
+                                                                      ("2026-12-23T20:50:00", "2026-12-23", 81.5)])
+        out = tb._report(book, datetime(2026, 12, 25, 15, 0, tzinfo=timezone.utc))
+        check("/report is the daily P&L of the latest reading", out.startswith("DAILY P&L\n\n") and "Wed Dec 23: +$1.50" in out
+              and "Since Dec 22: +$1.50" in out, out)
         check("the bot token never reaches a log line",
               tb._scrub("HTTPSConnectionPool: /botSECRET123/getUpdates", {"token": "SECRET123"}).count("SECRET123") == 0)
     finally:

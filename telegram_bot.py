@@ -29,9 +29,9 @@ from pathlib import Path
 import requests
 
 import control_center_extra
-import eod_report
 import killswitch
 import notify
+import pnl_report
 import slot_trader
 from universe import load_config
 import timefmt
@@ -48,7 +48,7 @@ HELP = (
     "/status - kill switch, latest LIVE run, open LIVE slot positions\n"
     "/positions - open LIVE slot positions\n"
     "/health - strategy health counts and data age\n"
-    "/report - end-of-day report\n"
+    "/report - profit and loss up to the latest account reading\n"
     "/kill - request a stop (needs /kill confirm)\n"
     "/resume - request a resume (needs /resume confirm)"
 )
@@ -112,9 +112,9 @@ def authorized(update, creds):
         return False
 
 
-def _send(creds, text):
+def _send(creds, text, spaced=True):
     url = API.format(token=creds["token"], method="sendMessage")
-    for part in notify.chunks(notify.for_phone(text), MAX_REPLY):     # spaced for a phone, split, never cut mid-line
+    for part in notify.chunks(notify.for_phone(text) if spaced else text, MAX_REPLY):     # split, never cut mid-line
         requests.post(url, json={"chat_id": creds["chat_id"], "text": part}, timeout=20)
 
 
@@ -177,8 +177,10 @@ def _health(conn):
 
 
 def _report(conn, now):
-    today = now.astimezone(timezone.utc).date().isoformat()
-    return eod_report.render(eod_report.build(conn, today, "LIVE", rank_fn=None))
+    """The daily P&L message for the session of the latest account reading: during market hours, today so far."""
+    cfg, today = load_config(), now.astimezone(timezone.utc).date()
+    r = pnl_report.readings(conn, cfg, today)
+    return pnl_report.render(pnl_report.build(conn, cfg, "daily", (r and r[-1]["day"]) or today))
 
 
 def _pending_action(conn, now, action):
@@ -206,7 +208,8 @@ def _pending_action(conn, now, action):
 
 def handle(conn, update, creds, now=None, reply=None):
     now = now or _utcnow()
-    reply = reply or (lambda text: _send(creds, text))
+    low = ""
+    reply = reply or (lambda text: _send(creds, text, spaced=low != "/report"))     # the report has its own layout
     if not authorized(update, creds):
         # Record the attempt without the text: an unauthorized sender's words
         # are not ours to store.
