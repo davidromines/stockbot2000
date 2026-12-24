@@ -587,6 +587,12 @@ profit_rotation:
   min_days: 10
   max_changes: 2
 
+# Stage AG3: the stress battery beside every slot decision, in SHADOW (stress_gate.py, daily.sh [9k9]). Changes no slot.
+stress_gate:
+  next_in_line: 5            # candidates closest behind the rotation's bar, tested before they qualify
+  max_tests: 6               # untested strategies a night
+  nights: 20                 # then the owner decides whether it holds a veto (AG4)
+
 # Sourced market-cap fallback (market_caps.py) for names the filings miss —
 # GEN and NWSA were refused as "unknown" on the first LIVE session. The filing
 # cap wins when present; else a quoted cap no older than max_age_days. Older

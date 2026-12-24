@@ -519,13 +519,33 @@ def store(conn, run_at: str, s: dict, res: dict, live: dict, experiment: str | N
     conn.commit()
 
 
-def sleeves(conn, cfg) -> list:
-    """Every sleeve that holds real money, then the rotation's qualifiers: {key, version, slot, kind, genome, start, end}."""
+def sleeve(conn, slot: str, key: str, version) -> dict:
+    """What the battery needs to know about one strategy: {key, version, slot, kind, genome, start, end}."""
     import holdout
-    import profit_rotation as pr
-    import slots
     import strategy_objects as so
     latest = conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
+    s = {"key": key, "version": int(version or 1), "slot": slot, "genome": None, "start": START, "end": latest}
+    if key.startswith("pair:"):
+        return s | {"kind": "timing", "start": "2007-07-01"}
+    raw = conn.execute("SELECT strategy FROM paper_runs WHERE run_id=?", (key.split(":", 1)[-1],)).fetchone()
+    try:
+        g = json.loads(raw[0]) if raw else so.genome(conn, key, s["version"])
+    except (TypeError, ValueError):
+        g = None
+    g = g if isinstance(g, dict) else {}
+    # the basket adapter measures the published-factor screen and no other conviction fund
+    s["kind"] = "basket" if g.get("conviction") == "published_four" else "genome" if g.get("entry") else "unsupported"
+    if s["kind"] == "genome":
+        s["genome"] = g
+        if not holdout.result(conn, key, s["version"]):
+            s["end"] = "2022-12-31"                                  # its one look at 2023+ is not spent here
+    return s
+
+
+def sleeves(conn, cfg) -> list:
+    """Every sleeve that holds real money, then the rotation's qualifiers."""
+    import profit_rotation as pr
+    import slots
     todo = [(str(sl), h["strategy_key"], h["version"]) for sl, h in sorted(slots.current(conn, cfg).items()) if h]
     todo += [("qualifier", r["key"], pr._version(conn, r["key"])) for r in pr.honest(conn, cfg).values() if r["qualifies"]]
     out, seen = [], set()
@@ -533,22 +553,7 @@ def sleeves(conn, cfg) -> list:
         if key in seen or key.startswith("intraday:"):
             continue
         seen.add(key)
-        s = {"key": key, "version": int(ver or 1), "slot": slot, "genome": None, "start": START, "end": latest}
-        if key.startswith("pair:"):
-            s |= {"kind": "timing", "start": "2007-07-01"}
-        else:
-            raw = conn.execute("SELECT strategy FROM paper_runs WHERE run_id=?", (key.split(":", 1)[-1],)).fetchone()
-            try:
-                g = json.loads(raw[0]) if raw else so.genome(conn, key, s["version"])
-            except (TypeError, ValueError):
-                g = None
-            g = g if isinstance(g, dict) else {}
-            s["kind"] = "basket" if g.get("conviction") else "genome" if g.get("entry") else "unsupported"
-            if s["kind"] == "genome":
-                s["genome"] = g
-                if not holdout.result(conn, key, s["version"]):
-                    s["end"] = "2022-12-31"                          # its one look at 2023+ is not spent here
-        out.append(s)
+        out.append(sleeve(conn, slot, key, ver))
     return out
 
 
@@ -674,11 +679,11 @@ def render(rows: list, gap: dict | None = None) -> str:
 
 
 def stored(conn) -> list:
-    """The newest run in the shape render() reads."""
+    """Every strategy's newest battery, in the shape render() reads."""
     init(conn)
-    at = conn.execute("SELECT MAX(run_at) FROM stress_battery").fetchone()[0]
     by = {}
-    for r in conn.execute("SELECT * FROM stress_battery WHERE run_at=? ORDER BY rowid", (at,)):
+    for r in conn.execute("SELECT * FROM stress_battery b WHERE run_at=(SELECT MAX(run_at) FROM stress_battery WHERE "
+                          "strategy_key=b.strategy_key) ORDER BY rowid"):
         s, res, live = by.setdefault(r["strategy_key"], ({"key": r["strategy_key"], "slot": r["slot"], "start": r["window_start"],
                                                           "end": r["window_end"]}, {"tests": {}}, {}))
         x = json.loads(r["detail"])
