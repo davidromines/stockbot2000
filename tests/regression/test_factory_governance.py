@@ -14,7 +14,6 @@ Run:  PYTHONPATH=. venv/bin/python tests/regression/test_factory_governance.py
 """
 import runtime  # noqa: F401
 import inspect
-import json
 import sqlite3
 import tempfile
 

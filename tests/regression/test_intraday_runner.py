@@ -1,6 +1,5 @@
 """Intraday Runner: scanner, gates, slot isolation, exit exemption in the risk engine, and a full fake-broker cycle."""
 import runtime  # noqa: F401
-import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -8,7 +7,6 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
-import intraday_manager as im
 import intraday_momentum as mom
 import intraday_runner as ir
 import intraday_stops as st

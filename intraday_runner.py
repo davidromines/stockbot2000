@@ -36,7 +36,6 @@ import pandas as pd
 import intraday_manager as im
 import intraday_momentum as mom
 import intraday_stops as st
-import quotes as qt
 import signals as sg
 from universe import load_config
 

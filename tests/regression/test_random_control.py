@@ -22,7 +22,6 @@ import copy
 import sqlite3
 import tempfile
 
-import numpy as np
 
 import random_control as rc
 from universe import load_config

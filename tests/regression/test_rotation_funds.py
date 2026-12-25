@@ -6,7 +6,6 @@ fund's holdings and its exit fires when the fund rotates out. rotation.backtest 
 are stubbed; in-memory database.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
-import json
 import os
 import sqlite3
 import sys
@@ -48,7 +47,6 @@ def main():
     good, bad = rf.variants()[0], rf.variants()[1]
     close = pd.DataFrame({"SPY": [700.0]}, index=["2026-09-24"])
     rotation.backtest = lambda cl, op, p, a, b, cost_bps=5.0: bt(0.01 if p is good else -0.002)
-    import factory_pipeline as fp
     r1 = rf.evaluate(c, CFG, good, close, close, "2026-09-24")
     r2 = rf.evaluate(c, CFG, bad, close, close, "2026-09-24")
     check("a positive backtest + validation reaches PAPER", r1["state"] == "PAPER", r1)

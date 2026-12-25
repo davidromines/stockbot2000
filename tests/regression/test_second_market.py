@@ -1,14 +1,12 @@
 """Stage AL: the second-market check (second_market.py). Strategies built to work everywhere, in a few names only or in one size
 only get that verdict; the sums are checked by hand; what is not a stock ETF stays out; nothing is measured twice."""
 import runtime  # noqa: F401
-import json
 import sqlite3
 import numpy as np
 import pandas as pd
 
 import second_market as sm
 import simulator
-import stress_battery as sb
 
 FAILS = []
 def check(name, ok, detail=""):

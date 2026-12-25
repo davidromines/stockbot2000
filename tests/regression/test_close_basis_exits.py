@@ -2,9 +2,7 @@
 a midday dip below the stop or a spike above the take-profit decides nothing; the close does; a fall of twice the stop
 distance still sells at once; ordinary slots keep the live, every-5-minutes check."""
 import runtime  # noqa: F401
-import json
 import sqlite3
-from datetime import datetime, timezone
 
 import slot_trader as st
 

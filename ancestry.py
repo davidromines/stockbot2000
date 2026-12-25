@@ -43,7 +43,6 @@ and stated as such, which is better than an unlabelled pile.
 import runtime  # noqa: F401  — must precede numpy/pandas
 import json
 import logging
-import re
 from datetime import datetime, timezone
 
 import genome as gn

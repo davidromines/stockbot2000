@@ -14,7 +14,7 @@ the simulator assumed it did.
 
 Run:  PYTHONPATH=. venv/bin/python tests/test_fills.py
 """
-import runtime, numpy as np, pandas as pd, simulator, costs
+import runtime, numpy as np, pandas as pd, simulator, costs  # noqa: F401
 
 # One ticker, 12 bars. Close rises to bar 3 then CRASHES with a huge overnight
 # gap: bar 4 closes at 90 (below a stop), bar 5 OPENS at 50.

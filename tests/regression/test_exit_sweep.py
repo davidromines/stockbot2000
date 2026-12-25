@@ -17,7 +17,6 @@ Pinned:
 Plain script, no pytest — matches the other tests in tests/regression.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
-import json
 import os
 import sqlite3
 import sys

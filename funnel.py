@@ -409,8 +409,8 @@ def xgboost_case(conn) -> dict:
     r = conn.execute("SELECT COUNT(*), MIN(score), MAX(score), AVG(label) FROM oos_predictions").fetchone()
     total, smin, smax, base_hr = r[0], r[1], r[2], r[3]
     decile = total // 10
-    top_hr = conn.execute(f"SELECT AVG(label) FROM (SELECT label FROM oos_predictions ORDER BY score DESC LIMIT {decile})").fetchone()[0]
-    bot_hr = conn.execute(f"SELECT AVG(label) FROM (SELECT label FROM oos_predictions ORDER BY score ASC LIMIT {decile})").fetchone()[0]
+    top_hr = conn.execute("SELECT AVG(label) FROM (SELECT label FROM oos_predictions ORDER BY score DESC LIMIT ?)", (decile,)).fetchone()[0]
+    bot_hr = conn.execute("SELECT AVG(label) FROM (SELECT label FROM oos_predictions ORDER BY score ASC LIMIT ?)", (decile,)).fetchone()[0]
     folds = {}
     if _has(conn, "oos_folds"):
         fr = conn.execute("SELECT COUNT(*), MIN(auc), MAX(auc), AVG(auc) FROM oos_folds WHERE auc > 0").fetchone()

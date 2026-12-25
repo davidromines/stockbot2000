@@ -1,7 +1,6 @@
 import runtime  # noqa: F401
 import time
 
-import os
 import sqlite3
 import sys
 import tempfile

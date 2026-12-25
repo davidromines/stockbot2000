@@ -1,7 +1,6 @@
 """Regression tests for insider.py. No network, no real database."""
 import runtime  # noqa: F401
 
-import os
 import sqlite3
 import sys
 import tempfile

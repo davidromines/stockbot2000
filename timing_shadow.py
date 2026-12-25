@@ -85,7 +85,6 @@ def today(conn, cfg) -> dict:
 def baseline(conn, cfg, sessions: int = BASELINE) -> int:
     """Score the previous `sessions` dates once (scaling only; in-sample for the live model, never evaluated)."""
     init(conn)
-    from train_model import FEATURE_COLS
     model, want = _model(cfg)
     dates = [r[0] for r in conn.execute("SELECT date FROM prices WHERE ticker='SPY' ORDER BY date DESC LIMIT ?",
                                         (sessions + 1,))][1:]

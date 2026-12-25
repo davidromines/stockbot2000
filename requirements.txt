@@ -11,3 +11,4 @@ mcp>=2.2
 pypdf>=6.0          # congress_trades.py: House transaction-report PDFs
 numpy>=2.0.0        # imported directly by ~90 modules (was only implied by pandas)
 httpx2>=2.13.0      # robinhood_mcp.py imports it directly (also a dependency of mcp 2.x)
+pyflakes>=3.2       # tests/regression/test_code_check.py: unused imports, undefined names

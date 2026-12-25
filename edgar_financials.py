@@ -10,7 +10,6 @@ import runtime  # noqa: F401  (thread limits must be set before other imports)
 import argparse
 import datetime as dt
 import json
-import re
 import sys
 import time
 import urllib.error

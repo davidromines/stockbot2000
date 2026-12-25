@@ -201,9 +201,7 @@ def quality_score(d: pd.DataFrame) -> pd.Series:
 
 
 if __name__ == "__main__":
-    import argparse
     import sqlite3
-    from universe import load_config
     ap = argparse.ArgumentParser(description="Beta, idiosyncratic vol and CAPM alpha per ticker (risk_metrics).")
     ap.add_argument("--build-risk", action="store_true")
     a = ap.parse_args()

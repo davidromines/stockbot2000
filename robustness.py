@@ -33,7 +33,6 @@ import numpy as np
 import pandas as pd
 
 import costs as costs_mod
-import genome as gn
 import simulator
 
 RULES = {"bootstrap_min_share": 0.6, "param_min_share": 0.5, "universe_min_share": 0.5,

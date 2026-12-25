@@ -37,7 +37,6 @@ Usage:
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
 import logging
-from datetime import date
 
 import costs as costs_mod
 import storage

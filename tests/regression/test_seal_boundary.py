@@ -16,7 +16,6 @@ Two defects found 2026-09-22, both in code that already claimed to handle them.
 Run:  PYTHONPATH=. venv/bin/python tests/regression/test_seal_boundary.py
 """
 import runtime  # noqa: F401
-from pathlib import Path
 
 import truth_set
 from universe import load_config

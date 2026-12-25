@@ -7,7 +7,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import edgar_form4  # noqa: E402
-import insider  # noqa: E402
 
 FAILED = []
 

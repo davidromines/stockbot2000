@@ -194,7 +194,6 @@ def _ua():
 
 
 def fetch_day(conn, day_iso, get=None):
-    import insider
     if get is None:
         get = _default_get
     d = _dt.date.fromisoformat(day_iso)
@@ -275,7 +274,6 @@ def reconcile(conn):
 
 def main(argv=None):
     import argparse
-    import sys
     from universe import load_config
     import insider  # noqa: F401  (ensures UA is available)
 

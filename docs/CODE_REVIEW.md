@@ -83,7 +83,7 @@ engine.
    (credentials; Claude does not delete them).
 2. SQL is built with f-strings in many modules. Every case checked takes table/column names from code constants and
    values as `?` parameters; the Telegram bot passes no message text into SQL. Rule for new code: values always as
-   parameters. AE6 adds a check.
+   parameters. `tests/regression/test_code_check.py` checks it (AE6).
 3. `llm_report.py` called its LLM endpoint without a timeout — retired in wave 1.
 
 ### Readability and structure
@@ -113,7 +113,7 @@ engine.
 | AE3 | profile and speed up the slow stages (table above); `ANALYZE`/`VACUUM` | daily run | open |
 | AE4 | merge clusters into fewer modules (start with `factory_families_*` → one file, then crypto, intraday, stop); shared helpers; remove never-referenced functions; archive finished `tasks/` | imports change; live modules last, one per merge | open |
 | AE5 | CLAUDE.md split: current state + rules vs dated history | docs only | **done 2026-12-24** |
-| AE6 | a linter in `requirements.txt` (pyflakes or ruff) and a test that fails on unused imports and on SQL values not passed as parameters | none | open |
+| AE6 | a linter in `requirements.txt` (pyflakes or ruff) and a test that fails on unused imports and on SQL values not passed as parameters | none | **done 2026-12-25**: pyflakes and `tests/regression/test_code_check.py` (also undefined names: none found). 38 unused imports removed; four query values made parameters. An import kept for its side effect says `# noqa: F401` |
 
 ## Retired in wave 1 (restore any with `git show 69c7fd4:<file>`)
 

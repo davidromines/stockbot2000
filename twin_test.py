@@ -352,7 +352,6 @@ def anchored_subset(conn, cfg, strats, pairs, cids: dict) -> dict:
 
 def run(conn, cfg) -> dict:
     import survivorship_backtest as sb
-    import universe_synthetic as v4
     register(conn)
     spy = pd.read_sql_query("SELECT date, close FROM prices WHERE ticker='SPY' ORDER BY date", conn
                             ).set_index("date")["close"]

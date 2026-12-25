@@ -83,9 +83,8 @@ def may_run(conn, tier: int, window_hours: int = 24) -> tuple:
     price top-up is not doing research, it is doing arithmetic on yesterday.
     """
     init(conn)
-    cutoff = f"-{int(window_hours)} hours"
-    rows = conn.execute(f"""SELECT tier, tier_name, ok FROM compute_log
-        WHERE at >= datetime('now', '{cutoff}') AND tier < ?""", (tier,)).fetchall()
+    rows = conn.execute("""SELECT tier, tier_name, ok FROM compute_log
+        WHERE at >= datetime('now', ?) AND tier < ?""", (f"-{int(window_hours)} hours", tier)).fetchall()
     if not rows:
         return True, "no higher-priority stage has run in the window"
     failed = sorted({r["tier_name"] for r in rows if not r["ok"]})
@@ -99,9 +98,9 @@ def may_run(conn, tier: int, window_hours: int = 24) -> tuple:
 
 def spend(conn, window_hours: int = 24) -> dict:
     init(conn)
-    rows = conn.execute(f"""SELECT tier, tier_name, SUM(seconds) s, COUNT(*) n
-        FROM compute_log WHERE at >= datetime('now', '-{int(window_hours)} hours')
-        GROUP BY tier, tier_name ORDER BY tier""").fetchall()
+    rows = conn.execute("""SELECT tier, tier_name, SUM(seconds) s, COUNT(*) n
+        FROM compute_log WHERE at >= datetime('now', ?)
+        GROUP BY tier, tier_name ORDER BY tier""", (f"-{int(window_hours)} hours",)).fetchall()
     total = sum(r["s"] for r in rows) or 0.0
     by_tier = [{"tier": r["tier"], "name": r["tier_name"], "seconds": r["s"],
                 "runs": r["n"], "share": (r["s"] / total) if total else 0.0}
