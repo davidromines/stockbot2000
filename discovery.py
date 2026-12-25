@@ -33,7 +33,6 @@ import copy
 import json
 import math
 import sqlite3
-from datetime import datetime, timezone
 
 import league
 import research_queue as rq
@@ -41,6 +40,7 @@ import storage
 import strategy_factory as sf
 import strategy_objects as so
 from universe import load_config
+from timefmt import utc_now as _now
 
 PER_FAMILY_PER_RUN = 2
 TESTED_STATES = {league.BACKTESTED, league.VALIDATED, league.PROMISING, league.PAPER,
@@ -56,10 +56,6 @@ MUTATIONS = (
     ("quality_filter", "add a gross-profitability filter (top half)"),
     ("wider_stop", "widen the ATR stop by half"),
 )
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def init(conn) -> None:

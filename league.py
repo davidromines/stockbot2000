@@ -41,10 +41,10 @@ import argparse
 import hashlib
 import json
 import logging
-from datetime import datetime, timezone
 
 import storage
 from universe import load_config
+from timefmt import utc_now as _now
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("league")
@@ -196,10 +196,6 @@ def definition_hash(spec: dict) -> str:
     material = {k: spec.get(k) for k in MATERIAL}
     return hashlib.sha256(
         json.dumps(material, sort_keys=True, default=str).encode()).hexdigest()[:16]
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def register(conn, strategy_key: str, name: str, spec: dict,

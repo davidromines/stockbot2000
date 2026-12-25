@@ -26,9 +26,9 @@ moves a strategy toward live.
 import runtime  # noqa: F401  — must precede numpy/pandas
 import hashlib
 import json
-from datetime import datetime, timezone
 
 import league
+from timefmt import utc_now as _now
 
 # §37
 DECISIONS = ("CONTINUE", "PROMOTE", "DEMOTE", "RETIRE", "REJECT", "RESEARCH_MORE",
@@ -45,10 +45,6 @@ META_FIELDS = ("family", "league", "source", "source_ref", "hypothesis",
                "parameters", "entry_rules", "exit_rules", "position_sizing",
                "risk_rules", "holding_period", "backtest_period",
                "validation_period", "intraday", "parent_key")
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def _j(x) -> str:

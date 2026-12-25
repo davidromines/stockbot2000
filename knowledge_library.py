@@ -46,8 +46,8 @@ import re
 import sqlite3
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
+from timefmt import utc_now as _now
 
 log = logging.getLogger("knowledge_library")
 CACHE = Path("data/knowledge")
@@ -92,10 +92,6 @@ FAMILY_WORDS = [  # §21 starting families; first match wins, so specific before
     ("regime strategies", ("regime", "market state", "recession", "business cycle")),
     ("factor combinations", ("factor", "multi-factor", "combining", "combined")),
 ]
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def family_of(text: str) -> str:
