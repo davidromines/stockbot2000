@@ -6,6 +6,23 @@ under this line.
 
 ---
 
+## 2026-12-25 — 101 Formulaic Alphas: 0 of 50 pass, closed (Stage AI2)
+
+`alpha101_run.py`, `alpha101_v1`; reports `alpha101_2026-12-25.md` and `alpha101_real_2026-12-25.md`. No formula makes money after costs in
+2016-2019 or 2020-2022. Afterwards a flaw showed: in 2020-2022 about half of the most extreme picks were synthetic dead companies, whose
+prices are generated. Repeated on real companies only (`alpha101_real_v1`): 31 of 50 beat random names in both windows, still none makes
+money. **Rule for later tests:** a strategy that buys the day's extremes must also be run without the synthetic companies.
+
+## 2026-12-25 — The $5 floor reads later splits: backtests about 0.1 points per 20 sessions too pessimistic (Stage AI1b)
+
+`as_traded.py` rebuilds prices as people saw them. The size and the table are in `docs/FINDINGS.md` (first section). Live trading is
+not affected; nothing was changed.
+
+## 2026-12-25 — Polymarket: two months of finished 5-minute rounds can be read without an account (Stage AK1)
+
+`pm_maker.py`, `docs/PM_MAKER_PLAN.md`. The post's venue is closed to US residents. Polymarket US has the same rounds and shows the first,
+highest and lowest trade and the result of each. One registered test (`pm_maker_v1`), rules fixed first; the reading runs about four hours.
+
 ## 2026-12-25 — Does it work where it was not found? Slot 3 does; slots 1, 2 and 5 do not (Stage AL)
 
 `second_market.py`, `second_market_v1`, rules fixed first in `docs/SECOND_MARKET_PLAN.md` (result there). 18 strategies, 12 hold, 6 fail.

@@ -1,7 +1,7 @@
 # 101 Formulaic Alphas — plan (Stage AI)
 
 Owner, 2026-12-24: "Add this guy hub to our project plan" (an X post by @helicerat0x, `docs/IDEAS_LOG.md` #25, linking
-`github.com/yli188/WorldQuant_alpha101_code`). **AI1 and AI1b built 2026-12-25; AI2 run: 0 of 50 pass.**
+`github.com/yli188/WorldQuant_alpha101_code`). **AI1 and AI1b built 2026-12-25; AI2 run: 0 of 50 pass, and none on real companies alone. Closed.**
 
 ## What it is
 
@@ -118,6 +118,16 @@ points per 20 sessions too **pessimistic** (`docs/FINDINGS.md`, first section). 
   yesterday's 20 biggest losers makes -0.20% in five sessions before costs instead of -1.30%.
 - **The follow-up** (`alpha101_real_v1`, registered before running) repeats the test on real companies only. Those are the survivors, which
   flatters it: it can show that nothing was missed, not that a formula works. A formula meeting the rule there would be a lead.
+
+## Real companies only, 2026-12-25: 0 of 50, no lead
+
+`reports/alpha101_real_2026-12-25.md`.
+
+- **None makes money after costs in either window**, although only survivors are in it. The least bad is #60 (-0.18% and -0.26% a trade).
+- 31 of 50 are ahead of random names in both windows, so the clear losses above did come from the synthetic companies.
+- Nearest to the rule: #26, ahead by 0.17 and 0.30 points a trade (t 3.3 and 2.9, corrected p 0.10). It still loses 0.2% a trade: what it
+  gains is smaller than what a five-session trade costs.
+- **AI3 and AI4 stay closed.** Holding #26 for longer would be a new idea chosen after seeing this result; it is not planned.
 
 ## Expectation
 

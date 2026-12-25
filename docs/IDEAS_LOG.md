@@ -719,7 +719,7 @@ most of the second file is wrong. 50 formulas can be computed from our data as t
 cap. WorldQuant keeps the rights and our repo is public, so the formulas themselves are not committed.
 
 **Adopted.** Into the plan as Stage AI (`docs/ALPHA101_PLAN.md`, roadmap row AI), written from the paper, one registered test
-with the pass rule fixed first. Not built.
+with the pass rule fixed first. **Done 2026-12-25: 0 of 50 pass, closed.**
 
 ## 2026-12-25 #26 — "the most expensive mistake in algorithmic trading is trusting a beautiful backtest" (X, @EA_ForexLAB)
 
@@ -742,7 +742,8 @@ costs, and the stress battery (settings, delay, years, regimes). Two are not ful
   So luck clears the bar far more often than the bar says, and worst for long holds on a short record.
 - **Coarse data.** Backtests run on daily bars; minute bars go back only a short way. Known, and no cheap fix.
 
-**Adopted.** The first gap, as Stage AJ in the roadmap: correct the rotation's t for overlapping trades. Not built.
+**Adopted.** The first gap, as Stage AJ in the roadmap: correct the rotation's t for overlapping trades. **Measured 2026-12-25:** only counting
+profit by day keeps its promise; it runs beside the live count, and switching is the owner's decision (AJ3).
 
 ## 2026-12-25 #27 — Polymarket 5-minute Bitcoin market maker (X, @PolyDekos)
 
@@ -758,7 +759,8 @@ costs, and the stress battery (settings, delay, years, regimes). Two are not ful
 - It does not fit us today: $1,400 a round against a $77 account, a venue we have no link to, no order-book history, crypto switched off.
 
 **Adopted.** As research only, low priority (Stage AK): record the public order book for two weeks, with no account and no money, and
-replay the rule on it. No account is opened and nothing is copied from the wallet.
+replay the rule on it. **2026-12-25:** no recording needed, finished rounds can be read back two months
+(`docs/PM_MAKER_PLAN.md`). No account is opened and nothing is copied from the wallet.
 
 ## 2026-12-25 #28 — "Paste this into Claude Opus 5.6 tonight" (X, @eng_khairallah1)
 
@@ -778,5 +780,5 @@ strategy lab, backtest gates, a risk wall, a paper engine, scheduled night jobs.
 Two things we lack: a rule must also **work on a second market**, and Claude is **blocked by settings from editing the risk limits** (here
 only the written rules stop it).
 
-**Adopted.** The second-market check, as Stage AL (not built). The settings block is offered to the owner, since it is a
+**Adopted.** The second-market check, as Stage AL (**done 2026-12-25**: slot 3 holds, slots 1, 2 and 5 do not). The settings block is offered to the owner, since it is a
 permission setting on the owner's machine. The prompts themselves are not run.
