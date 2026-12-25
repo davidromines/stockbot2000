@@ -6,6 +6,16 @@ under this line.
 
 ---
 
+## 2026-12-25 — A late-confirmed stop started no cooldown (fixed); FRED's publishers, the inventory and the retest list (Stages AP1, AP2, AQ1)
+
+Owner 12-24: "1-4 build them". On branch `data-sources`; the first item is also alone on `fix-cooldown-late-fill`, to merge without the rest.
+
+- **Re-entry cooldown, all six slots.** Both buying paths, the stand-ins and every stop reason hold (`test_cooldown_every_slot.py`). One gap:
+  a stop sale confirmed on a later pass was logged "resolved after submission", which the cooldown did not know, so the name could be bought
+  back the next session. The sale now keeps its reason (`slot_trader.resolve_pending`). Whether it ever happened is in the server's `slot_trades`.
+- **AP2** `publisher_rates.py`: Treasury, Cboe, Labor Department, Chicago Fed; off until the owner switches. Baa has no free publisher.
+- **AP1** `data_use.py`, `docs/DATA_USE.md`. **AQ1** `retest_list.py`, `docs/RETEST_LIST.md`. No retest has been run.
+
 ## 2026-12-24 — Outside data sources: 23 loaders built, not yet run (Stage AO1)
 
 `external_data.py`, `external_sources.py`, `docs/EXTERNAL_DATA.md`. Built on branch `data-sources` from a workspace that could reach neither

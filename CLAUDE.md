@@ -60,8 +60,9 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
   4.51 to 1.22, slot 5 from 4.25 to 1.50, and none of 971 funds clears the bar. Printed nightly, changes no slot. Owner decides (AJ3).
 - **Second-market check (Stage AL), 12-25:** slot 3 holds; slots 1, 2 and 5 fail; 8 of the 10 on the shortlist hold (short-term
   reversal and earnings surprise fail). Shadow, nightly [9k11]. `docs/SECOND_MARKET_PLAN.md`.
-- **Outside data (Stage AO), 12-24:** 23 loaders built, not yet run on this machine: keys in `.env`, then `external_data.py --probe`, then
-  the backfill. Then Stage AP (every system uses it) and AQ (every test rerun). `docs/EXTERNAL_DATA.md`.
+- **Outside data (Stages AO-AQ), 12-25:** 27 loaders built, not yet run on this machine: keys in `.env`, then `external_data.py --probe`, then
+  the backfill. FRED's publishers are ready but off (`publisher_rates.py --compare`, then the owner). `docs/EXTERNAL_DATA.md`.
+  A new file needs a verdict in `config/data_use.yaml`, a new experiment a line in `config/retest.yaml` (`test_data_use.py`).
 
 ## Where everything else is
 
