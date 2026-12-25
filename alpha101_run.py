@@ -18,6 +18,9 @@ Every formula is written to `alpha_trials`, by number and hash. Research only: a
     ./venv/bin/python alpha101_run.py --register
     ./run_bounded.sh ./venv/bin/python alpha101_run.py --run --write      # once
     ./venv/bin/python alpha101_run.py --report
+    ... --real      the same on real companies only (`alpha101_real_v1`), added after the first result: about half of the first run's
+                    extreme picks were synthetic companies, whose generated prices cannot hold a real pattern. The survivors flatter
+                    it, so it can show that nothing was missed, never that a formula works: no PASS comes from it
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
@@ -36,7 +39,7 @@ import overlap_t as ot
 
 log = logging.getLogger("alpha101_run")
 ROOT = Path(__file__).resolve().parent
-EXP, KIND = "alpha101_v1", "formula"
+EXP, REAL, KIND = "alpha101_v1", "alpha101_real_v1", "formula"
 WINDOWS = {"2016-2019": ("2016-01-01", "2019-12-31"), "2020-2022": ("2020-01-01", "2022-12-31")}
 DECIDES, HOLD, CAP, BUY_GAP, P_MAX = "2020-2022", 5, 1.0, 0.004, 0.05       # BUY_GAP: stress_battery.BUY_GAP
 SAFE = (1, 2, 6, 7, 14, 19, 21, 26, 30, 33, 35, 38, 43, 85, 99)             # alpha101 --units, 2016: at least 95% stays
@@ -127,13 +130,13 @@ def judge(res: dict) -> dict:
             for n, r in res.items()}
 
 
-def run(conn, cfg, formulas: dict) -> dict:
+def run(conn, cfg, formulas: dict, synthetic: bool = True) -> dict:
     import as_traded
     import costs
     import survivorship_backtest as sb
     cm, risk, res = costs.CostModel(cfg), cfg["risk"], {n: {} for n in formulas}
     for w, (a, b) in WINDOWS.items():
-        p = al.load_panel(conn, cfg, a, b)
+        p = al.load_panel(conn, cfg, a, b, synthetic)
         assert p.dates[-1] <= b
         own = np.array([t.startswith(sb.PREFIX) for t in p.tickers])
         adj, raw, live, dv = panels(p, as_traded.matrices(p.dates, p.tickers), own, float(risk["min_price"]),
@@ -152,41 +155,42 @@ def run(conn, cfg, formulas: dict) -> dict:
 
 
 # --- the record --------------------------------------------------------------------------------------------------------------
-def register(conn, formulas: dict) -> dict:
+def register(conn, formulas: dict, exp: str = EXP) -> dict:
     import experiment_registry as er
     try:
-        return er.get(conn, EXP)
+        return er.get(conn, exp)
     except er.RegistryError:
         pass
     latest = conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
-    er.create(conn, EXP, "At least one of the 50 price-and-volume formulas of Kakushadze (2016), bought long only at the next open, makes "
+    er.create(conn, exp, "At least one of the 50 price-and-volume formulas of Kakushadze (2016), bought long only at the next open, makes "
               "money and beats random names after its publication.", "claude (owner 2026-12-24: 101 formulas)",
               {"primary_metric": "daily value of the picks less the average scored stock, one observation a day",
-               "universe": "US common stock and synthetic dead companies, $5 as traded, $1M a day",
+               "universe": f"US common stock{'' if exp == REAL else ' and synthetic dead companies'}, $5 as traded, $1M a day",
                "entry_rule": {str(n): al.fingerprint(f) for n, f in formulas.items()} | {"adjusted_prices": list(SAFE), "top": al.TOP_K},
                "exit_rule": f"the open {HOLD} sessions later", "holding_period": f"{HOLD} sessions",
                "cost_assumptions": f"costs.CostModel and every buy {BUY_GAP:.1%} worse than the open", "evaluation_period": WINDOWS,
                "data_version": f"prices to {latest}; as-traded prices pulled 2026-12-25", "sample_size": f"{len(formulas)} formulas",
                "stopping_rule": "one run", "holdout_policy": "2023+ is not read",
-               "pass_rule": f"net > 0 and ahead of random in both windows; Holm p <= {P_MAX} in {DECIDES}", "cap": CAP,
+               "pass_rule": f"net > 0 and ahead of random in both windows; Holm p <= {P_MAX} in {DECIDES}"
+               + ("; a check on alpha101_v1, survivors only: meeting it is a lead, not a PASS" if exp == REAL else ""), "cap": CAP,
                "code": {f: hashlib.sha256((ROOT / f).read_bytes()).hexdigest()[:16] for f in ("alpha101_run.py", "alpha101.py", "as_traded.py")}})
-    er.register(conn, EXP)
-    return er.get(conn, EXP)
+    er.register(conn, exp)
+    return er.get(conn, exp)
 
 
-def store(conn, res: dict, verdict: dict, formulas: dict) -> None:
+def store(conn, res: dict, verdict: dict, formulas: dict, exp: str = EXP) -> None:
     import alpha_bench as ab
     ab.init(conn)
     for n, r in res.items():
         for w, m in r.items():
-            ab.trial(conn, EXP, f"alpha101:{n}", KIND, HOLD, w, "as adjusted" if n in SAFE else "as traded",
+            ab.trial(conn, exp, f"alpha101:{n}", KIND, HOLD, w, "as adjusted" if n in SAFE else "as traded",
                      {**m, "formula": al.fingerprint(formulas[n])} | (verdict[n] if w == DECIDES else {}))
     conn.commit()
 
 
-def stored(conn) -> tuple:
+def stored(conn, exp: str = EXP) -> tuple:
     res, verdict = {}, {}
-    for sid, w, m in conn.execute("SELECT signal_id, window, metrics FROM alpha_trials WHERE experiment=? ORDER BY id", (EXP,)):
+    for sid, w, m in conn.execute("SELECT signal_id, window, metrics FROM alpha_trials WHERE experiment=? ORDER BY id", (exp,)):
         n, m = int(sid.split(":")[1]), json.loads(m)
         res.setdefault(n, {})[w] = m
         if w == DECIDES:
@@ -194,13 +198,13 @@ def stored(conn) -> tuple:
     return res, verdict
 
 
-def render(res: dict, verdict: dict) -> str:
+def render(res: dict, verdict: dict, exp: str = EXP) -> str:
     pct = lambda x: "—" if x is None or x != x else f"{x:+.2%}"                                                       # noqa: E731
     won = [n for n in res if verdict[n]["pass"]]
     both = [n for n, r in res.items() if all(w["ahead"] > 0 for w in r.values())]
     paid = [n for n, r in res.items() if all(w["net"] > 0 for w in r.values())]
-    L = [f"# 101 Formulaic Alphas, {date.today().isoformat()}", "",
-         f"**{len(won)} of {len(res)} pass** ({', '.join(f'#{n}' for n in won) or 'none'}). Ahead of random names in both windows: {len(both)}. "
+    L = [f"# 101 Formulaic Alphas{', real companies only' if exp == REAL else ''}, {date.today().isoformat()}", "",
+         f"**{len(won)} of {len(res)} {'meet the rule (survivors only: a lead, not a PASS)' if exp == REAL else 'pass'}** ({', '.join(f'#{n}' for n in won) or 'none'}). Ahead of random names in both windows: {len(both)}. "
          f"Net above zero in both: {len(paid)}. Rules: `docs/ALPHA101_PLAN.md`.", "",
          "Per trade of five sessions, after costs. *Ahead* = less the average stock the formula could score that day.", "",
          "| # | prices | " + " | ".join(f"net {w} | ahead | t" for w in WINDOWS) + " | p, corrected | |",
@@ -216,37 +220,37 @@ def main(argv=None) -> int:
     import experiment_registry as er
     from universe import load_config
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for f in ("register", "run", "report", "write"):
+    for f in ("register", "run", "report", "write", "real"):
         ap.add_argument(f"--{f}", action="store_true")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     runtime.be_nice()
-    cfg, formulas = load_config(), al.load_formulas()
+    cfg, formulas, exp = load_config(), al.load_formulas(), REAL if a.real else EXP
     conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
     conn.row_factory = sqlite3.Row
     if a.register or a.run:
         if len(formulas) != 50:
             raise SystemExit(f"{len(formulas)} formulas in {al.FORMULAS}: run alpha101.py --import first")
-        e = register(conn, formulas)
-        print(f"{EXP}: {e['status']}")
+        e = register(conn, formulas, exp)
+        print(f"{exp}: {e['status']}")
         if a.run:
             if e["status"] == er.COMPLETE:
-                raise SystemExit(f"{EXP} is {e['status']}: it runs once")
+                raise SystemExit(f"{exp} is {e['status']}: it runs once")
             rule = json.loads(e["spec"])["entry_rule"]
             if {str(n): al.fingerprint(f) for n, f in formulas.items()} != {k: v for k, v in rule.items() if k.isdigit()}:
                 raise SystemExit("the formula file is not the registered one")
             if e["status"] == er.REGISTERED:
-                er.start(conn, EXP)
-            res = run(conn, cfg, formulas)
+                er.start(conn, exp)
+            res = run(conn, cfg, formulas, exp == EXP)
             verdict = judge(res)
-            store(conn, res, verdict, formulas)
+            store(conn, res, verdict, formulas, exp)
             won = [n for n, v in verdict.items() if v["pass"]]
-            er.complete(conn, EXP, {"passed": won, "formulas": len(res)}, f"{len(won)} of {len(res)} pass")
+            er.complete(conn, exp, {"passed": won, "formulas": len(res)}, f"{len(won)} of {len(res)} pass")
     if a.run or a.report:
-        text = render(*stored(conn))
+        text = render(*stored(conn, exp), exp)
         print(text)
         if a.write:
-            f = ROOT / "reports" / f"alpha101_{date.today().isoformat()}.md"
+            f = ROOT / "reports" / f"{exp.rsplit('_', 1)[0]}_{date.today().isoformat()}.md"
             f.write_text(text)
             print(f)
     return 0

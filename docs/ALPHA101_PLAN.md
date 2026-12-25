@@ -1,7 +1,7 @@
 # 101 Formulaic Alphas — plan (Stage AI)
 
 Owner, 2026-12-24: "Add this guy hub to our project plan" (an X post by @helicerat0x, `docs/IDEAS_LOG.md` #25, linking
-`github.com/yli188/WorldQuant_alpha101_code`). **AI1 and AI1b built 2026-12-25; AI2 coded, not run.**
+`github.com/yli188/WorldQuant_alpha101_code`). **AI1 and AI1b built 2026-12-25; AI2 run: 0 of 50 pass.**
 
 ## What it is
 
@@ -105,6 +105,19 @@ points per 20 sessions too **pessimistic** (`docs/FINDINGS.md`, first section). 
 - **The p-value** counts the daily difference in value, one observation a day (Stage AJ1: the only count that keeps its promise).
 - **Power:** a p of 0.05 after 50 tries needs a daily t of about 3.1. In three years that is a Sharpe near 1.8 over random picks. A
   smaller edge would be missed: "no pass" means no large edge, not no edge.
+
+## AI2 result, 2026-12-25: 0 of 50 pass
+
+`reports/alpha101_2026-12-25.md`.
+
+- **None makes money after costs** in either window. 10 beat random names in both, the best by 0.33 points per five-session trade (#60);
+  the lowest corrected p is 0.52 (#99).
+- **About half lose clearly to random names,** by up to 1.9 points. They pick extremes, mostly yesterday's biggest movers.
+- **A flaw in the test, found while checking that.** In 2020-2022, 31% of the stocks on offer were synthetic dead companies, and they made up about
+  half of the 20 biggest daily losers. Their prices are generated, so no real pattern can be in them. On real companies alone, buying
+  yesterday's 20 biggest losers makes -0.20% in five sessions before costs instead of -1.30%.
+- **The follow-up** (`alpha101_real_v1`, registered before running) repeats the test on real companies only. Those are the survivors, which
+  flatters it: it can show that nothing was missed, not that a formula works. A formula meeting the rule there would be a lead.
 
 ## Expectation
 
