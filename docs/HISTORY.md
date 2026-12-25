@@ -6,6 +6,16 @@ under this line.
 
 ---
 
+## 2026-12-25 — The Kalman paper fund's restated record was one session late (Stage AD leftover)
+
+`kalman_pair.step_fund` stored the session it filled as `entry_date`; the restatement prices a trade at the open after that date. So 12
+trades were priced a day late: restated +$1.01 (+0.42% a trade), engine -$0.07 (-0.03%). The fund has no family label, so no ranking, slot
+or test read it; only its own P&L line was wrong.
+
+- The step now stores the decision date in `entry_date` / `exit_date` and the filled session in `fill_date` / `exit_fill_date`.
+- The 12 old trades got the same dates (prices, shares and P&L untouched). Their wrong restated rows stay, under version
+  `v2_kalman_one_late`; the new rows agree with the engine to the cent. `integrity_report.py` counts the current version only.
+
 ## 2026-12-25 — The daily run takes 44 minutes, not 73 (Stage AE3)
 
 First run with the changes, 12-25 07:00 UTC, no stage failed. Same results, checked before the merge on stored data.

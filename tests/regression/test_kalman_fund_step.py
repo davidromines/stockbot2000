@@ -25,6 +25,7 @@ import accounting  # noqa: E402
 import costs as costs_mod  # noqa: E402
 import kalman_pair as kp  # noqa: E402
 import paper_trading as pt  # noqa: E402
+import restate_paper  # noqa: E402
 
 FAILED = []
 
@@ -115,7 +116,7 @@ def rid(conn):
 
 def positions_of(conn):
     return [tuple(r) for r in conn.execute(
-        "SELECT ticker, entry_date, entry_price, shares, stop_price, days_held "
+        "SELECT ticker, fill_date, entry_price, shares, stop_price, days_held "
         "FROM paper_positions WHERE run_id=?", (rid(conn),))]
 
 
@@ -271,8 +272,15 @@ def test_run_a():
     gross = shares * (exit_px - px)
     cost = float(costs_mod.CostModel(CFG).round_trip(shares * px, 0.0, shares))
     check("A: trade fills at the 228 open, entry on 225",
-          t["ticker"] == "EWC" and t["entry_date"] == DATES[225] and t["exit_date"] == DATES[228] and
+          t["ticker"] == "EWC" and t["fill_date"] == DATES[225] and t["exit_fill_date"] == DATES[228] and
           near(t["entry_price"], px) and near(t["exit_price"], exit_px), tuple(t))
+    check("A: entry_date and exit_date are the decision dates, the session before each fill",
+          t["fill_basis"] == "next_open" and t["entry_date"] == DATES[224] and t["exit_date"] == DATES[227], tuple(t))
+    restate_paper.restate(conn)
+    x = conn.execute("SELECT * FROM paper_trades_restated").fetchone()
+    check("A: the restatement prices the trade at the opens it paid",
+          x is not None and near(x["entry_open_next"], px) and near(x["exit_open_next"], exit_px) and
+          near(x["net_usd"], t["net_pnl_usd"]) and x["corporate_action"] == 0, None if x is None else tuple(x))
     check("A: reason 'e crossed zero'", t["exit_reason"] == "e crossed zero", t["exit_reason"])
     check("A: gross = shares x (exit - entry)", near(t["gross_pnl_usd"], gross), (t["gross_pnl_usd"], gross))
     check("A: cost is the round trip at the widest tier (liquidity unknown)",
@@ -346,7 +354,7 @@ def test_run_b_masked():
     r396 = step_to(conn, 396)
     trades = trades_of(conn)
     check("B: exits at the 396 open with 'e crossed zero'",
-          len(trades) == 1 and trades[0]["ticker"] == "EWA" and trades[0]["exit_date"] == DATES[396] and
+          len(trades) == 1 and trades[0]["ticker"] == "EWA" and trades[0]["exit_fill_date"] == DATES[396] and
           near(trades[0]["exit_price"], opx("EWA", 396)) and trades[0]["exit_reason"] == "e crossed zero",
           (None if not trades else tuple(trades[0]), r396))
 
@@ -367,7 +375,7 @@ def test_run_b_control():
     step_to(conn, 391)
     trades = trades_of(conn)
     check("B2: exits at the 391 open",
-          len(trades) == 1 and trades[0]["exit_date"] == DATES[391] and not positions_of(conn),
+          len(trades) == 1 and trades[0]["exit_fill_date"] == DATES[391] and not positions_of(conn),
           None if not trades else tuple(trades[0]))
 
 
@@ -408,7 +416,7 @@ def test_late_exit_honoured():
     r229 = kp.step_fund(conn, CFG)
     trades = trades_of(conn)
     check("E: sessions 227-228 were never stepped; the exit is made at the 229 open",
-          len(trades) == 1 and trades[0]["exit_date"] == DATES[229] and
+          len(trades) == 1 and trades[0]["exit_fill_date"] == DATES[229] and
           near(trades[0]["exit_price"], opx("EWC", 229)) and trades[0]["exit_reason"] == "e crossed zero" and
           not positions_of(conn), (None if not trades else tuple(trades[0]), r229))
     check("E: marks only for the stepped sessions",

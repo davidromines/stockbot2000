@@ -38,9 +38,12 @@ def collect(conn) -> dict:
     closed = conn.execute("SELECT COUNT(*) FROM paper_trades WHERE pnl_pct IS NOT NULL").fetchone()[0] \
         if _has(conn, "paper_trades") else 0
     if _has(conn, "paper_trades_restated"):
-        n, ca = conn.execute("SELECT COUNT(*), COALESCE(SUM(corporate_action), 0) FROM paper_trades_restated").fetchone()
-        top = conn.execute("SELECT ticker, COUNT(*) FROM paper_trades_restated WHERE corporate_action=1 GROUP BY 1 "
-                           "ORDER BY 2 DESC LIMIT 5").fetchall()
+        import restate_paper
+        v = (restate_paper.VERSION,)
+        n, ca = conn.execute("SELECT COUNT(*), COALESCE(SUM(corporate_action), 0) FROM paper_trades_restated "
+                             "WHERE version=?", v).fetchone()
+        top = conn.execute("SELECT ticker, COUNT(*) FROM paper_trades_restated WHERE corporate_action=1 AND version=? "
+                           "GROUP BY 1 ORDER BY 2 DESC LIMIT 5", v).fetchall()
     else:
         n, ca, top = 0, 0, []
     out["restated"] = {"closed": closed, "restated": n, "share": (n / closed) if closed else None,

@@ -354,6 +354,10 @@ def step_fund(conn, cfg):
     started_on: a run in progress when the fund opened is not inherited, and a
     missed entry is not made late. Exits are always honoured. One position of
     position_size_usd at a time. A missing open changes nothing and is retried.
+
+    entry_date and exit_date are the DECISION dates (the session before the fill)
+    and fill_date / exit_fill_date the sessions filled, as in paper_trading.py:
+    the restatement prices a trade at the open after its entry_date.
     """
     import costs as costs_mod
 
@@ -369,7 +373,7 @@ def step_fund(conn, cfg):
     if len(close) < 3:
         return None
     dates = [str(d) for d in close.index]
-    today = dates[-1]
+    decided, today = dates[-2], dates[-1]
     if last_step_on is not None and last_step_on >= today:
         return None
 
@@ -379,7 +383,7 @@ def step_fund(conn, cfg):
     want = {1: b, -1: a}.get(int(targets[-2]))
 
     held = [tuple(r) for r in conn.execute(
-        "SELECT ticker, entry_date, entry_price, shares, days_held "
+        "SELECT ticker, entry_date, entry_price, shares, COALESCE(fill_date, entry_date) "
         "FROM paper_positions WHERE run_id=?", (run_id,))]
     leaving = [h for h in held if h[0] != want]
     staying = [h for h in held if h[0] == want]
@@ -396,7 +400,7 @@ def step_fund(conn, cfg):
     size = float((cfg.get("risk") or {}).get("position_size_usd") or FUND_CAPITAL / 5.0)
     notes = []
     try:
-        for tk, entry_date, entry_px, shares, _days in leaving:
+        for tk, entry_date, entry_px, shares, filled in leaving:
             px = fills[tk]
             gross = shares * (px - entry_px)
             cost = float(cost_model.round_trip(shares * entry_px, _dollar_volume(conn, tk, today),
@@ -404,10 +408,11 @@ def step_fund(conn, cfg):
             conn.execute(
                 "INSERT OR REPLACE INTO paper_trades (run_id, ticker, entry_date, exit_date, "
                 "entry_price, exit_price, shares, gross_pnl_usd, costs_usd, net_pnl_usd, "
-                "pnl_pct, exit_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (run_id, tk, entry_date, today, entry_px, px, shares, gross, cost, gross - cost,
+                "pnl_pct, exit_reason, fill_basis, fill_date, exit_fill_date) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'next_open',?,?)",
+                (run_id, tk, entry_date, decided, entry_px, px, shares, gross, cost, gross - cost,
                  (px / entry_px - 1.0) * 100.0,
-                 "e crossed zero" if want is None else "signal changed"))
+                 "e crossed zero" if want is None else "signal changed", filled, today))
             conn.execute("DELETE FROM paper_positions WHERE run_id=? AND ticker=?", (run_id, tk))
             cash += shares * px - cost
             notes.append("EXIT %s %+.2f net" % (tk, gross - cost))
@@ -416,8 +421,9 @@ def step_fund(conn, cfg):
                 px = fills[entering]
                 conn.execute(
                     "INSERT INTO paper_positions (run_id, ticker, entry_date, entry_price, "
-                    "shares, stop_price, days_held) VALUES (?,?,?,?,?,?,0)",
-                    (run_id, entering, today, px, size / px, None))
+                    "shares, stop_price, days_held, fill_basis, fill_date) "
+                    "VALUES (?,?,?,?,?,?,0,'next_open',?)",
+                    (run_id, entering, decided, px, size / px, None, today))
                 cash -= size
                 notes.append("ENTER %s @ %.2f" % (entering, px))
             else:
@@ -425,10 +431,10 @@ def step_fund(conn, cfg):
 
         index = {d: i for i, d in enumerate(dates)}
         marks, n_open = 0.0, 0
-        for tk, entry_date, _px, shares, days in conn.execute(
-                "SELECT ticker, entry_date, entry_price, shares, days_held "
+        for tk, filled, shares, days in conn.execute(
+                "SELECT ticker, COALESCE(fill_date, entry_date), shares, days_held "
                 "FROM paper_positions WHERE run_id=?", (run_id,)).fetchall():
-            days = len(dates) - 1 - index[entry_date] if entry_date in index else days + 1
+            days = len(dates) - 1 - index[filled] if filled in index else days + 1
             conn.execute("UPDATE paper_positions SET days_held=? WHERE run_id=? AND ticker=?",
                          (days, run_id, tk))
             marks += shares * float(close.at[today, tk])

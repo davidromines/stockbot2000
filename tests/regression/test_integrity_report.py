@@ -15,7 +15,7 @@ c.executescript("""CREATE TABLE paper_trades (run_id TEXT, ticker TEXT, entry_da
 CREATE TABLE paper_trades_restated (version TEXT, run_id TEXT, ticker TEXT, entry_date TEXT, net_pct REAL, corporate_action INT);
 CREATE TABLE survivorship_backtests (strategy_key TEXT, trades INT, sd_per_trade REAL);""")
 c.executemany("INSERT INTO paper_trades VALUES ('r','T',?,1.0)", [(f"2026-10-{d:02d}",) for d in range(1, 11)])
-c.executemany("INSERT INTO paper_trades_restated VALUES ('v2','r',?,'2026-10-01',1.0,?)", [("VZ", 1), ("A", 0), ("B", 0), ("C", 0)])
+c.executemany("INSERT INTO paper_trades_restated VALUES ('v2_next_open','r',?,'2026-10-01',1.0,?)", [("VZ", 1), ("A", 0), ("B", 0), ("C", 0)])
 c.executemany("INSERT INTO survivorship_backtests VALUES ('s', ?, ?)", [(10, None), (10, 0.05), (1, None)])
 c.commit()          # pandas rolls the connection back when a read fails (no slot_trades here): commit the fixture first
 d = ir.collect(c)

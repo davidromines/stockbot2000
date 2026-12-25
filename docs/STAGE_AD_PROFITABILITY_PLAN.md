@@ -366,7 +366,7 @@ sample and count it as validation; change live selection rules after a bad week.
 | AD9 attribution + evidence in the daily report | **LIVE (Telegram)** | live_attribution.py, eod_report `VS THE MARKET / EVIDENCE` | account vs SPY today and since start; test progress |
 | Item 1 basket-aware reports | done | live_pnl, eod_report, control_center(_extra), telegram_bot, daily_snapshot | pre-existing defect fixed: Control Center `max_hold_days` was inside a comment |
 | Item 3 next-open fills in the paper engine | **built; first daily step 2026-10-21** | paper_trading._step_next_open, `paper_pending`, config `paper.fills` | decide on the close, fill at the next open (sells first, gaps through stops; buys sized at the open); decision dates kept, so restate/audits/prospective test price the same fill (no second shift); corporate-action flag per leg; held stocks below the purchase floors are stopped on their real close (they were not, before); `paper.fills: close` rolls back. Rehearsed on a copy of the database before the merge |
-| accounting v2 | built | accounting.py, paper_trading.as_recorded | open paper positions valued on the adjusted series (v1 booked splits/dividends as open P&L); Kalman positions anchor on the open they paid |
+| accounting v2 | built | accounting.py | open paper positions valued on the adjusted series (v1 booked splits/dividends as open P&L); Kalman positions anchor on the open they paid |
 | accounting v3 | **LIVE 2026-10-22** (owner "ok go") | accounting.py | closed paper trades from the restated record (the 35 hidden losses at their real moves); reconciliation stays on the engine's ledger; 2,793 of 2,804 funds reconciled on the first run |
 | Live quotes (fresh book for a stale last trade) | **LIVE 2026-10-21** (owner "Do A", merged after the close) | robinhood_live.RobinhoodQuotes | Robinhood's last-trade time lagged SWKS up to a minute while the bid/ask was seconds old: 117 refusals, 6 entry halts and a forced exit on 10-20; zero halts and forced exits since |
 | Daily image report | **LIVE 2026-10-21** (owner "ok go") | daily_snapshot.py, services.sh | Telegram at 21:12 UTC weekdays; evidence lines in the caption; the text report still written, not sent |
@@ -406,8 +406,8 @@ Acceptance: the same strategy and dates give the same trades in the simulator, t
   (median -44%) waiting to be booked the same way. Fixed in the next-open path; the 10-21/10-22 runs book the sales.
   The original rows stay as recorded (restatements beside originals). **Accounting v3 (owner "ok go" 2026-10-21, DONE)**
   takes closed-trade P&L from the restated record, so the 35 now count at their real moves.
-- Kalman trades record FILL dates (they buy at the session's open), so the restatement prices them one session late
-  (2 trades, none flagged). Small; fix in kalman_pair (record the decision date) when that family is touched.
+- (Closed 12-25: Kalman trades recorded FILL dates, so the restatement priced them one session late. By then it was 12 trades
+  and a loss of $0.07 read as a gain of $1.01. The fund now records decision and fill dates like the others.)
 - (Closed 10-20: re-anchoring now covers the rotation and conviction steps; `paper_trading.close()` books no exits, so
   there is nothing to re-anchor. The LIVE split handler is built; see the table.)
 - After the 20-session freeze (~2026-11-16): baskets in LIVE, risk-adjusted order, entry-timing experiment, allocator
