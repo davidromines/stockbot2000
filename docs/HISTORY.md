@@ -6,6 +6,18 @@ under this line.
 
 ---
 
+## 2026-12-25 — The daily run takes 44 minutes, not 73 (Stage AE3)
+
+First run with the changes, 12-25 07:00 UTC, no stage failed. Same results, checked before the merge on stored data.
+
+| stage | 12-24 | 12-25 |
+|---|---:|---:|
+| paper step | 11.7 min | 4.9 min |
+| correlations | 14.0 min | 3.4 min |
+| features | 6.6 min | 3.6 min |
+| composite score | 2.4 min | 0.9 min |
+| price download (not touched) | 14.7 min | 13.8 min |
+
 ## 2026-12-25 — Fewer files: 240 -> 219 modules (Stage AE4)
 
 Retired: the Phase 10 promotion path, the manual order slate, seven finished studies, the original score backtest. Merged: the five

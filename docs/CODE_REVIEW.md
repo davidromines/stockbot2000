@@ -61,12 +61,12 @@ broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the 
 
 | stage | min | finding | plan |
 |---|---:|---|---|
-| [5c] Options paper | 21.6 | slowest stage, for research whose accounting is broken (above) | fix the accounting, then profile; AE3 |
-| [9f] Factory pipeline | 15.0 | budget-bound backtests | measure per-strategy cost; AE3 |
+| [5c] Options paper | 21.6 | slowest stage, for research whose accounting is broken (above) | **done**: 1.3 min on 12-25 once the accounting was fixed (AE1-fix) |
+| [9f] Factory pipeline | 15.0 | budget-bound backtests | **gone**: the stage was retired on 12-23 (no new candidates) |
 | [2] Price top-up | 13.0 | network-bound yfinance batches | left alone: asking faster risks being refused, and the run ends six hours before the open |
 | [5] Paper step | 11.5 | 3,002 rule-based funds share most of their ranks and look-backs (5,968 asked for, 1,012 different) | **done (AE3)**: `genome.Memo` works each one out once; signals identical on 400 random funds, about 10.5 -> 2.6 min |
-| [3] Features | 11.3 | recomputed and rewrote all history for ~10,100 tickers (~33M rows) to add one day | **done (AE2)**: newest 80 rows from 680 bars. It then took 6.6 min, not 3: two passes over the 8 GB table before the work began (160 s). **AE3:** index lookups instead (9 s); about 4 min expected |
-| [9f2] Survivorship | 8.7 | | AE3 |
+| [3] Features | 11.3 | recomputed and rewrote all history for ~10,100 tickers (~33M rows) to add one day | **done (AE2)**: newest 80 rows from 680 bars. It then took 6.6 min, not 3: two passes over the 8 GB table before the work began (160 s). **AE3:** index lookups instead (9 s); 3.6 min on 12-25 |
+| [9f2] Survivorship | 8.7 | tests only strategies that are new | **nothing to do**: 2 seconds since new candidates stopped on 12-23 |
 | [9f5] Correlations | 6.2, 14.0 on 12-24 | nearly all of it was loading prices: `congress_trades.attach` rebuilt the whole date column once per ticker (6 of the 12 minutes), `load_exit_prices` scanned all 36M price rows for any window, and every window was loaded twice | **done (AE3)**: 12 -> 3 min, every weekly series and correlation identical; the first two fixes help every backtest |
 
 Other: the database is ~23 GB (features 8 GB). `ANALYZE` and `VACUUM` were looked at on 2026-12-25 and are not needed: the file has
@@ -112,7 +112,7 @@ engine.
 | **AE1** | retire unreached modules and finished one-offs; unused imports; log rotation; untrack generated outputs | low (nothing scheduled used them) | **done 2026-12-10** |
 | AE1-fix | options paper accounting | research only | **done 2026-12-12**: books check cash; splits priced; funds replayed as `PAPER_V2` beside the original |
 | AE2 | incremental features build, verified equal to a full rebuild on a copy of the database | daily data; every consumer reads `features` | **done 2026-12-12**: newest 80 rows from 680 bars; equal on 32,000 stored rows except bb_pct on extreme-range tickers, where the new value is the correct one |
-| AE3 | profile and speed up the slow stages (table above); `ANALYZE`/`VACUUM` | daily run | open |
+| AE3 | profile and speed up the slow stages (table above); `ANALYZE`/`VACUUM` | daily run | **done 2026-12-25**: the daily run took 44 minutes, 73 the night before (111 on 12-09); a third of what is left is the price download |
 | AE4 | merge clusters into fewer modules (start with `factory_families_*` → one file, then crypto, intraday, stop); shared helpers; remove never-referenced functions; archive finished `tasks/` | imports change; live modules last, one per merge | **done 2026-12-25**: 240 -> 219 modules, 73,600 -> 70,000 lines (list at the end). **Left as they are, on purpose:** `intraday_*` (each file has its own job), `stop_conditions` (daily) and `stop_plans` (live), `crypto_benchmark` and `crypto_trend` (two users each), and helpers that share a name but not a meaning (`_rows`, `_pct`, `_num`, `_fmt`). The live modules lost only functions nothing calls |
 | AE5 | CLAUDE.md split: current state + rules vs dated history | docs only | **done 2026-12-24** |
 | AE6 | a linter in `requirements.txt` (pyflakes or ruff) and a test that fails on unused imports and on SQL values not passed as parameters | none | **done 2026-12-25**: pyflakes and `tests/regression/test_code_check.py` (also undefined names: none found). 38 unused imports removed; four query values made parameters. An import kept for its side effect says `# noqa: F401` |
