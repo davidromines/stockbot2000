@@ -53,8 +53,9 @@ broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the 
   `intraday_runner.stage_of` now normalises it.
 - `features.bb_pct` stored for serial reverse-splitters and old inverse ETFs (adjusted prices up to $850M) is wrong
   in rows older than the incremental window: pandas' rolling std over the full history loses precision (BRTX 0.383 vs
-  the true 0.199). New rows are correct. A one-off `build_features.py --rebuild` with a numerically stable std would fix
-  the history (AE3); most of these tickers are already flagged `data_quality` and excluded from trading.
+  the true 0.199). **Measured 2026-12-25, no rebuild needed:** of 1.05M stored rows on the 314 tickers whose adjusted price
+  ranges over 20,000x, 25,504 are off by more than 0.01, and all but 74 of those (13 tickers) belong to tickers flagged
+  `data_quality`, which nothing trades or tests.
 
 ### Efficiency — the daily run (111 min on 12-09)
 
