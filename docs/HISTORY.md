@@ -6,6 +6,14 @@ under this line.
 
 ---
 
+## 2026-12-25 — A slot for precious metals, empty: none of seven rules passes (Stage AP)
+
+Owner: "Let's make a slot for precious metals." Slot 6 ($12.50) left the nightly rotation and holds a metals rule or cash
+(`slots.metals`). `metals_rules_v1`, run once on gold, silver and platinum funds to 2022: 0 of 7 pass, and the stress battery fails all
+seven on the random-version test. The five gold rules made money in both windows because gold rose; their timing added nothing measurable.
+No rule qualified for the look at 2023 on, so it is unused. All seven run as paper funds (`pair_funds`, second leg cash) and are in
+the league. `docs/METALS_PLAN.md`, `reports/metals_2026-12-25.md`.
+
 ## 2026-12-25 — Eight rules from "151 Trading Strategies": none passes (Stage AO)
 
 `book151_v1`, run once on index and sector ETFs, 2001-2017 and 2018-2022, against the same funds at random dates: 0 of 8 pass.

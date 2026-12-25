@@ -36,7 +36,7 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 | 1 | pinned: Nasdaq GHM rule (`pair:nasdaq_ghm`), QQQ or cash, 10x ATR stop | $25 |
 | 3 | pinned: published-factor basket (`paper:589c667aa545`), 10x ATR stop | $25 |
 | 2, 4, 5 | nightly `profit_rotation.py`, honest rule from 12-24, newcomers also need a stress battery PASS (else the slot stays empty) | $12.50 |
-| 6 | precious metals only (`slots.metals`, `metals.py`, Stage AP); empty until a rule earns it or the owner picks one | $12.50 |
+| 6 | precious metals only (`slots.metals`, `metals.py`); **empty**: 0 of 7 rules passed 12-25. The owner may name a holder | $12.50 |
 
 - Buys at 10:00 ET; stops and exits judged on the daily close, sold at the next open (a 2x-stop live fall sells at once).
 - Off: stock Runner, options, crypto, strategy search (`search.mode: FROZEN`). Shadow only: twin-ETF Runner, regime engine.

@@ -84,9 +84,32 @@ rate them like any other. They can only ever hold the metals slot.
 | | what | status |
 |---|---|---|
 | AP1 | read, plan, rules fixed | **done 12-25** |
-| AP2 | the rules, the metal-or-cash paper fund, the battery's support, the registered test | |
+| AP2 | the rules, the metal-or-cash paper fund, the battery's support, the registered test | **done 12-25**: 0 of 7 pass (below) |
 | AP3 | the metals slot | **built 12-25**: `slots.metals` in `config.yaml`, out of the rotation; empty until a holder is set |
-| AP4 | merge before Monday's open; result here and in the roadmap | |
+| AP4 | merge before Monday's open; result here and in the roadmap | **done 12-25** |
+
+## Result, 2026-12-25 (`metals_rules_v1`, run once; `reports/metals_2026-12-25.md`)
+
+**0 of 7 pass. No rule qualifies for the slot or for the look at 2023 to today, which stays unused. Slot 6 is empty.**
+
+| rule | a year, 2008-2017 | a year, 2018-2022 | ahead of random dates, 2018-2022 | p, corrected | beats random versions (needs 95%) | also fails |
+|---|---:|---:|---:|---:|---:|---|
+| gold_mom24 | +4.3% | +6.0% | +0.9% | 1.00 | 85% | |
+| gold_ma36 | +2.8% | +4.7% | -0.4% | 1.00 | 44% | regimes |
+| gold_mom12 | +3.6% | +2.1% | -1.3% | 1.00 | 81% | regimes |
+| silver_mom12 | -0.3% | +5.6% | +3.6% | 1.00 | 47% | |
+| platinum_mom12 (from 2011) | -6.7% | -0.1% | -0.5% | 1.00 | 31% | costs, delay, settings, regimes |
+| gold_ief12 | +3.3% | +4.1% | +1.9% | 1.00 | 90% | |
+| gold_ghm | +4.1% | +3.7% | -0.7% | 1.00 | 79% | |
+
+- **All five gold rules made money in both windows. That came from gold rising, not from the rules' timing**: the same days held at
+  random dates did about as well.
+- The random-version test stops all seven. Only that one stops gold_mom24, silver_mom12, gold_ief12 and gold_ghm.
+- The holders of slots 1, 2 and 5 fail the same test. They stay because they were there before the newcomer rule.
+- All seven run on paper from 12-24. On that day gold_mom24 and gold_ma36 would hold gold, the other five cash.
+
+**The owner's choice.** (a) Leave the slot empty and let the paper funds build a record. (b) Put a rule in it without a pass, by setting
+`slots.metals.holder` in `config.yaml` (for example `"pair:gold_mom24"`); it buys at the next 10:00 ET.
 
 ## Sources
 
