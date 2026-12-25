@@ -117,6 +117,21 @@ ok, A, D = {"net": 0.1, "ahead": 0.1, "p": 0.001}, *bk.WINDOWS
 v = bk.judge({"a": {A: ok, D: ok}, "b": {A: {**ok, "net": -0.1}, D: ok}, "c": {A: ok, D: {**ok, "p": 0.04}}})
 check("a verdict needs both windows and a corrected p", v["a"]["pass"] and not v["b"]["pass"] and near(v["c"]["p_holm"], 0.04), v)
 
+# --- on paper ---
+class Flat:
+    def round_trip(self, usd, dv):
+        return np.full_like(dv, 0.001)
+
+
+b = bars(300)
+at = lambda k: setattr(b, "dates", [f"2025-{n:05d}" for n in range(300 - k)] + [f"2027-{n:05d}" for n in range(k)])      # noqa: E731
+at(60)
+check("on paper: silent before 60 sessions", "59 sessions, shown" in bk.follow(b, Flat()), bk.follow(b, Flat()))
+at(101)
+said = bk.follow(b, Flat())
+b.o[:190], b.c[:190], b.h[:190], b.l[:190] = b.o[:190] * 3, b.c[:190] * 3, b.h[:190] * 3, b.l[:190] * 3
+check("on paper: nothing before the first day counts", "100 sessions" in said and bk.follow(b, Flat()) == said, said)
+
 # --- the dates ---
 page = "".join(f"<h5 class='x'>{t} - 2003</h5>" for t in (
     "January 28-29 Meeting", "March 25 Conference Call", "April 30-May 1 Meeting", "June 9 (unscheduled) Meeting", "September 15 Meeting",

@@ -23,6 +23,7 @@ many trades: each fund's average share times its return, so no dice.
     ./venv/bin/python book151.py --register
     ./venv/bin/python book151.py --run --write      # once
     ./venv/bin/python book151.py --report
+    ./venv/bin/python book151.py --follow           # ibs, unchanged, on sessions from 2026-12-28 only
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
@@ -49,6 +50,7 @@ SECTORS = ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY"]
 FUNDS = ["SPY", "QQQ", "IWM", "DIA", *SECTORS]
 WINDOWS = {"2001-2017": ("2001-01-01", "2017-12-31"), "2018-2022": ("2018-01-01", "2022-12-31")}
 DECIDES, LOAD_FROM, SEALED, P_MAX = "2018-2022", "1999-06-01", "2023-01-01", 0.05
+FOLLOW, MIN_DAYS = "2026-12-28", 60                               # fixed 2026-12-25, before that session
 YEAR, TARGET_VOL, REBALANCE, CHANNEL = 252, 15.0, 0.10, 20
 ROLL_IN, ROLL_OUT, ROLL_DAYS = 0.10, 0.05, 21                    # the book's thresholds, VIX points a session
 DATES = ROOT / "data" / "macro_dates.csv"
@@ -257,7 +259,7 @@ def score(w: np.ndarray, r: np.ndarray, side: np.ndarray) -> dict:
     held = w.any(axis=0)
     w, r, side = w[:, held], r[:, held], side[:, held]
     keep = np.isfinite(r).all(axis=1)
-    if not held.any() or keep.sum() < 60:
+    if not held.any() or keep.sum() < MIN_DAYS:
         return {"days": int(keep.sum()), "net": float("nan"), "random": float("nan"), "ahead": float("nan"), "t": float("nan"), "p": 1.0,
                 "invested": 0.0, "trades": 0.0, "needed": float("nan")}
     w, r, side = w[keep], r[keep], side[keep]
@@ -285,6 +287,18 @@ def run(b: Bars, cm) -> dict:
             res[name][win] = score(w[i], r[i], side[i])
             log.info(f"{name} {win}: " + ", ".join(f"{k} {v:.4g}" for k, v in res[name][win].items()))
     return res
+
+
+def follow(b: Bars, cm) -> str:
+    """`ibs` on paper, with the model's cost and with none; the truth lies between. Nothing before FOLLOW is scored or shown."""
+    w, (r, day) = ibs(b), returns(b, False)
+    i = [n for n, d in enumerate(day) if d >= FOLLOW and np.isfinite(r[n, b.of(FUNDS)]).all()]
+    if len(i) < MIN_DAYS:
+        return f"ibs on paper from {FOLLOW}: {len(i)} sessions, shown from {MIN_DAYS}"
+    side = cm.round_trip(1.0, b.dv) / 2
+    m, free = score(w[i], r[i], side[i]), score(w[i], r[i], 0 * side[i])
+    return (f"ibs on paper from {FOLLOW}: {m['days']} sessions, a year: ahead of random {m['ahead']:+.1%} (t {m['t']:.1f}), "
+            f"net {m['net']:+.1%} at the model's cost, {free['net']:+.1%} at none")
 
 
 def judge(res: dict) -> dict:
@@ -365,7 +379,7 @@ def main(argv=None) -> int:
     import regimes
     from universe import load_config
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for f in ("load", "register", "run", "report", "write"):
+    for f in ("load", "register", "run", "report", "write", "follow"):
         ap.add_argument(f"--{f}", action="store_true")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -404,6 +418,8 @@ def main(argv=None) -> int:
             store(conn, res, verdict)
             won = [n for n, v in verdict.items() if v["pass"]]
             er.complete(conn, EXP, {"passed": won, "rules": len(res)}, f"{len(won)} of {len(res)} pass")
+    if a.follow:
+        print(follow(load(conn, "9999"), costs.CostModel(cfg)))
     if a.run or a.report:
         text = render(*stored(conn))
         print(text)

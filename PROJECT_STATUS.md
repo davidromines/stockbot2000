@@ -53,6 +53,7 @@ Newest figures: `reports/live_attribution_<date>.md`, `reports/ledger_check_<dat
 | index-ETF Runner (shadow) | 300 signals; 84 so far | open |
 | stress gate on the holders | 20 nights; 2 so far | about 2027-01-20 |
 | shortlist of ten, on paper | years, by the honest t | owner may decide earlier |
+| funds that closed near their day's low, on paper | about 640 sessions from 12-28 | mid-2029 |
 
 ## The owner's decisions
 

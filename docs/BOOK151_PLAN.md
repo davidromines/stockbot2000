@@ -76,7 +76,8 @@ VIX futures basis and volatility carry are one trade for us, so nine strategies 
 |---|---|---|
 | AO1 | the eight rules, each with the book's own settings, one version each | no rule sees a later day; hand-worked examples match |
 | AO2 | one registered test, rules below | report written, all eight tries counted |
-| AO3 | passers get their single look at 2023+, the stress battery and the second market, then paper trading | recorded |
+| AO3 | passers get their single look at 2023+, the stress battery and the second market, then paper trading | recorded; no passer, nothing to do |
+| AO4 | #1 followed on paper, unchanged, from 2026-12-28 | `--follow` |
 
 ## The test (AO2), fixed before any run
 
@@ -129,6 +130,13 @@ Our own fills hint that the charge is too high for index funds: 25 live buys and
 decision. Left out: one SPY buy sent a minute after the early close of 11-27, which filled at the next open 0.50% above its quote. The hint is weak. The
 quote is the last trade, the orders were mostly $5, nearly all were QQQ, and most were made between 10:00 and 13:00 ET, not at the open. So the verdict stays FAIL and
 the rule is not run again on past years.
+
+**Followed on paper from 2026-12-28, unchanged** (AO4, fixed 2026-12-25). New sessions are new evidence; a second run on old years would not be.
+
+- `book151.py --follow` works it out from the stored prices on any day, so no nightly job is needed. It shows nothing before 60 sessions.
+- It prints the lead over random dates, and the net at the model's cost and at no cost.
+- If the lead is real and as large as in 2018-2022, t reaches 2 after about 640 sessions, mid-2029. Nothing is decided before that.
+- It fills no slot.
 
 **Correction after the run.** The code multiplied "no trade" by an unknown cost on SVXY's first day, which left #8's 2001-2017 net and random blank. Fixed;
 all other stored figures came out identical, and #8 fails either way. The old row stays in `alpha_trials` and the restated one is added after it.
