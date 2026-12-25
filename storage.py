@@ -21,6 +21,7 @@ Tables:
 """
 import runtime  # noqa: F401  — must precede numpy/pandas. Both modules
                 #   have a __main__ block, so they are entry points too.
+import json
 import logging
 import sqlite3
 from datetime import date
@@ -737,14 +738,12 @@ PANEL_COLS = FUNDAMENTAL_PANEL_COLS + SUE_COLS + ATTACHED_COLS
 
 def needs_panel(genome) -> bool:
     """True when a genome's rules read any column attach_fundamentals provides."""
-    import json
     text = genome if isinstance(genome, str) else json.dumps(genome)
     return any(f'"{c}"' in text for c in PANEL_COLS)
 
 
 def columns_read(genomes) -> set:
     """Every column name a set of genomes' rules read ({"col": NAME} nodes)."""
-    import json
     import re
     out = set()
     for g in genomes:
@@ -882,12 +881,11 @@ def load_exit_prices(conn: sqlite3.Connection, tickers, start_date: str,
     already open has to be priced wherever the stock goes, which is why this
     reads the unfiltered series — the same reason the closes are here.
     """
-    import pandas as pd
-    q = ('SELECT ticker, date, close, "open" AS open FROM prices '
-         "WHERE date BETWEEN ? AND ? AND close > 0")
-    df = pd.read_sql_query(q, conn, params=(start_date, end_date))
-    if tickers is not None:
-        df = df[df["ticker"].isin(set(map(str, tickers)))]
+    where, params = "date BETWEEN ? AND ? AND close > 0", [start_date, end_date]
+    if tickers is not None:                    # by ticker: the date alone reads the whole table (Stage AE3)
+        where = "ticker IN (SELECT value FROM json_each(?)) AND " + where
+        params.insert(0, json.dumps(sorted(set(map(str, tickers)))))
+    df = pd.read_sql_query(f'SELECT ticker, date, close, "open" AS open FROM prices WHERE {where}', conn, params=params)
     return df
 
 
