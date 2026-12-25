@@ -19,6 +19,16 @@ from pathlib import Path
 # One line per table. Tables absent from this dict are reported as undocumented
 # on purpose — see the module docstring.
 DESCRIPTIONS = {
+    "ext_series": "Stage AO: outside series by date and the day each value was known; revisions are new rows (read with as_of)",
+    "ext_snapshots": "Stage AO: one reading a day per market, option or coin (kalshi, polymarket, deribit, coingecko)",
+    "ext_prices": "Stage AO: second-source daily closes to check `prices` against; never merged into it",
+    "ext_earnings": "Stage AO: earnings dates and estimates as they stood each day (finnhub)",
+    "ext_news": "Stage AO: headlines for the tickers named in the settings (finnhub)",
+    "f13_quarter": "Stage AO: 13F holders, shares and dollars per CUSIP and quarter, known from the SEC file's release",
+    "cusip_map": "Stage AO: CUSIP to today's ticker (OpenFIGI); no ticker = asked, no match",
+    "filing_phrases": "Stage AO: filings that mention a phrase; a mention, not a finding",
+    "ext_done": "Stage AO: finished parts of a long load, so it resumes",
+    "ext_load_log": "Stage AO: every run of every outside source, with its outcome",
     "prices": "daily OHLCV bars, PK (ticker, date), 1962 to present",
     "features": "the 20 technical indicators per (ticker, date)",
     "symbols": "every listing, tagged by security_type, with data_quality flags",

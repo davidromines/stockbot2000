@@ -129,6 +129,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `alpha101_run.py` | Stage AI2: the registered test of the 50 formulas (`alpha101_v1`; every formula in `alpha_trials` as `alpha101:<number>`). A split opens a new column, so no window mixes two price units |
 | `pm_maker.py` | Stage AK: both sides of a 5-minute Bitcoin round offered at the start and left alone, on the finished rounds of Polymarket US (`pm_maker_v1`; `--collect` is resumable; data in `data/polymarket/`, not in git: the exchange forbids passing it on). |
 | `as_traded.py` | Stage AI1b: closes and volumes as traded (`prices` are adjusted for later splits, so an old price level knows the future). Files in `data/as_traded/`, not in git, rebuilt with `--pull`. Research only |
+| `external_data.py` / `external_sources.py` | Stage AO: outside data sources, one loader each (tables `ext_*`, `f13_quarter`, `cusip_map`, `filing_phrases`; `--probe`, `--backfill`, `--daily`, `--status`, `--usage`). Each value carries the day it was known: read with `as_of()`. Research only. `docs/EXTERNAL_DATA.md` |
 | `overlap_t.py` | Stage AJ: four ways to count the evidence in overlapping trades, tested on funds with no skill (`--register`, `--run`, `--report`). Pure functions the rotation can use. |
 | `factory_pipeline.py` | DISCOVERED -> ... -> PAPER -> QUALIFIED -> LIVE_CANDIDATE. Backtests admit, only forward evidence qualifies. |
 | `leagues.py` | Nine leagues, tiers per B11, evidence from accounting. |

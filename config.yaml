@@ -748,3 +748,52 @@ options:
     max_daily_loss_usd: 150.0
     max_drawdown_pct: 35.0
     min_paper_trades: 20      # "proven": closed paper trades with a positive total first
+
+# Stage AO: outside data sources (external_data.py, external_sources.py; docs/EXTERNAL_DATA.md). Research only.
+# lag_days: days from the end of a period to its usual publication, used only for history loaded in one go; on the long side.
+external_data:
+  start: "2006-01-01"
+  fail_after_nights: 3          # the nightly step fails (one PROBLEM message) only when a source has failed this many runs
+  check_tickers: [SPY, QQQ, IWM, AAPL, MSFT, XOM, JPM, KO]     # tiingo, stooq: a second opinion on `prices`
+  cftc:
+    lag_days: 6                 # Tuesday's positions, out on Friday, later in a holiday week
+    contracts: {sp500: "13874A", nasdaq100: "209742", russell2000: "239742", vix: "1170E1", us10y: "043602", us30y: "020601",
+                usd_index: "098662", euro: "099741", gold: "088691", wti: "067651", bitcoin: "133741"}
+  treasury: {debt_lag_days: 2, rate_lag_days: 10}
+  edgar_text:
+    start: "2015-01-01"
+    forms: [10-K, 10-Q, 8-K]
+    phrases: ["substantial doubt", "material weakness"]
+  sec_13f: {lag_days: 15}       # days after a data set's last filing day until the file is out
+  openfigi: {calls_with_key: 200, calls_without_key: 40}       # per run
+  bls:
+    lag_days: 20
+    series: [CUUR0000SA0, CUSR0000SA0, CUSR0000SA0L1E, CES0000000001, LNS14000000, CES0500000003]
+  bea:
+    lag_days: 35
+    tables:
+      - {table: T10101, frequency: Q, codes: [A191RL]}         # real GDP, % change at an annual rate
+      - {table: T20804, frequency: M, codes: [DPCERG, DPCCRG]} # PCE price index: all items; without food and energy
+  eia:
+    series:
+      - {id: RWTC, route: petroleum/pri/spt, frequency: daily, lag_days: 7}       # WTI spot
+      - {id: RBRTE, route: petroleum/pri/spt, frequency: daily, lag_days: 7}      # Brent spot
+      - {id: WCESTUS1, route: petroleum/stoc/wstk, frequency: weekly, lag_days: 6}  # crude stocks without the SPR
+  finnhub: {days_back: 7, days_ahead: 30, news_tickers: [SPY, QQQ]}
+  kalshi: {series: [KXFED, KXCPI, KXGDP, KXPAYROLLS]}
+  polymarket:
+    words: [Fed, inflation, recession, "tariffs?", "S&P 500", Nasdaq, GDP, unemployment]
+    pages: 20                   # of 100 markets, the busiest first
+    most: 100
+    books: 25
+  ecb:
+    series:
+      - {name: usd_per_eur, key: EXR/D.USD.EUR.SP00.A, lag_days: 1}
+      - {name: deposit_rate, key: FM/D.U2.EUR.4F.KR.DFR.LEV, lag_days: 1}
+  oecd: {lag_days: 25, areas: [USA, CHN, JPN, DEU, GBR]}
+  worldbank:
+    lag_days: 365
+    countries: [USA, CHN, JPN, DEU, GBR, IND]
+    indicators: [NY.GDP.MKTP.CD, FP.CPI.TOTL.ZG]
+  kraken: {pairs: {BTC-USD: XBTUSD, ETH-USD: ETHUSD}}
+  coingecko: {pages: 1}

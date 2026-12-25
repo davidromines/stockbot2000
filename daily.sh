@@ -344,6 +344,9 @@ run "[10/10] Backup" $PY backup.py --push
 # hour). Stage R: public option prices for the newest sessions, then the paper books walk them (ask in, bid out).
 run "[11/11] Options data (research, 20 min cap)" timeout 20m $PY options_data.py --daily
 run "[11b/11] Options paper (research, 60 min cap)" bounded timeout 60m $PY options_lab.py --step
+# Stage AO: outside data sources (external_data.py). Research only; a source without its key is skipped, and the step
+# fails only when a source has failed three runs in a row (config external_data.fail_after_nights).
+run "[11c/11] Outside data (research, 45 min cap)" bounded timeout 45m $PY external_data.py --daily
 
 # 6. Tell someone. A report nobody reads is worth the same as no report, and
 #    a FAILURE nobody hears about is how this project lost eight days of price
