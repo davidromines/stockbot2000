@@ -6,6 +6,19 @@ under this line.
 
 ---
 
+## 2026-12-25 — The daily count beside the live one: neither rotation holder clears the bar (Stage AJ2)
+
+`profit_rotation.daily_record`: the trades the live rule counts, valued every day. Stored in `rotation_honest` (`t_adj`, `p_adj`) and
+printed nightly. It changes no slot.
+
+| | t by entry date (live) | t by day | chance without skill |
+|---|---:|---:|---:|
+| slot 2, `paper:4aa94ad90f91` | 4.51 | 1.22 | 11.4% |
+| slot 5, `paper:8b0b9f47a11b` | 4.25 | 1.50 | 6.9% |
+
+Of the 971 funds with at least 20 entry dates, none clears the same bar by day. Slots 2 and 5 also fail the stress battery, so two
+separate tests now say the same thing about them. What to do with them is the owner's decision (AJ3).
+
 ## 2026-12-25 — Counting overlapping trades: only the daily count is honest (Stage AJ1)
 
 `overlap_t.py`, `overlap_t_v1`, rules fixed first in `docs/OVERLAP_T_PLAN.md` (result there). 4,000 funds of random stocks a case, no

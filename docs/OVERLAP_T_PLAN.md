@@ -53,6 +53,18 @@ Share of skill-less funds that pass today's rule at a bar meant to let 0.5% thro
 
 `profit_rotation.py` stores the chosen t next to today's t every night (`rotation_honest.t_adj`, `p_adj`) and prints it. No slot changes.
 
+**Built 2026-12-25** (`profit_rotation.daily_record`). It counts the same trades, valued every day; for all 2,724 funds the daily profits
+add up to what the live rule counts. Two things are kept each night: the best 50 by either t, and every holder. First reading:
+
+| | t by entry date (live) | t by day | chance without skill |
+|---|---:|---:|---:|
+| slot 2, `paper:4aa94ad90f91` | 4.51 | 1.22 | 11.4% |
+| slot 5, `paper:8b0b9f47a11b` | 4.25 | 1.50 | 6.9% |
+| funds that clear the bar (0.0019%) | 2 | 0 of 971 | |
+
+Among 971 funds, chances of 7-11% are ordinary luck.
+
 ## AJ3 — the owner's decision
 
-Whether the chosen t replaces the live one, and what bar goes with it.
+Whether the chosen t replaces the live one, and what bar goes with it. With today's bar the daily t would empty slots 2 and 5, and no
+fund could fill a slot for years.

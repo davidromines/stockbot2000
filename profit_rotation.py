@@ -337,6 +337,62 @@ def honest(conn, cfg) -> dict:
     return out
 
 
+def daily_record(conn, cfg) -> dict:
+    """run_id -> (t, p) of each open paper fund's profit per session (Stage AJ2): the trades honest() counts, valued every
+    day, so trades held together share their evidence instead of counting once per entry date. Costs fall on the first
+    session, and a fund's daily profits add up to its trades' own total. SHADOW: nothing decides on it."""
+    import numpy as np
+    import pandas as pd
+    import overlap_t as ot
+    import paper_trading as pt
+    s, h = settings(cfg), _honest_cfg(cfg)
+    days = np.array([str(r[0])[:10] for r in conn.execute(
+        "SELECT DISTINCT date FROM prices WHERE ticker='SPY' AND date >= ? ORDER BY date", (s["since"],))])
+    trades, cost = defaultdict(list), defaultdict(list)      # (ticker, first session, session it was sold, entry, net %, cost %)
+    where = "p.status='open' AND q.entry_date >= ? AND coalesce(p.family, '') != ?"
+    for r in conn.execute(f"SELECT q.* FROM paper_trades_restated q JOIN paper_runs p ON p.run_id = q.run_id "
+                          f"WHERE q.version=? AND {where}", (VERSION, s["since"], REPLICA_FAMILY)):
+        # decided at the close of entry_date / exit_date, filled at the next session's open
+        a, b = (int(np.searchsorted(days, str(r[c])[:10], side="right")) for c in ("entry_date", "exit_date"))
+        c = float(r["cost_pct"]) if r["cost_pct"] is not None else 0.0
+        if r["cost_pct"] is not None:
+            cost[r["run_id"]].append(c)
+        trades[r["run_id"]].append((r["ticker"], a, b, None, float(r["net_pct"]), c, float(r["entry_open_next"])))
+    for r in conn.execute(f"SELECT q.* FROM paper_positions q JOIN paper_runs p ON p.run_id = q.run_id WHERE {where}",
+                          (s["since"], REPLICA_FAMILY)):
+        pos = dict(r)
+        first = pos["fill_date"] if pos.get("fill_basis") == "next_open" and pos.get("fill_date") else pos["entry_date"]
+        c = st.mean(cost[pos["run_id"]]) if cost.get(pos["run_id"]) else h["default_cost_pct"]
+        trades[pos["run_id"]].append((pos["ticker"], int(np.searchsorted(days, str(first)[:10])), len(days),
+                                      pt._anchored(conn, pos), None, c, None))
+    names = sorted({x[0] for v in trades.values() for x in v})
+    parts = [pd.read_sql_query(f"SELECT ticker, date, open, close FROM prices WHERE date >= ? AND ticker IN "
+                               f"({','.join('?' * len(b))})", conn, params=[s["since"], *b])
+             for b in (names[i:i + 500] for i in range(0, len(names), 500))]
+    if not parts or not len(days):
+        return {}
+    px = pd.concat(parts)
+    px["date"] = px["date"].str[:10]
+    wide = px.drop_duplicates(["date", "ticker"]).pivot(index="date", columns="ticker")
+    close = wide["close"].reindex(index=days, columns=names).ffill().to_numpy(float)
+    opens = wide["open"].reindex(index=days, columns=names).to_numpy(float)
+    col, step, out = {tk: j for j, tk in enumerate(names)}, np.arange(len(days))[:, None], {}
+    for rid, v in trades.items():
+        j, a, b = (np.array([f(x) for x in v]) for f in (lambda x: col[x[0]], lambda x: min(x[1], len(days) - 1),
+                                                         lambda x: x[2]))
+        paid = np.array([x[5] for x in v])
+        fill = opens[a, j]                                   # today's adjusted series; the stored price where it has no open
+        entry = np.array([x[3] or (f if f > 0 else x[6]) for x, f in zip(v, fill)], dtype=float)
+        path = (close[:, j] / entry - 1) * 100 - paid
+        path = np.where(np.isnan(path), -paid, path)
+        net = np.array([np.nan if x[4] is None else x[4] for x in v], dtype=float)
+        path = np.where(step < a, 0.0, np.where(step >= b, net, path))
+        pnl = np.diff(np.vstack([np.zeros(len(v)), path]), axis=0).sum(axis=1)[a.min():]
+        t, df = ot.daily_t(pnl)
+        out[rid] = {"t_adj": None if t != t else t, "p_adj": ot.p_value(t, df), "sessions": len(pnl), "total": float(pnl.sum())}
+    return out
+
+
 def _equity_returns(conn, rid: str, since: str) -> dict:
     rows = conn.execute("SELECT date, equity_usd FROM paper_equity WHERE run_id=? AND date >= ? ORDER BY date",
                         (rid, since)).fetchall()
@@ -386,18 +442,42 @@ def honest_plan(conn, cfg) -> dict:
     return {"evaluated": len(hv), "bar": bar, "qualifiers": ranked, "chosen": chosen, "holders": holders, "all": hv}
 
 
+def by_day(hp: dict, cfg) -> list:
+    """The funds with enough entry dates and a daily t, best first."""
+    n = _honest_cfg(cfg)["min_dates"]
+    return sorted((r for r in hp["all"].values() if r.get("t_adj") is not None and r["dates"] >= n), key=lambda r: r["p_adj"])
+
+
+def render_by_day(hp: dict, cfg) -> str:
+    """The same bar on the daily t. It allows for the length of the record, so it is a chance, not a t, that is compared."""
+    ok, need = by_day(hp, cfg), 1 - st.NormalDist().cdf(hp["bar"] or 0)
+    L = [f"COUNTED BY DAY (shadow; changes nothing) — trades held together share their evidence; same bar, a chance of "
+         f"{need:.4%} without skill",
+         f"  {sum(r['p_adj'] <= need for r in ok)} of {len(ok):,} funds clear it"]
+    L += [f"  holder slot {sl}: {k} — t {r['t_adj']:+.2f} by day (t {r['t']:+.2f} by entry date), chance without skill "
+          f"{r['p_adj']:.1%}" for sl, k, r in hp["holders"] if r and r.get("t_adj") is not None]
+    L.append("  best five: " + "; ".join(f"{r['key']} t {r['t_adj']:+.2f} ({r['p_adj']:.1%})" for r in ok[:5]))
+    return "\n".join(L)
+
+
 def record_honest(conn, cfg, hp: dict) -> None:
     conn.execute("""CREATE TABLE IF NOT EXISTS rotation_honest (as_of TEXT, run_id TEXT, closed INTEGER, open INTEGER,
                     dates INTEGER, mean REAL, h1 REAL, h2 REAL, t REAL, bar REAL, qualifies INTEGER, chosen INTEGER,
-                    holder_slot INTEGER, why TEXT, PRIMARY KEY (as_of, run_id))""")
+                    holder_slot INTEGER, why TEXT, t_adj REAL, p_adj REAL, PRIMARY KEY (as_of, run_id))""")
+    have = {r[1] for r in conn.execute("PRAGMA table_info(rotation_honest)")}
+    for name in {"t_adj", "p_adj"} - have:                   # the daily t (Stage AJ2); nights before 2026-12-25 have none
+        conn.execute(f"ALTER TABLE rotation_honest ADD COLUMN {name} REAL")
     as_of = datetime.now(timezone.utc).date().isoformat()
     chosen = {r["key"] for r in hp["chosen"]}
     hold = {k: sl for sl, k, _ in hp["holders"]}
-    top = sorted(hp["all"].values(), key=lambda r: -r["t"])[:_honest_cfg(cfg)["keep_rows"]]
+    n = _honest_cfg(cfg)["keep_rows"]
+    top = sorted(hp["all"].values(), key=lambda r: -r["t"])[:n] + by_day(hp, cfg)[:n]
     keep = {r["key"]: r for r in top} | {k: r for _, k, r in hp["holders"] if r}
-    conn.executemany("INSERT OR REPLACE INTO rotation_honest VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    conn.executemany("INSERT OR REPLACE INTO rotation_honest (as_of, run_id, closed, open, dates, mean, h1, h2, t, bar, "
+                     "qualifies, chosen, holder_slot, why, t_adj, p_adj) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                      [(as_of, k.split(":", 1)[1], r["closed"], r["open"], r["dates"], r["mean"], r["h1"], r["h2"],
-                       r["t"], r["bar"], int(r["qualifies"]), int(k in chosen), hold.get(k), r["why"])
+                       r["t"], r["bar"], int(r["qualifies"]), int(k in chosen), hold.get(k), r["why"],
+                       r.get("t_adj"), r.get("p_adj"))
                       for k, r in keep.items()])
     conn.commit()
 
@@ -448,9 +528,16 @@ def main(argv=None) -> int:
     text = render(p, cfg)
     try:                                                     # the shadow must never stop the live rotation
         hp = honest_plan(conn, cfg)
+        try:
+            for rid, d in daily_record(conn, cfg).items():
+                if rid in hp["all"]:
+                    hp["all"][rid].update(t_adj=d["t_adj"], p_adj=d["p_adj"])
+            day = render_by_day(hp, cfg)
+        except Exception as e:                               # noqa: BLE001
+            day = f"COUNTED BY DAY: failed ({type(e).__name__}: {e})"
         if a.apply:
             record_honest(conn, cfg, hp)
-        text += "\n\n" + render_honest(hp)
+        text += "\n\n" + render_honest(hp) + "\n\n" + day
     except Exception as e:                                   # noqa: BLE001
         text += f"\n\nHONEST RECORD: failed ({type(e).__name__}: {e})"
     try:                                                     # holders first, then the qualifiers by rank

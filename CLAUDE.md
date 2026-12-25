@@ -56,6 +56,8 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
   holder does is the owner's decision after 20 recorded nights (`stress_gate.py`, nightly [9k9]; night 1 was 12-24). `docs/STRESS_BATTERY_PLAN.md`, `reports/stress_battery_2026-12-24.md`.
 - **Published shortlist, frozen 12-25:** 10 of 19 paper-written strategies (13 pass the battery), judged on paper from now on
   (`shortlist.py`, nightly [9k10], shadow). Owner's decision: wait for proof (years by the honest t) or admit one on its history.
+- **Honest t (Stage AJ), 12-25:** the rotation's t counts overlapping trades as separate evidence. Counted by day, slot 2 falls from
+  4.51 to 1.22, slot 5 from 4.25 to 1.50, and none of 971 funds clears the bar. Printed nightly, changes no slot. Owner decides (AJ3).
 
 ## Where everything else is
 

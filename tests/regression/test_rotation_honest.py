@@ -70,6 +70,58 @@ check("recorded in rotation_honest", c.execute("SELECT COUNT(*) FROM rotation_ho
 check("and never a slot assignment", c.execute("SELECT COUNT(*) FROM slot_assignments").fetchone()[0] == 0)
 check("the report says it changes nothing", "changes nothing" in pr.render_honest(hp))
 
+# --- the same trades counted by day (Stage AJ2, shadow) ---------------------------------------------------------------------
+d = sqlite3.connect(":memory:")
+d.row_factory = sqlite3.Row
+d.executescript("""
+CREATE TABLE paper_runs (run_id TEXT, name TEXT, status TEXT, label TEXT, family TEXT);
+CREATE TABLE paper_trades_restated (version TEXT, run_id TEXT, ticker TEXT, entry_date TEXT, exit_date TEXT, entry_open_next REAL,
+                                    exit_open_next REAL, net_pct REAL, cost_pct REAL);
+CREATE TABLE paper_positions (run_id TEXT, ticker TEXT, entry_date TEXT, entry_price REAL, shares REAL, stop_price REAL,
+                              days_held INTEGER, fill_basis TEXT, fill_date TEXT);
+CREATE TABLE prices (ticker TEXT, date TEXT, open REAL, close REAL);
+CREATE TABLE paper_equity (run_id TEXT, date TEXT, equity_usd REAL);
+""")
+up = [100 * 1.01 ** i for i in range(40)]                      # opens at yesterday's close, gains 1% by the close
+for i, x in enumerate(D):
+    d.execute("INSERT INTO prices VALUES ('SPY', ?, 1, 1)", (x,))
+    d.execute("INSERT INTO prices VALUES ('UP', ?, ?, ?)", (x, up[i - 1] if i else 100, up[i]))
+    # split 2 for 1 after the trade was restated: the stored prices are twice today's series
+    d.execute("INSERT INTO prices VALUES ('SPL', ?, 50, 50)", (x,))
+for rid in ("f", "g"):
+    d.execute("INSERT INTO paper_runs VALUES (?, ?, 'open', ?, 'x')", (rid, rid, rid))
+# decided on day 2 and day 5: bought at the open of day 3, sold at the open of day 6
+d.execute("INSERT INTO paper_trades_restated VALUES ('v2_next_open', 'f', 'UP', ?, ?, ?, ?, ?, 0.2)",
+          (D[2], D[5], up[2], up[5], (up[5] / up[2] - 1) * 100 - 0.2))
+d.execute("INSERT INTO paper_positions VALUES ('f', 'UP', ?, ?, 1, 0, 1, 'next_open', ?)", (D[9], up[9], D[10]))
+d.execute("INSERT INTO paper_trades_restated VALUES ('v2_next_open', 'g', 'SPL', ?, ?, 100, 100, -0.2, 0.2)", (D[2], D[20]))
+seen = {}
+import overlap_t as ot
+_t0 = ot.daily_t
+ot.daily_t = lambda pnl: (seen.setdefault(len(seen), pnl), _t0(pnl))[1]
+rec = pr.daily_record(d, cfg)
+ot.daily_t = _t0
+pf, pg = seen[0], seen[1]
+hv2 = pr.honest(d, cfg)
+check("a fund's daily profits add up to what the honest record counts, open trades and costs included",
+      abs(rec["f"]["total"] - hv2["f"]["mean"] * 2) < 1e-9, (rec["f"], hv2["f"]["mean"]))
+check("the record starts at the first fill, costs on that day", len(pf) == 37 and abs(pf[0] - (1 - 0.2)) < 1e-9, list(pf[:3]))
+check("nothing is earned after the sale at the open and before the next purchase", abs(pf[3]) < 1e-9 and abs(pf[4]) < 1e-9
+      and abs(pf[7] - (1 - 0.2)) < 1e-9, list(pf[:9]))
+check("a split after the restatement does not show as a loss and a gain", abs(pg[0] + 0.2) < 1e-9 and abs(pg[1:]).max() < 1e-9, list(pg))
+hp["all"]["win"].update(t_adj=1.25, p_adj=0.11)
+c.execute("DROP TABLE rotation_honest")                        # a table from before the daily t
+c.execute("""CREATE TABLE rotation_honest (as_of TEXT, run_id TEXT, closed INTEGER, open INTEGER, dates INTEGER, mean REAL,
+             h1 REAL, h2 REAL, t REAL, bar REAL, qualifies INTEGER, chosen INTEGER, holder_slot INTEGER, why TEXT,
+             PRIMARY KEY (as_of, run_id))""")
+c.execute("INSERT INTO rotation_honest (as_of, run_id, t) VALUES ('2026-12-24', 'win', 5)")
+pr.record_honest(c, cfg, hp)
+got = {(r["as_of"] == "2026-12-24", r["run_id"]): (r["t"], r["t_adj"], r["p_adj"]) for r in c.execute("SELECT * FROM rotation_honest")}
+check("the daily t is stored beside the live one; older nights keep theirs", got[(True, "win")] == (5, None, None)
+      and got[(False, "win")][1:] == (1.25, 0.11) and got[(False, "noise")][1] is None, got)
+txt = pr.render_by_day(hp, cfg)
+check("the page says it changes nothing and how many clear the bar", "changes nothing" in txt and "0 of 1 funds" in txt, txt)
+
 # --- the honest record runs the rotation (owner 2026-12-23, from 12-24) ----------------------------------------------------
 c.execute("CREATE TABLE IF NOT EXISTS slot_assignments (id INTEGER PRIMARY KEY, slot_id INTEGER, at TEXT, action TEXT, "
           "strategy_key TEXT, version INTEGER, capital_usd REAL, mode TEXT, reason TEXT, evidence TEXT)")
