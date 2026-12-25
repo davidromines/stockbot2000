@@ -1,7 +1,7 @@
 # 101 Formulaic Alphas — plan (Stage AI)
 
 Owner, 2026-12-24: "Add this guy hub to our project plan" (an X post by @helicerat0x, `docs/IDEAS_LOG.md` #25, linking
-`github.com/yli188/WorldQuant_alpha101_code`). **AI1 built 2026-12-25; AI2 not run.**
+`github.com/yli188/WorldQuant_alpha101_code`). **AI1 and AI1b built 2026-12-25; AI2 coded, not run.**
 
 ## What it is
 
@@ -82,6 +82,21 @@ top 20 stays. The bar, 95%, was set before the run.
   all 50 (Holm).
 - The formula's direction is the paper's. A formula that loses is not flipped and tried again.
 - No combining of formulas after seeing which ones worked. A combination would be a new registered test.
+
+**What this left open, settled 2026-12-25 before the run** (`alpha101_run.py`, experiment `alpha101_v1`):
+
+- **Prices.** The 15 safe formulas read our adjusted prices, the other 35 prices as traded. A split starts a stock's history afresh,
+  so no window mixes two units; the stock then has no score until the window is full again.
+- **The $5 floor** is on the price people saw that day, for all 50. No price as traded: not bought.
+- **Every session** buys a new top 20 with a fifth of the money. Fewer than 20 scores: no trade that day.
+- **Random picks** are the average of every stock the formula could score that day, at the same opens. That is what random picking
+  earns on average, without dice.
+- **Costs, both sides alike:** the cost model, and each buy filled 0.4% worse than the open (the measured live gap).
+- **Gains over five sessions count for at most +100%**, both sides alike: beyond that it is usually a wrong price. A stock with no
+  open on the way out is sold at its last close.
+- **The p-value** counts the daily difference in value, one observation a day (Stage AJ1: the only count that keeps its promise).
+- **Power:** a p of 0.05 after 50 tries needs a daily t of about 3.1. In three years that is a Sharpe near 1.8 over random picks. A
+  smaller edge would be missed: "no pass" means no large edge, not no edge.
 
 ## Expectation
 

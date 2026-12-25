@@ -287,6 +287,7 @@ work on your local model, per the design goal.
 | `external_benchmark.py [--write]` | Stage AD8: our momentum and book-to-market terciles against JKP's published series, judged on the spread |
 | `alpha_bench.py --register\|--run [--write]` | Stage AD4: signal registry (`alpha_signals`, append-only `alpha_trials`), twelve published signals, IC / basket / volatility screen / ablation / dependence; classifier timing-dial test |
 | `alpha101.py --import TXT\|--units` | Stage AI: engine for the formula language of "101 Formulaic Alphas" (formula text stays in `data/external/`, not in git); `--units` finds the formulas that would read later splits out of adjusted prices (`docs/ALPHA101_PLAN.md`) |
+| `alpha101_run.py --register\|--run\|--report` | Stage AI2: the one registered test of the 50 formulas against random picks, 2016-2019 and 2020-2022 (`docs/ALPHA101_PLAN.md`) |
 | `as_traded.py --pull\|--floor` | Stage AI1b: closing prices and volume as people saw them that day, from Yahoo's split list (`data/as_traded/`, not in git, rebuildable); `--floor` compares the $5 floor on those prices and on ours |
 | `predict_service.py --fit\|--score\|--calibration` | Stage AD5: per-horizon model ladder (mean -> ridge -> XGBoost), frozen models (`prediction_models`), dated shadow forecasts with abstention (`prediction_log`) |
 | `allocator.py [--record]` | Stage AD6: evidence-gated allocator in SHADOW (skeptical posterior), daily stage `[9k2]`, table `allocator_shadow`. Places nothing |
