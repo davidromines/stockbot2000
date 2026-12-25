@@ -6,6 +6,18 @@ under this line.
 
 ---
 
+## 2026-12-25 — Counting overlapping trades: only the daily count is honest (Stage AJ1)
+
+`overlap_t.py`, `overlap_t_v1`, rules fixed first in `docs/OVERLAP_T_PLAN.md` (result there). 4,000 funds of random stocks a case, no
+skill, four ways to count the evidence.
+
+- **The rotation's rule is badly wrong for trades held for weeks.** At a bar meant to let 0.5% of skill-less funds through, it lets
+  26-32% through on 60 sessions when trades are held 21-60 days, and 5-14% on 250. Counting by day lets 0.2-0.4% through, always.
+- **Chosen: the daily count.** The other honest method (separate blocks) finds a real edge half as often.
+- **The honest count is slow.** It finds a real 0.10%-a-day edge 4% of the time within a year. The paper record can show that a
+  strategy broke; it can rarely prove, within a year, that one works. That proof has to come mostly from the history tests.
+- Next: AJ2 prints the daily t beside the live one every night (no slot changes); AJ3 is the owner's decision.
+
 ## 2026-12-25 — Published shortlist: 13 of 19 pass the stress battery, 10 frozen (Stage AM)
 
 Owner 2026-12-24: "recommend building a shortlist next, so slots 4 and 6 have something to fill". `shortlist.py`, registered as

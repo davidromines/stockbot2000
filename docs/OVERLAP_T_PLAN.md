@@ -28,6 +28,27 @@ at the 0.5% bar (the level each strategy faces on a list of ten).
 cases, at the 0.5% bar. If none is honest, none is chosen.
 Also reported, deciding nothing: the same test on real unshuffled stretches of days.
 
+### Result (2026-12-25, `overlap_t_v1`, 1,500 stocks, 5,025 sessions): `daily` is chosen
+
+| | `entry` (today's rule) | `overlap` | `daily` | `blocks` |
+|---|---:|---:|---:|---:|
+| worst case, times what the bar promises | 64.1x | 3.1x | 0.9x | 1.1x |
+| finds a real 0.10%-a-day edge at the 0.5% bar | 36% | 4% | 4% | 2% |
+| honest | no | no | **yes** | yes |
+
+Share of skill-less funds that pass today's rule at a bar meant to let 0.5% through (`daily`: 0.2-0.4% in every case):
+
+| record | held 5 | 21 | 40 | 60 sessions |
+|---|---:|---:|---:|---:|
+| 60 sessions | 8.2% | 25.9% | 29.6% | 32.0% |
+| 120 | 1.9% | 10.6% | 18.5% | 20.8% |
+| 250 | 0.4% | 4.9% | 10.1% | 13.9% |
+
+- The real unshuffled days agree: today's rule lets up to 29.5% through, `daily` 0.3%.
+- The 36% is not power: today's rule passes most of those funds with or without the edge.
+- **An honest t is slow.** It finds a real 0.10%-a-day edge 4% of the time within a year. A t is about the Sharpe ratio times the
+  square root of the years, so 2.58 takes about 1.7 years at a Sharpe of 2 and 6.7 years at 1.
+
 ## AJ2 — beside the live rule
 
 `profit_rotation.py` stores the chosen t next to today's t every night (`rotation_honest.t_adj`, `p_adj`) and prints it. No slot changes.
