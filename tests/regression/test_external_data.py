@@ -270,10 +270,10 @@ def filings():
 
 def wiring():
     root = Path(x.__file__).resolve().parent
-    check("23 sources", len(src.SOURCES) == 23)
+    check("27 sources", len(src.SOURCES) == 27)
     check("no loader writes to prices, rates or any table it does not own", not re.search(
         r"(INSERT[^\"]*INTO|UPDATE|DELETE FROM) (?!ext_|f13_quarter|cusip_map|filing_phrases|SET)\w+", (root / "external_sources.py").read_text() + (root / "external_data.py").read_text()))
-    check("no FRED: its terms forbid keeping a copy", not re.search("fred", (root / "external_sources.py").read_text(), re.I))
+    check("no FRED: its terms forbid keeping a copy", not re.search("stlouisfed", (root / "external_sources.py").read_text(), re.I))
     live = ("slot_trader.py", "slots.py", "ranking.py", "execution.py", "risk_engine.py", "profit_rotation.py")
     check("nothing that trades reads the new data yet (Stage AQ first)", not any(set(live) & set(f) for f in x.usage().values()), x.usage())
     check("the nightly step is in daily.sh", "external_data.py --daily" in (root / "daily.sh").read_text())

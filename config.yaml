@@ -616,6 +616,11 @@ market_caps:
 regimes:
   rate_series: DGS3MO        # FRED 3-month Treasury; yfinance ^IRX is the fallback
   high_rate_pct: 2.0
+  # Stage AP2 (2026-12-24): where the regime engine's series come from. fred = as built. publishers = the Treasury, Cboe,
+  # the Labor Department and the Chicago Fed (external_data.py), because FRED's terms forbid storing its data without
+  # consent. Moody's Baa has no free publisher, so the credit signal then sits out. The owner switches it, after
+  # `publisher_rates.py --compare`.
+  series_from: fred
 
 # Phase 6 §16: baselines per forward fund (baselines.py). The index-ETF rule
 # is fixed here, before any result: a stock fund is compared with IWM when the
@@ -795,5 +800,12 @@ external_data:
     lag_days: 365
     countries: [USA, CHN, JPN, DEU, GBR, IND]
     indicators: [NY.GDP.MKTP.CD, FP.CPI.TOTL.ZG]
+  # The publishers behind the FRED series (Stage AP2, publisher_rates.py). The nfci and claims addresses are not shown on
+  # the publishers' pages and have not been tried: check them on the first --probe.
+  cboe: {url: "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"}
+  nfci: {url: "https://www.chicagofed.org/-/media/publications/nfci/nfci-data-series-csv.csv"}
+  claims:
+    url: "https://oui.doleta.gov/unemploy/wkclaims/report.asp"
+    form: {level: us, filetype: xml, submit: Submit}
   kraken: {pairs: {BTC-USD: XBTUSD, ETH-USD: ETHUSD}}
   coingecko: {pages: 1}

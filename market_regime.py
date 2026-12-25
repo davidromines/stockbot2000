@@ -91,9 +91,14 @@ def state_of(r12: float, r1: float) -> str | None:
     return "Rebound" if r1 > 0 else "Bear"
 
 
-def _series(conn, sid: str, sessions: pd.DatetimeIndex) -> pd.Series:
-    """A FRED series on the session calendar, each value usable only after its publication lag, carried forward."""
-    r = pd.read_sql_query("SELECT date, value FROM rates WHERE series=? ORDER BY date", conn, params=(sid,))
+def _series(conn, sid: str, sessions: pd.DatetimeIndex, publishers: bool = False) -> pd.Series:
+    """A series on the session calendar, each value usable only after its publication lag, carried forward. From FRED's
+    copy in `rates`, or (Stage AP2) from its publisher; one with no free publisher is then missing, not carried on."""
+    if publishers:
+        import publisher_rates
+        r = publisher_rates.newest(conn, sid)
+    else:
+        r = pd.read_sql_query("SELECT date, value FROM rates WHERE series=? ORDER BY date", conn, params=(sid,))
     if r.empty:
         return pd.Series(np.nan, index=sessions)
     s = pd.Series(r["value"].to_numpy(float), index=pd.to_datetime(r["date"]) + pd.Timedelta(days=SERIES[sid]))
@@ -109,7 +114,7 @@ def _breadth(conn, start: str, end: str) -> pd.Series:
     return pd.Series({pd.Timestamp(d): float(v) for d, v in rows}, dtype=float)
 
 
-def compute(conn, start: str, end: str | None = None) -> pd.DataFrame:
+def compute(conn, start: str, end: str | None = None, publishers: bool = False) -> pd.DataFrame:
     """The reading for every SPY session in [start, end] (history before `start` feeds the look-back windows)."""
     end = end or conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
     look = str((pd.Timestamp(start) - pd.Timedelta(days=7 * 365 + 30)).date())
@@ -121,15 +126,15 @@ def compute(conn, start: str, end: str | None = None) -> pd.DataFrame:
     d["dist200"] = px / px.rolling(200).mean() - 1
     d["vol20"] = px.pct_change().rolling(20).std() * math.sqrt(252)
     d["vol_pct"] = d["vol20"].rolling(1260, min_periods=252).rank(pct=True)
-    d["vix"] = _series(conn, "VIXCLS", d.index)
+    d["vix"] = _series(conn, "VIXCLS", d.index, publishers)
     vix_med = d["vix"].rolling(252, min_periods=120).median()
-    d["credit"] = _series(conn, "BAA10Y", d.index)
+    d["credit"] = _series(conn, "BAA10Y", d.index, publishers)
     d["credit_chg6m"] = d["credit"] - d["credit"].shift(126)
-    d["curve"] = _series(conn, "T10Y3M", d.index)
+    d["curve"] = _series(conn, "T10Y3M", d.index, publishers)
     d["rec_prob"] = d["curve"].map(lambda x: recession_probability(x) if x == x else np.nan)
-    claims = _series(conn, "ICSA", d.index)
+    claims = _series(conn, "ICSA", d.index, publishers)
     d["claims_ratio"] = claims / claims.rolling(252, min_periods=200).mean()
-    d["nfci"] = _series(conn, "NFCI", d.index)
+    d["nfci"] = _series(conn, "NFCI", d.index, publishers)
     d = d[d.index >= pd.Timestamp(start)].copy()
     d["breadth"] = _breadth(conn, str(d.index.min().date()), end).reindex(d.index)
 
@@ -150,9 +155,9 @@ def compute(conn, start: str, end: str | None = None) -> pd.DataFrame:
     return d.reset_index(drop=True)[list(COLS)]
 
 
-def build(conn, start: str, end: str | None = None) -> int:
+def build(conn, start: str, end: str | None = None, publishers: bool = False) -> int:
     init(conn)
-    d = compute(conn, start, end)
+    d = compute(conn, start, end, publishers)
 
     def val(v):
         if v is None:
@@ -249,10 +254,16 @@ def main(argv=None) -> int:
     from universe import load_config
     cfg = load_config()
     conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
+    import regimes
+    publishers = regimes.settings(cfg)["series_from"] == "publishers"
     if a.load:
-        print("loaded:", load(conn))
+        if publishers:
+            import publisher_rates
+            print("loaded:", publisher_rates.load(conn, cfg))
+        else:
+            print("loaded:", load(conn))
     if a.build:
-        print(f"built {build(conn, a.start)} sessions from {a.start}")
+        print(f"built {build(conn, a.start, publishers=publishers)} sessions from {a.start}")
     if a.shadow:
         for row in shadow(conn, cfg):
             print(f"  slot {row[1]} {row[2][:28]:<28} {row[5]:<10} size {row[6]:.2f}  book {row[7]:.2f}")

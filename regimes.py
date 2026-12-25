@@ -39,7 +39,7 @@ import pandas as pd
 
 log = logging.getLogger("regimes")
 
-DEFAULTS = {"high_rate_pct": 2.0, "rate_series": "DGS3MO"}
+DEFAULTS = {"high_rate_pct": 2.0, "rate_series": "DGS3MO", "series_from": "fred"}
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
 
 
@@ -90,6 +90,10 @@ def load_rates(conn, cfg: dict | None = None, fetchers=None) -> dict:
     """Primary source first; the fallback only if the primary returns nothing. Idempotent."""
     init(conn)
     s = settings(cfg)
+    if fetchers is None and s["series_from"] == "publishers":           # Stage AP2: the Treasury itself, never FRED
+        import publisher_rates
+        fetchers = [(s["rate_series"], "treasury", lambda: publisher_rates.fetch(conn, cfg, s["rate_series"])),
+                    (s["rate_series"], "yfinance_^IRX", fetch_irx)]
     fetchers = fetchers or [(s["rate_series"], "fred", lambda: fetch_fred(s["rate_series"])),
                             (s["rate_series"], "yfinance_^IRX", fetch_irx)]
     for series, source, fn in fetchers:

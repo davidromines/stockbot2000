@@ -107,14 +107,15 @@ class Web:
         self.s.headers.update({"User-Agent": "stockbot2000 research (personal, read-only)"})
         self.pause, self.sleep = pause, sleep
 
-    def get(self, url: str, params=None, headers=None, body=None, tries: int = 4, stream: bool = False):
+    def get(self, url: str, params=None, headers=None, body=None, form=None, tries: int = 4, stream: bool = False):
         host = re.sub(r"^https?://([^/]+).*", r"\1", url)
         why = "no answer"
         for i in range(tries):
             self.sleep(self.pause)
             wait = 2 ** (i + 1)
             try:
-                r = (self.s.post(url, params=params, headers=headers, json=body, timeout=60) if body is not None
+                r = (self.s.post(url, headers=headers, data=form, timeout=120) if form is not None
+                     else self.s.post(url, params=params, headers=headers, json=body, timeout=60) if body is not None
                      else self.s.get(url, params=params, headers=headers, timeout=120, stream=stream))
             except Exception as e:                              # noqa: BLE001 — network: retry, name the kind only
                 why = type(e).__name__

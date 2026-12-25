@@ -450,6 +450,76 @@ def worldbank(run: Run) -> int:
     return n
 
 
+# --- the publishers behind the FRED series the regime engine uses (Stage AP2; publisher_rates.py compares and switches) ------
+def _us_date(s: str) -> str:
+    """12/24/2026 or 2026-12-24."""
+    s = s.strip()
+    return s if re.fullmatch(r"\d{4}-\d\d-\d\d", s) else datetime.strptime(s, "%m/%d/%Y").date().isoformat()
+
+
+def treasury_yields(run: Run) -> int:
+    """The Treasury's own par yield curve, one file a year: what FRED republishes as DGS3MO, DGS10 and T10Y3M."""
+    rows = []
+    for y in range(int(run.since(20)[:4]), int(run.today[:4]) + 1):
+        text = run.web.get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+                           f"{y}/all", params={"type": "daily_treasury_yield_curve", "field_tdr_date_value": y, "page": "",
+                                               "_format": "csv"}).text
+        for r in csv.DictReader(io.StringIO(text)):
+            d = _us_date(r["Date"])
+            m3, y10 = number(r.get("3 Mo")), number(r.get("10 Yr"))
+            rows += [("DGS3MO", d, m3), ("DGS10", d, y10),
+                     ("T10Y3M", d, None if m3 is None or y10 is None else round(y10 - m3, 2))]
+    n = store(run, "treasury_yields", rows, 1)
+    _all_there("treasury_yields", ["DGS3MO", "T10Y3M"], {s for s, _, v in rows if v is not None})
+    return n
+
+
+def cboe(run: Run) -> int:
+    """The VIX close from Cboe's own history file."""
+    text = run.web.get(run.cfg["cboe"]["url"]).text
+    rows = [("VIXCLS", _us_date(r["DATE"]), r["CLOSE"]) for r in csv.DictReader(io.StringIO(text))]
+    rows = [r for r in rows if run.since(30) <= r[1] < run.today]
+    _all_there("cboe", ["VIXCLS"], {r[0] for r in rows})
+    return store(run, "cboe", rows, 1)
+
+
+def nfci(run: Run) -> int:
+    """The Chicago Fed's financial conditions index: weeks ending Friday, out the next Wednesday, all history revised."""
+    text = run.web.get(run.cfg["nfci"]["url"]).text.lstrip("\ufeff")
+    rows = []
+    for r in csv.DictReader(io.StringIO(text)):
+        r = {(k or "").strip().lower(): v for k, v in r.items()}
+        if "nfci" not in r:
+            raise SourceError("nfci: the file has no NFCI column")
+        rows.append(("NFCI", _us_date(next(iter(r.values())).split(" ")[0]), r["nfci"]))
+    rows = [r for r in rows if r[1] >= run.since(400)]
+    _all_there("nfci", ["NFCI"], {r[0] for r in rows})
+    return store(run, "nfci", rows, 7)
+
+
+def claims(run: Run) -> int:
+    """Initial jobless claims, seasonally adjusted, from the Labor Department's own form: weeks ending Saturday."""
+    import xml.etree.ElementTree as ET
+    c = run.cfg["claims"]
+    text = run.web.get(c["url"], form={**c["form"], "strtdate": run.since(400)[:4], "enddate": run.today[:4]}).text
+    try:
+        root = ET.fromstring(text.strip().encode())
+    except ET.ParseError:
+        raise SourceError("claims: the answer is not the XML asked for") from None
+
+    def plain(tag: str) -> str:
+        return re.sub(r"[^a-z]", "", tag.lower())
+    rows = []
+    for week in root.iter():
+        cells = {plain(x.tag): (x.text or "").strip() for x in week}
+        day = next((v for k, v in cells.items() if k.startswith("week") and re.match(r"\d+/\d+/\d{4}|\d{4}-", v)), None)
+        sa = next((v for k, v in cells.items() if "initial" in k and k.endswith("sa") and not k.endswith("nsa")), None)
+        if day and sa:
+            rows.append(("ICSA", _us_date(day), sa))
+    _all_there("claims", ["ICSA"], {r[0] for r in rows})
+    return store(run, "claims", rows, 7)
+
+
 # --- wave 4: crypto. Coinbase is crypto_data.py's source already; Binance answers 451 from the US -----------------------------
 def kraken(run: Run) -> int:
     n = 0
@@ -518,4 +588,4 @@ def etherscan(run: Run) -> int:
 # In build order. openfigi follows sec_13f, which gives it its CUSIPs.
 SOURCES = {f.__name__: f for f in (
     cftc, treasury, edgar_text, sec_13f, openfigi, bls, bea, eia, finnhub, tiingo, stooq, kalshi, polymarket, polymarket_book,
-    ecb, oecd, worldbank, kraken, deribit, coingecko, defillama, mempool, etherscan)}
+    ecb, oecd, worldbank, treasury_yields, cboe, nfci, claims, kraken, deribit, coingecko, defillama, mempool, etherscan)}
