@@ -175,7 +175,6 @@ def pair_fund(conn, cfg, cm, fund: dict) -> dict:
     """Pair funds: SPY and their own index held; matched null = 50/50 in the two legs; random switching at their count."""
     import pair_funds
     from erx_momentum import run_switch
-    from pair_momentum import load_pair
     s = settings(cfg)
     r = fund["row"]
     start = _first_session_after(conn, fund["started_on"])
@@ -185,10 +184,12 @@ def pair_fund(conn, cfg, cm, fund: dict) -> dict:
         x = hold_return(conn, etf, start, end) if start else None
         out[name] = None if x is None else round(cap * (x - _cost_frac(cm)), 2)
     out["index_etf_symbol"] = r["signal"]
-    legs = [hold_return(conn, t, start, end) if start else None for t in (r["bull"], r["bear"])]
+    cash = r["bear"] == pair_funds.CASH
+    legs = [0.0 if t == pair_funds.CASH else hold_return(conn, t, start, end) if start else None
+            for t in (r["bull"], r["bear"])]
     out["matched_null"] = (round(cap * (float(np.mean(legs)) - _cost_frac(cm)), 2)
                            if all(v is not None for v in legs) else None)
-    w = load_pair(conn, r["bull"], r["bear"], r["signal"], r["started_on"], end)
+    w = pair_funds.frame(conn, r, r["started_on"], end)
     res = pair_funds.replay(conn, cfg, r, end)
     if len(w) >= 2 and res:
         rng = np.random.default_rng(s["seed"])
@@ -201,7 +202,7 @@ def pair_fund(conn, cfg, cm, fund: dict) -> dict:
             for i in range(n):
                 state = (not state) if flips[i] else state
                 want[i] = state
-            finals.append(run_switch(w, pd.Series(want, index=w.index), cm, capital=cap)["final"] - cap)
+            finals.append(run_switch(w, pd.Series(want, index=w.index), cm, capital=cap, cash=cash)["final"] - cap)
         out.update(_random_summary(np.array(finals), fund["net"], 1))
     return out
 

@@ -240,31 +240,31 @@ class _NoCost:
 def pair_funds(conn, cm) -> list:
     """Gross by replaying the curve with costs off; the opening buy is charged."""
     import pair_funds as pf
-    from erx_momentum import METHODS, run_switch
+    from erx_momentum import run_switch
     out = []
     for r in conn.execute("SELECT * FROM pair_funds WHERE status='open'"):
         e = conn.execute("SELECT date, equity_usd, switches FROM pair_fund_equity "
                          "WHERE name=? ORDER BY date DESC LIMIT 1", (r["name"],)).fetchone()
         if not e:
             continue
-        w = pf.load_pair(conn, r["bull"], r["bear"], r["signal"], r["started_on"], e["date"])
-        warm = pf.load_pair(conn, r["bull"], r["bear"], r["signal"], "2005-01-01", e["date"])
-        fn, _ = METHODS[r["method"]]
-        sig = fn(warm["close_XLE"], r["param"]).reindex(w.index)
+        w, cash = pf.frame(conn, r, r["started_on"], e["date"]), r["bear"] == pf.CASH
+        sig = pf.bullish(r, pf.frame(conn, r, pf.WARM, e["date"])).reindex(w.index)
         cap = float(r["capital_usd"])
-        g = run_switch(w, sig, _NoCost(), capital=cap, min_hold=int(r["min_hold"]))
-        n = run_switch(w, sig, cm, capital=cap, min_hold=int(r["min_hold"]))
+        g = run_switch(w, sig, _NoCost(), capital=cap, min_hold=int(r["min_hold"]), cash=cash)
+        n = run_switch(w, sig, cm, capital=cap, min_hold=int(r["min_hold"]), cash=cash)
         gross = float(g["final"]) - cap
         switch_costs = float(g["final"]) - float(n["final"])   # what the engine charged
         # The opening buy and the eventual exit of the current holding: one
         # round trip on today's equity. ETFs this liquid carry the same
         # dollar-volume assumption the engine uses for a switch.
-        open_cost = float(cm.round_trip(float(g["final"]), dollar_volume=20_000_000))
+        # A cash fund owes one side for each end it has in the ETF: bought on its first day, held today.
+        sides = int(bool(sig.iloc[0])) + int(g["held"] == "ERX") if cash else 2
+        open_cost = float(cm.round_trip(float(g["final"]), dollar_volume=20_000_000)) * sides / 2
         out.append(_row(
             as_of=e["date"], fund_kind="pair", fund_id=r["name"], label=r["label"],
             capital_usd=cap, gross_usd=gross, costs_realized=switch_costs,
             costs_open=open_cost, equity_original=float(e["equity_usd"]),
-            open_positions=1, closed_trades=int(e["switches"]), cost_basis="modeled"))
+            open_positions=int(not cash or g["held"] == "ERX"), closed_trades=int(e["switches"]), cost_basis="modeled"))
     return out
 
 

@@ -28,6 +28,9 @@ drifts from what the rules actually produce, with nothing to compare against.
 Replaying is idempotent by construction: run it five times, get the same answer.
 The series are a few thousand bars, so it costs nothing worth saving.
 
+A fund whose `bear` is CASH holds its ETF or nothing (the metals, metals.py). `also` names a second ETF whose own signal
+must agree before it holds anything.
+
 Usage:
     python pair_funds.py --search        # best method per pair, no writes
     python pair_funds.py --open          # create the funds from that search
@@ -60,6 +63,8 @@ FUNDS = [
 
 SEARCH_WIN = ("2010-01-01", "2019-12-31")
 START = "2026-09-15"   # funds open at the latest complete bar, not in the past
+WARM = "2005-01-01"    # the signal is warmed on history from here
+CASH = "-"             # never a ticker (CASH was one): slot_trader buys nothing for it
 
 
 def init(conn) -> None:
@@ -76,9 +81,12 @@ def init(conn) -> None:
             capital_usd REAL NOT NULL,
             started_on  TEXT NOT NULL,
             status      TEXT NOT NULL DEFAULT 'open',
-            search_note TEXT
+            search_note TEXT,
+            also        TEXT
         ) STRICT
     """)
+    if "also" not in {r[1] for r in conn.execute("PRAGMA table_info(pair_funds)")}:
+        conn.execute("ALTER TABLE pair_funds ADD COLUMN also TEXT")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS pair_fund_equity (
             name       TEXT NOT NULL,
@@ -126,6 +134,25 @@ def open_funds(conn, cfg, capital: float = 100.0) -> None:
     log.info(f"opened {len(found)} pair funds at ${capital:.2f} each, from {START}")
 
 
+def frame(conn, r, start, end):
+    """load_pair for one fund. For a cash fund the second leg is a flat 1.0 and `close_also` the closes that must agree;
+    sessions either ETF has no bar on are left out, so a late one is caught as stale by next_leg."""
+    if r["bear"] != CASH:
+        return load_pair(conn, r["bull"], r["bear"], r["signal"], start, end)
+    w = load_pair(conn, r["bull"], r["also"] or r["bull"], r["signal"], start, end)
+    if not w.empty:
+        w["close_also"] = w["close_ERY"]
+        w["open_ERY"] = w["close_ERY"] = 1.0
+    return w
+
+
+def bullish(r, w):
+    """The fund's signal on every session of its frame."""
+    fn, _ = METHODS[r["method"]]
+    sig = fn(w["close_XLE"], r["param"])
+    return sig & fn(w["close_also"], r["param"]) if r["bear"] == CASH and r["also"] else sig
+
+
 def replay(conn, cfg, r, latest: str | None = None) -> dict | None:
     """
     The fund's whole curve from started_on, with the signal warmed on history
@@ -135,16 +162,14 @@ def replay(conn, cfg, r, latest: str | None = None) -> dict | None:
     """
     cm = costs_mod.CostModel(cfg)
     latest = latest or conn.execute("SELECT MAX(date) FROM prices").fetchone()[0]
-    w = load_pair(conn, r["bull"], r["bear"], r["signal"], r["started_on"], latest)
+    w = frame(conn, r, r["started_on"], latest)
     if w.empty or len(w) < 2:
         return None
-    fn, _ = METHODS[r["method"]]
     # The signal needs history from BEFORE the fund opened, or its first
     # weeks are scored on a half-formed moving average. Loaded long, sliced
     # short: the curve still starts at started_on.
-    warm = load_pair(conn, r["bull"], r["bear"], r["signal"], "2005-01-01", latest)
-    sig = fn(warm["close_XLE"], r["param"]).reindex(w.index)
-    res = run_switch(w, sig, cm, capital=float(r["capital_usd"]), min_hold=int(r["min_hold"]))
+    sig = bullish(r, frame(conn, r, WARM, latest)).reindex(w.index)
+    res = run_switch(w, sig, cm, capital=float(r["capital_usd"]), min_hold=int(r["min_hold"]), cash=r["bear"] == CASH)
     return {**res, "signal": sig, "as_of": str(w.index[-1])}
 
 
@@ -166,10 +191,10 @@ def next_leg(conn, cfg, name: str) -> dict | None:
     if res is None and str(r["started_on"])[:10] == str(latest)[:10]:
         # Opened at the newest close: one bar, no curve yet. The replay's first move is to buy the leg that close's
         # signal picks at the next open, so the slot buys it too, the same day the fund does.
-        w = load_pair(conn, r["bull"], r["bear"], r["signal"], "2005-01-01", latest)
+        w = frame(conn, r, WARM, latest)
         if w.empty or str(w.index[-1])[:10] != str(latest)[:10]:
             return None
-        sig = METHODS[r["method"]][0](w["close_XLE"], r["param"])
+        sig = bullish(r, w)
         if sig.isna().iloc[-1]:
             return None
         return {"leg": r["bull"] if bool(sig.iloc[-1]) else r["bear"], "held": None, "bull": r["bull"],
@@ -219,8 +244,12 @@ def step(conn, cfg) -> None:
                       int(res["n_switches"])))
         pct = (res["final"] / float(r["capital_usd"]) - 1) * 100
         log.info(f"  {r['label']:<20}${res['final']:>7.2f}  {pct:+6.2f}%  "
-                 f"holding {held}  switches {res['n_switches']}")
+                 f"holding {_name(held)}  switches {res['n_switches']}")
     conn.commit()
+
+
+def _name(held) -> str:
+    return "cash" if held == CASH else str(held)
 
 
 def rows(conn) -> list:
@@ -239,7 +268,7 @@ def render(conn) -> str:
     rs = rows(conn)
     if not rs:
         return "PAIR FUNDS  none open"
-    L = [f"PAIR FUNDS  ({len(rs)} open, bull/bear ETF switching, simulated)"]
+    L = [f"PAIR FUNDS  ({len(rs)} open, two ETFs or one ETF and cash, simulated)"]
     for r in rs:
         cap = float(r["capital_usd"])
         eq = r["equity_usd"]
@@ -248,7 +277,7 @@ def render(conn) -> str:
             continue
         pct = (eq / cap - 1) * 100
         L.append(f"    {r['label']:<20}{pct:>+7.2f}%  ${eq:>7.2f}  "
-                 f"holding {r['held']}  {r['method']}({r['param']})")
+                 f"holding {_name(r['held'])}  {r['method']}({r['param']})")
     return "\n".join(L)
 
 

@@ -240,7 +240,7 @@ def candidates(conn, cfg) -> list:
     for slot, key, ver in todo:
         if key not in {s["key"] for s in out} and not key.startswith("intraday:"):
             out.append(sb.sleeve(conn, slot, key, ver))
-    return [s for s in out if s["kind"] != "unsupported"]
+    return [s for s in out if s["kind"] != "unsupported" and not s.get("metal")]          # stock indexes are no second market for gold
 
 
 def run(conn, cfg, items: list, experiment: str | None = None) -> list:

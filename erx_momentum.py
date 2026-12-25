@@ -103,26 +103,46 @@ def m_macd_sign(px: pd.Series, n: int) -> pd.Series:
     return fast > slow
 
 
+def _month_ends(up: pd.Series) -> pd.Series:
+    """The state at each month-end close, held until the next one; False until the first known (`up` NaN: unknown, keep
+    the last). A session is a month-end when the next trading session is in a new month (trading_calendar for the newest
+    bar), so a mid-month latest bar never decides."""
+    import trading_calendar as tc
+    idx = [str(d)[:10] for d in up.index]
+    nxt = idx[1:] + [str(tc.next_session(idx[-1]))[:10] if idx else ""]
+    out, cur = [], False
+    for d, n_d, u in zip(idx, nxt, up):
+        if n_d[:7] != d[:7] and not np.isnan(u):
+            cur = bool(u)
+        out.append(cur)
+    return pd.Series(out, index=up.index, dtype=bool)
+
+
+def m_mom_month(px: pd.Series, n: int) -> pd.Series:
+    """Up over n sessions, read at month-ends (Moskowitz, Ooi & Pedersen 2012; docs/METALS_PLAN.md)."""
+    r = px.pct_change(n)
+    return _month_ends((r > 0).astype(float).where(r.notna()))
+
+
+def m_sma_month(px: pd.Series, n: int) -> pd.Series:
+    """Above its n-session average, read at month-ends."""
+    m = px.rolling(n).mean()
+    return _month_ends((px > m).astype(float).where(m.notna()))
+
+
 def m_ghm_state(px: pd.Series, n: int = 252, fast: int = 21) -> pd.Series:
     """Goulding, Harvey & Mazzoleni (2023), "Momentum Turning Points" (JFE 149), the rule that passed the registered
     nasdaq_turning_points_v1 (owner chose it 2026-12-10): at each MONTH-END close, bearish only when both the slow
     (n-session) and the fast (21-session) returns are at or below zero (a Bear); Bull, Correction and Rebound are
-    bullish. The state holds until the next month-end. A session is a month-end when the next trading session is in a
-    new month (trading_calendar for the newest bar), so a mid-month latest bar never decides."""
-    import trading_calendar as tc
+    bullish. The state holds until the next month-end (_month_ends)."""
     slow_r, fast_r = px.pct_change(n), px.pct_change(fast)
-    idx = [str(d)[:10] for d in px.index]
-    nxt = idx[1:] + [str(tc.next_session(idx[-1]))[:10] if idx else ""]
-    out, cur = [], None
-    for d, n_d, a, b in zip(idx, nxt, slow_r, fast_r):
-        if n_d[:7] != d[:7] and not (np.isnan(a) or np.isnan(b)):
-            cur = not (a <= 0 and b <= 0)
-        out.append(cur)
-    return pd.Series(out, index=px.index, dtype=object).astype(float).fillna(np.nan) > 0.5
+    return _month_ends((~((slow_r <= 0) & (fast_r <= 0))).astype(float).where(slow_r.notna() & fast_r.notna()))
 
 
 METHODS = {
     "ghm_state": (m_ghm_state, (252,)),
+    "mom_month": (m_mom_month, ()),          # no settings here: the search never picks the metals rules (metals.py)
+    "sma_month": (m_sma_month, ()),
     "sma_cross": (m_sma_cross, (10, 20, 50, 100, 150, 200)),
     "roc":       (m_roc,       (5, 10, 20, 40, 60, 120)),
     "dual_sma":  (m_dual_sma,  (5, 10, 20, 30, 50)),
@@ -132,7 +152,7 @@ METHODS = {
 
 
 def run_switch(wide: pd.DataFrame, bullish: pd.Series, cost_model,
-               capital: float = 100.0, min_hold: int = 1) -> dict:
+               capital: float = 100.0, min_hold: int = 1, cash: bool = False) -> dict:
     """
     Simulate the switch. Fully invested in exactly one of ERX/ERY at all times.
 
@@ -140,6 +160,7 @@ def run_switch(wide: pd.DataFrame, bullish: pd.Series, cost_model,
     held over day t was decided by day t-1's data. `min_hold` suppresses
     whipsaw by refusing to flip more often than every N sessions — turnover is
     what kills a leveraged pair, so it is a real parameter, not a nicety.
+    `cash`: ERY is cash (its prices are 1), so a switch trades one side, not two.
     """
     sig = bullish.reindex(wide.index).ffill()
     if sig.isna().all():
@@ -166,8 +187,8 @@ def run_switch(wide: pd.DataFrame, bullish: pd.Series, cost_model,
                 # One round trip's worth of friction per switch: sell one leg,
                 # buy the other. Spread is estimated from these ETFs' liquidity,
                 # which is high — but 2x funds still cost more than plain ones.
-                equity -= cost_model.round_trip(equity, dollar_volume=20_000_000,
-                                                shares=shares)
+                sold = 0.0 if cash and held == "ERY" else shares
+                equity -= cost_model.round_trip(equity, dollar_volume=20_000_000, shares=sold) * (0.5 if cash else 1.0)
                 switches += 1
             px = o_erx[i] if target == "ERX" else o_ery[i]
             if px <= 0:

@@ -256,23 +256,32 @@ def merge(ms: list) -> dict:
 
 
 # --- adapter 2: the timing rule (Nasdaq GHM) --------------------------------------------------------------------------
-def pair_data(conn, cfg, name: str = "nasdaq_ghm", start: str = "2007-07-01", etf: str | None = None) -> dict:
-    """`etf`: the same rule and settings on another ETF (second_market.py)."""
+def pair_data(conn, cfg, name: str = "nasdaq_ghm", start: str = "2007-07-01", etf: str | None = None,
+              end: str | None = None) -> dict:
+    """`etf`: the same rule and settings on another ETF (second_market.py). Nothing after `end` is loaded."""
+    import pair_funds as pf
     from erx_momentum import METHODS
-    from pair_momentum import load_pair
     from risk_sweep import GHMCASH_STOP
     f = dict(conn.execute("SELECT * FROM pair_funds WHERE name=?", (name,)).fetchone())
     if etf:
         f |= {"signal": etf, "bull": etf, "bear": etf}
     latest = conn.execute("SELECT MAX(date) FROM prices WHERE ticker=?", (f["signal"],)).fetchone()[0]
-    w = load_pair(conn, f["bull"], f["bear"], f["signal"], "2005-01-01", latest)
+    w = pf.frame(conn, f, pf.WARM, min(end or latest, latest))
     a = pd.read_sql_query("SELECT date, atr_14 FROM features WHERE ticker=?", conn, params=(f["bull"],))
     atr = a.assign(date=a["date"].astype(str).str[:10]).set_index("date")["atr_14"]
     if f["bull"] != f["signal"]:
         raise ValueError(f"{name}: the timing adapter covers a rule on the ETF it holds")
+    rule, looks = METHODS[f["method"]][0], {"slow lookback": f["param"], "fast lookback": 21}
+    if f["method"] != "ghm_state":
+        looks = {"lookback": f["param"]}
+    if f["bear"] == pf.CASH:
+        start = max(start, str(w.index[f["param"]])[:10])                    # a fund younger than its lookback starts when it is full
+    if f["bear"] == pf.CASH and f["also"]:
+        one, second = rule, w["close_also"].set_axis(pd.to_datetime(w.index))
+        rule = lambda px, *a: one(px, *a) & one(second, *a)                                                           # noqa: E731
     return {"dates": pd.to_datetime(w.index), "open": w["open_ERX"].to_numpy(float), "close": w["close_ERX"].to_numpy(float),
             "atr": atr.reindex([str(d)[:10] for d in w.index]).to_numpy(float), "start": start, "ticker": f["bull"],
-            "rule": METHODS[f["method"]][0], "lookbacks": {"slow lookback": f["param"], "fast lookback": 21},
+            "rule": rule, "lookbacks": looks,
             "stop": GHMCASH_STOP, "cooldown": int((cfg.get("slots") or {}).get("reentry_cooldown_sessions") or 0)}
 
 
@@ -540,7 +549,15 @@ def sleeve(conn, slot: str, key: str, version) -> dict:
     latest = conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
     s = {"key": key, "version": int(version or 1), "slot": slot, "genome": None, "start": START, "end": latest}
     if key.startswith("pair:"):
-        return s | {"kind": "timing", "start": "2007-07-01"}
+        import pair_funds as pf
+        s |= {"kind": "timing", "start": "2007-07-01"}
+        pf.init(conn)
+        f = conn.execute("SELECT bear FROM pair_funds WHERE name=?", (key.split(":", 1)[1],)).fetchone()
+        if f and f[0] == pf.CASH:                                        # a metal or cash (metals.py)
+            init(conn)
+            looked = conn.execute("SELECT 1 FROM stress_battery WHERE strategy_key=? AND window_end>=?", (key, SEALED)).fetchone()
+            s |= {"metal": True, "end": latest if looked else "2022-12-31"}      # only metals.py --look spends the look at 2023+
+        return s
     raw = conn.execute("SELECT strategy FROM paper_runs WHERE run_id=?", (key.split(":", 1)[-1],)).fetchone()
     try:
         g = json.loads(raw[0]) if raw else so.genome(conn, key, s["version"])
@@ -603,7 +620,8 @@ def measure(conn, cfg, items: list) -> dict:
     for s in items:
         rng = np.random.default_rng(SEED)
         if s["kind"] == "timing":
-            out[s["key"]] = measure_timing(pair_data(conn, cfg, s["key"].split(":", 1)[1], s["start"]), costs.CostModel(cfg), rng)
+            out[s["key"]] = measure_timing(pair_data(conn, cfg, s["key"].split(":", 1)[1], s["start"], end=s["end"]),
+                                           costs.CostModel(cfg), rng)
         elif s["kind"] == "basket":
             df = cv._load_panel(conn, cfg, "2005-12-01", s["end"])
             out[s["key"]] = measure_basket(conn, cfg, df, cv.RESEARCH_SCREENS["published_four"], cv.PUB_ARGS, s["start"],

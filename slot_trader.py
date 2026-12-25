@@ -579,6 +579,8 @@ def _pair_signals(conn, cfg, g: dict) -> tuple:
     nl = pair_funds.next_leg(conn, cfg, g["pair"])
     if not nl:
         return pd.DataFrame({"ticker": []}), set()
+    if nl["leg"] == pair_funds.CASH:                         # a metal-or-cash fund (metals.py) out of its metal
+        return pd.DataFrame({"ticker": []}), {nl["bull"]}
     if nl["leg"] == nl["bear"] and g["pair"] in (((cfg or {}).get("slots") or {}).get("pair_cash_when_down") or []):
         # ghm_cash_v1 PASS (owner 2026-12-23): in the down state the slot holds cash, not the inverse ETF; both legs
         # are exits, so a held bull leg is sold and nothing is bought.

@@ -82,9 +82,10 @@ def _paper_spec(run: dict) -> dict:
 
 def _pair_spec(f: dict) -> dict:
     return {"family": "pair_switching", "kind": "etf_pair",
-            "entry_rule": f"hold whichever of {f['bull']}/{f['bear']} is rising",
+            "entry_rule": f"hold {f['bull']} while its rule says up, else cash" if f["bear"] == "-" else
+                          f"hold whichever of {f['bull']}/{f['bear']} is rising",
             "exit_rule": f"switch when {f['signal']} flips",
-            "universe": [f["bull"], f["bear"]],
+            "universe": [t for t in (f["bull"], f["bear"]) if t != "-"],
             "holding_period": {"min_hold": f["min_hold"]},
             "parameters": {"signal": f["signal"], "method": f["method"],
                            "param": f["param"], "min_hold": f["min_hold"]}}
