@@ -1,0 +1,97 @@
+# Stage AP1: does each part of the system use the outside data (Stage AO)? One verdict for every module, script, config
+# block and document; tests/regression/test_data_use.py fails when a new one has none. `data_use.py --write` makes the
+# readable table, docs/DATA_USE.md. A nightly stage or a cron line has the verdict of the script it runs.
+#   uses     reads the new data now
+#   connect  is to read it: `step` says in which step of docs/EXTERNAL_DATA.md, `what` says what
+#   rerun    computes a result from inputs that may change: its code stays, its conclusion is redone in Stage AQ
+#   no       does not need it: `why`
+files:
+  - {verdict: uses, why: "loads, stores or serves it", files: [external_data.py, external_sources.py, publisher_rates.py, data_use.py, data_dictionary.py]}
+  - {verdict: uses, why: "can read its series from the publishers instead of FRED (regimes.series_from, off)", files: [regimes.py, market_regime.py]}
+  - {verdict: uses, why: "runs the nightly load, [11c]", files: [daily.sh]}
+
+  - {verdict: connect, step: AP4, what: "watch each new table against its source's own calendar", files: [freshness.py]}
+  - {verdict: connect, step: AP4, what: "count rows, gaps and first dates of the new tables", files: [integrity_report.py]}
+  - {verdict: connect, step: AO6, what: "back up the new tables, once the repository is private", files: [backup.py]}
+  - {verdict: connect, step: AP3, what: "attach new point-in-time columns to a (ticker, date) frame, as it does fundamentals", files: [storage.py]}
+  - {verdict: connect, step: AP3, what: "know the new columns, so a rule can name them", files: [genome.py]}
+  - {verdict: connect, step: AP5, what: "compare tiingo and stooq closes with `prices`", files: [dataset_compare.py]}
+  - {verdict: connect, step: AP6, what: "Finnhub's dates and estimates beside EPS against a year earlier", files: [sue_features.py]}
+  - {verdict: connect, step: AP6, what: "going-concern and weakness mentions as evidence of how a company ended", files: [dead_evidence.py]}
+  - {verdict: connect, step: AP6, what: "13F holders and filing phrases as inputs with a look-ahead check", files: [composite.py]}
+  - {verdict: connect, step: AP6, what: "families on 13F holders and filing phrases, registered first (no new candidates before the owner lifts market review #8)", files: [strategy_factory.py]}
+  - {verdict: connect, step: AP7, what: "readings of futures positions, macro and market odds, in shadow", files: [regime_map.py]}
+  - {verdict: connect, step: AP8, what: "Kraken closes as a second opinion on Coinbase", files: [crypto_data.py]}
+  - {verdict: connect, step: AP9, what: "a panel with each source's last load", files: [control_center.py, control_center_extra.py]}
+
+  - verdict: rerun
+    why: "a test or a study: rerun or reproduced in Stage AQ (docs/RETEST_LIST.md)"
+    files: [alpha101_run.py, alpha_bench.py, analog.py, audit_forward.py, audit_pipeline.py, audit_selection.py, baselines.py, benchmark.py,
+            bias_benchmark.py, bias_exposure.py, buffett.py, capital_gate.py, consensus.py, control.py, conviction.py, conviction_walkforward.py,
+            crypto_backtest.py, crypto_benchmark.py, crypto_grid.py, degradation.py, earnings_study.py, edgar_events.py, erx_momentum.py,
+            evaluate_holdout.py, evolve.py, exit_sweep.py, experiments/seed_free_search/run.py, forward_stats.py, funnel.py, holdout.py,
+            hypothesis_scorecard.py, intraday_replay.py, intraday_sim.py, kalman_pair.py, market_checks.py, model_calibration.py, options_lab.py,
+            options_rules.py, overlap_t.py, pair_momentum.py, paired_etf.py, pead.py, phase6_report.py, pm_maker.py, predict_service.py,
+            promote.py, prospective_eval.py, published_library.py, published_signals.py, random_control.py, regime_filter.py, rescore.py,
+            reward.py, risk_sweep.py, robustness.py, rotation.py, second_market.py, shortlist.py, signal_decay.py, simulator.py, stop_sweep.py,
+            strategy_diversity.py, stress_battery.py, survivorship_backtest.py, timing_shadow.py, train_model.py, twin_test.py, universe_validate.py,
+            validate_v5.py, value_score.py, walk_forward.py, backtest.py, synthetic_fundamentals.py, synthetic_volume.py, distress_donors.py,
+            universe_synthetic.py, universe_synthetic_v5.py, universe_cohorts.py]
+  - verdict: 'no'
+    why: "decides or places real trades: reads the new data only through a strategy that passed Stage AQ, on the owner's word"
+    files: [slot_trader.py, slots.py, ranking.py, profit_rotation.py, stress_gate.py, execution.py, signals.py, risk_engine.py, account_rules.py,
+            drawdown_tiers.py, killswitch.py, stop_plans.py, stop_loss.py, broker.py, robinhood_live.py, robinhood_mcp.py, quotes.py, books.py,
+            intraday.py, intraday_manager.py, intraday_momentum.py, intraday_runner.py, intraday_set.py, intraday_stops.py, intraday_twin.py,
+            crypto_broker.py, crypto_live.py, crypto_slot_trader.py, crypto_orders.py, options_live.py, position_tracking.py, orders.py,
+            allocator.py, trading_calendar.py]
+  - verdict: 'no'
+    why: "steps paper funds by their own fixed rules: new inputs would change the record they are judged on"
+    files: [paper_trading.py, paper_all.py, pair_funds.py, value_fund.py, rotation_funds.py, claude_fund.py, crypto_fund.py, crypto_trend.py,
+            crypto_trend_fund.py, lab_survivors.py, stop_adopt.py, restate_paper.py, daily_picks.py]
+  - verdict: 'no'
+    why: "loads or prepares another source, which stays as it is"
+    files: [backfill.py, data_pull.py, data_providers.py, universe.py, features.py, build_features.py, sec_fundamentals.py, edgar_financials.py,
+            edgar_form4.py, edgar_registry.py, insider.py, congress_trades.py, short_volume.py, minute_bars.py, options_data.py, market_caps.py,
+            fix_ticker_map.py, pit_backfill.py, pit_facts.py, pit_universe.py, fundamental_features.py, value_metrics.py, statements.py,
+            industry.py, delistings.py, reconstruct_universe.py, finance_database.py, finsaber.py, finsaber_pkl.py, as_traded.py, item5.py,
+            item5_anchors.py, universe_layer_a.py, universe_loader.py, truth_set.py, crypto_costs.py, alpha101.py, valuation.py, intrinsic.py]
+  - verdict: 'no'
+    why: "keeps records of strategies, evidence or money, whatever data a strategy read"
+    files: [accounting.py, ancestry.py, experiment_registry.py, experiments.py, multiple_testing.py, league.py, leagues.py, ledger.py, ledger_check.py,
+            journal.py, scoreboard.py, strategy_library.py, strategy_objects.py, strategy_health.py, signal_activity.py, hold_period.py,
+            migrate_league.py, live_attribution.py, live_feedback.py, live_pnl.py, profit_report.py, eligibility.py, search_gate.py,
+            stop_conditions.py, research_integrity.py, compute_priority.py, acceptance.py, seeds.py, costs.py]
+  - verdict: 'no'
+    why: "queues, writes or translates ideas; a new input reaches it through strategy_factory.py"
+    files: [discovery.py, factory.py, factory_pipeline.py, factory_report.py, factory_families_l.py, factory_families_o.py, factory_families_p.py,
+            factory_families_q.py, factory_families_s.py, knowledge_extract.py, knowledge_factory.py, knowledge_library.py, knowledge_pages.py,
+            library_bridge.py, research_queue.py]
+  - verdict: 'no'
+    why: "messages, pages, services or tools around the system"
+    files: [notify.py, pnl_report.py, telegram_bot.py, timefmt.py, monitor.py, build_dashboard.py, fund_report.py, changelog.py, outage_check.py,
+            runtime.py, orchestrator.py, ado_task.py, ado_ship.sh, llm/__init__.py, llm/provider.py, run_bounded.sh, run_tests.sh, services.sh,
+            lab_loop.sh, lab_watchdog.sh, retest_list.py]
+  - {verdict: 'no', why: "retired 2026-09-24; kept so an old import fails with the reason", files: [allocation.py, live_pipeline.py, promotion_policy.py, roster.py]}
+
+config:
+  - {verdict: uses, why: "what to load; where the regime series come from", keys: [external_data, regimes]}
+  - {verdict: connect, step: AP4, what: "limits for the new tables", keys: [freshness]}
+  - {verdict: 'no', why: "settings of parts whose own verdict is above", keys: [compute, universe, data, costs, benchmark, lab, stress, survivorship,
+      features_build, backfill, labeling, model, risk, database, llm, scoresheet, conviction, ado, search, league, factory, leagues, league_families,
+      capital, slots, pnl_report, profit_rotation, stress_gate, market_caps, baselines, regime_filter, paper, ranking, intraday, intraday_twin,
+      universe_reconstruction, options]}
+
+docs:
+  - {verdict: uses, why: "describes it", files: [EXTERNAL_DATA.md, DATA_USE.md, RETEST_LIST.md, ROADMAP_INTEGRATION.md, REFERENCE.md, HISTORY.md, CLAUDE.md, README.md]}
+  - {verdict: connect, step: AO5, what: "regenerate from the server's database after the backfill", files: [DATA_DICTIONARY.md]}
+  - {verdict: connect, step: AP2, what: "name the publishers, after the switch", files: [MARKET_REGIME_PLAN.md]}
+  - {verdict: connect, step: AQ5, what: "correct every result that moved", files: [FINDINGS.md]}
+  - {verdict: 'no', why: "a specification, a plan or a dated record: kept as written", files: [ARCHITECTURE.md, BACKLOG.md, CHANGELOG.md, GIT_WORKFLOW.md, PROJECT_STATUS.md, ADDENDUM_A_AUTONOMOUS_5_SLOT.md, ADDENDUM_B_FINAL_BUILD_DIRECTIVE.md,
+      ADDENDUM_C_SYNTHETIC_DELISTING.md, ADDENDUM_D_LIVE_GROWTH.md, ADDENDUM_E_KNOWLEDGE_FACTORY.md, ADDENDUM_E_REVISION_2.md, ADDENDUM_F_PROFITABILITY_AUDIT.md,
+      ADDENDUM_G_INTRADAY_MOMENTUM_RUNNER.md, ADDENDUM_H_ALPHA_RESEARCH_ENGINE.md, ADO.md, ALPHA101_PLAN.md, AUDIT_2026-11-18.md, AUDIT_A6_FAMILY_VERDICTS.md,
+      AUDIT_BC_FINDINGS.md, AUDIT_D_FINDINGS.md, AUDIT_F_FINAL_REPORT.md, CODE_REVIEW.md, EXPERIMENT_PROTOCOL.md, FUNDING_RULE.md, IDEAS_LOG.md,
+      INTRADAY_RUNNER_PLAN.md, INTRADAY_RUNNER_REVIEW_1.md, MARKET_REVIEW_2026-12-23.md, NOTIFICATIONS_PLAN.md, OVERLAP_T_PLAN.md, PHASE12_CRYPTO_FUND.md,
+      PHASE13_ARCHITECTURE_MAP.md, PHASE13_STRATEGY_FACTORY.md, PHASE6_RESEARCH_INTEGRITY.md, PHASES_7_11_STRATEGY_LEAGUE.md, PM_MAKER_PLAN.md,
+      RESEARCH_METHODOLOGY.md, REVIEW_DRAWDOWN_15PCT_2026-11-07.md, ROADMAP.md, ROBINHOOD_AGENTIC.md, SECOND_MARKET_PLAN.md, STAGE_AD_PROFITABILITY_PLAN.md,
+      STAGE_M_RESEARCH.md, STAGE_T_DIAGNOSTIC_FUNNEL.md, STAGE_T_FINDINGS_2026-09-27.md, STRATEGY_LAB.md, STRESS_BATTERY_PLAN.md, TEAM_REVIEW_2026-12-16.md,
+      VALIDATION_FIREWALL.md]}

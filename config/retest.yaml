@@ -1,0 +1,123 @@
+# Stage AQ1: every past test, report and finding, what it said, what it read, and how it is redone. retest_list.py checks
+# that none is missing (registry, reports/, docs/FINDINGS.md) and writes docs/RETEST_LIST.md.
+#
+# reads: prices | fundamentals | dead (the synthetic dead companies) | options | minute | crypto | paper (the forward
+#        record) | live (the real account) | fred | market (Polymarket) | none (code or method, no market data)
+# how:   redo     the same rule and pass mark again, as a new registered version when an input changed, else a reproduction
+#        look     it used the one look at 2023 on: may be reproduced to check the code, never counted as new evidence
+#        running  not finished: it ends by its own rule and is not restarted
+#        record   describes a day or a period of the real or paper account: history, nothing to redo
+#        fixed    a defect found and repaired: check the repair is still in place (the test named, or the code)
+changes:            # inputs that already changed after a test ran; `reads` decides which tests each one touches
+  prices: {date: "2026-12-17", what: "split repair (P1.4)"}
+  fundamentals: {date: "2026-12-23", what: "rebuilt: F-score seeded with the prior filing, year-to-date cash flow annualised"}
+planned:            # inputs Stages AO and AP will change
+  fred: "the publishers replace FRED (AP2)"
+  dead: "only if filing phrases are added to the evidence of how companies died and the generator is rebuilt (AP6)"
+
+experiments:
+  seed_free_search: {said: "partly refuted: seeds do not narrow the search, they plant shapes without support", reads: [prices], how: redo, note: "search is frozen: needs the owner to lift it"}
+  value_score: {said: "registered, never run", reads: [fundamentals, prices], how: redo, note: "first run, not a retest"}
+  stop_width: {said: "refuted: tight stops do not beat wide ones, for any entry rule", reads: [prices], how: redo}
+  exit_rules: {said: "early profit-taking lowers net per trade; two cells adopted", reads: [prices, fundamentals], how: redo}
+  crypto_trend_grid: {said: "36 of 36 positive, registered after the fact, buy-and-hold beat every cell", reads: [crypto], how: redo}
+  twin_test_v5: {said: "failures fail, buyouts pass (four versions; v5c passed after five settings)", reads: [prices, dead], how: redo}
+  twin_test_anchors: {said: "price anchors brought neither failures nor buyouts closer", reads: [prices, dead], how: redo}
+  forward_families_prospective: {said: "0 of 8 families pass", reads: [paper, prices], how: redo, note: "a forward test: a new one starts from its own date; the old result stays"}
+  analog_vs_baseline_2026_10: {said: "similarity does not pick better stocks", reads: [prices, fundamentals, dead], how: look, note: "its test window was 2023 on"}
+  intraday_runner_v0_prospective: {said: "not finished; negative so far", reads: [minute], how: running}
+  alpha_bench_v1: {said: "0 of 12 published signals validated, 8 replicated", reads: [prices, fundamentals], how: redo, note: "13F and filing phrases would be a separate experiment"}
+  classifier_timing_dial_v1: {said: "pass on one look: correlation +0.36, t 6.4", reads: [prices], how: look}
+  market_timing_dial_shadow_v1: {said: "not finished (about April 2027)", reads: [prices], how: running}
+  earnings_skip_v1: {said: "fail: the skipped trades did better", reads: [prices, fundamentals, dead], how: redo}
+  stop_width_slots_v1: {said: "6x ATR beats the current stop for most slot strategies", reads: [prices, fundamentals, dead], how: redo}
+  crypto_swing_v1: {said: "fail: 0 of 18 rules pay Robinhood's spread", reads: [crypto], how: redo}
+  options_liquid_v1: {said: "fail: no strategy passes with tight gaps", reads: [options, prices], how: redo}
+  earnings_itm_call_v1: {said: "fail: beats are predictable but priced in", reads: [options, fundamentals, prices], how: redo, note: "Finnhub estimates would be a separate, forward-only experiment"}
+  pair_stop_study_v1: {said: "Nasdaq: none; Energy: trailing 8x, and the rule lost about 28% a year from 2020", reads: [prices], how: redo}
+  nasdaq_turning_points_v1: {said: "the GHM state rule passes (slot 1)", reads: [prices], how: redo}
+  slot_stops_v1: {said: "no tighter stop passes", reads: [prices, fundamentals, dead], how: redo}
+  slot_stops_wide_v1: {said: "10x ATR for the Nasdaq slot; none for the others", reads: [prices, fundamentals, dead], how: redo}
+  option_momentum_v2: {said: "fail", reads: [options, prices], how: redo}
+  sealed_holders_v1: {said: "0 of 5 holders pass on 2023 on", reads: [prices, fundamentals], how: look}
+  ghm_cash_v1: {said: "pass: cash instead of PSQ in the down state (slot 1)", reads: [prices], how: redo}
+  published_basket_v1: {said: "v1 fail (defective), v2 and v3 pass (slot 3)", reads: [prices, fundamentals], how: redo, note: "2010-2022 only: 2023 on was its one look"}
+  entry_time_v1: {said: "pass: buys wait until 10:00 ET", reads: [live, minute], how: redo}
+  funding_rule_v1: {said: "not finished: 60 sessions from 2026-12-24", reads: [live], how: running}
+  regime_map_v1: {said: "6 of 16 strategies have a regime preference", reads: [prices, fundamentals, fred], how: redo, note: "first after the real-money tests: its readings change source, and credit may drop out"}
+  options_rules_v1: {said: "0 of 9 rules of thumb pass", reads: [options, prices], how: redo}
+  stress_battery_v1: {said: "slot 3 passes; slots 1, 2 and 5 fail", reads: [prices, fundamentals, dead], how: redo}
+  published_shortlist_v1: {said: "13 of 19 pass the battery, 10 frozen", reads: [prices, fundamentals, dead], how: redo, note: "the frozen ten stay frozen; their paper record goes on"}
+  overlap_t_v1: {said: "counting each entry date as separate evidence lets up to 32% of skill-less funds through", reads: [prices], how: redo}
+  second_market_v1: {said: "12 of 18 hold; slots 1, 2 and 5 do not", reads: [prices, fundamentals, dead], how: redo}
+  alpha101_v1: {said: "0 of 50 pass", reads: [prices, dead], how: redo}
+  alpha101_real_v1: {said: "0 of 50 make money on real companies only", reads: [prices], how: redo}
+  pm_maker_v1: {said: "not finished: the rounds were still being read on 2026-12-25", reads: [market], how: running, note: "Kalshi and Polymarket snapshots start the first night: no history to add"}
+
+reports:
+  alpha101_2026-12-25.md: alpha101_v1
+  alpha101_real_2026-12-25.md: alpha101_real_v1
+  alpha_bench_2026-10-20.md: [alpha_bench_v1, classifier_timing_dial_v1]
+  crypto_swing_2026-10-21.md: crypto_swing_v1
+  earnings_call_2026-10-22.md: earnings_itm_call_v1
+  experience_experiment_2026-10-13.md: analog_vs_baseline_2026_10
+  ghm_cash_2026-12-17.md: ghm_cash_v1
+  intraday_prospective_2026-12-12.md: intraday_runner_v0_prospective
+  nasdaq_turning_2026-12-09.md: nasdaq_turning_points_v1
+  option_momentum_2026-12-13.md: option_momentum_v2
+  options_liquid_2026-10-22.md: options_liquid_v1
+  options_rules_2026-12-23.md: options_rules_v1
+  pair_stop_study_2026-12-08.md: pair_stop_study_v1
+  published_basket_2026-12-17.md: published_basket_v1
+  published_basket_2026-12-17_v1_defective.md: published_basket_v1
+  regime_map_2026-12-23.md: regime_map_v1
+  risk_sweep_2026-10-20.md: [earnings_skip_v1, stop_width_slots_v1]
+  second_market_2026-12-25.md: second_market_v1
+  shortlist_battery_2026-12-25.md: published_shortlist_v1
+  slot_stops_2026-12-11.md: slot_stops_v1
+  slot_stops_wide_2026-12-12.md: slot_stops_wide_v1
+  stress_battery_2026-12-24.md: stress_battery_v1
+  # studies and audits without an experiment of their own
+  audit_execution_2026-10-13.md: {run: "2026-10-13", reads: [live, prices], how: redo}
+  audit_forward_2026-10-13.md: {run: "2026-10-13", reads: [paper, prices], how: redo}
+  audit_pipeline_2026-10-13.md: {run: "2026-10-13", reads: [paper], how: redo}
+  audit_portfolio_2026-10-13.md: {run: "2026-10-13", reads: [paper, prices], how: redo}
+  audit_ranking_2026-10-13.md: {run: "2026-10-13", reads: [paper, prices], how: redo}
+  audit_selection_2026-10-13.md: {run: "2026-10-13", reads: [paper], how: redo}
+  audit_survivorship_2026-10-13.md: {run: "2026-10-13", reads: [prices, dead], how: redo}
+  backtest_first_shadow.md: {run: "2026-10-14", reads: [prices, dead], how: redo}
+  capital_gate_2026-10-13.md: {run: "2026-10-13", reads: [paper, prices, dead], how: redo, note: "runs nightly already"}
+  data_completeness.md: {run: "2026-09-22", reads: [prices], how: redo}
+  earnings_study_2026-10-19.md: {run: "2026-10-19", reads: [prices, fundamentals], how: redo}
+  external_benchmark_2026-10-19.md: {run: "2026-10-19", reads: [prices, fundamentals], how: redo}
+  fundamental_availability.md: {run: "2026-09-22", reads: [fundamentals], how: redo}
+  hypothesis_scorecard_2026-10-13.md: {run: "2026-10-13", reads: [paper], how: redo}
+  integrity_2026-10-20.md: {run: "2026-10-20", reads: [prices, fundamentals], how: redo}
+  intraday_replay_2026-10-19.md: {run: "2026-10-19", reads: [minute], how: redo}
+  phase6_report.md: {run: "2026-09-24", reads: [prices], how: redo}
+  prediction_ladder_2026-10-20.md: {run: "2026-10-20", reads: [prices, fundamentals], how: redo}
+  profit_report_2026-10-13.md: {run: "2026-10-13", reads: [live, paper], how: redo}
+  stop_study_2026-10-19.md: {run: "2026-10-19", reads: [prices, fundamentals], how: redo}
+  lab_live_2026-12-08.md: {run: "2026-12-08", reads: [live], how: record}
+  lab_live_2026-12-11.md: {run: "2026-12-11", reads: [live], how: record}
+  ledger_check_2026-10-20.md: {run: "2026-10-20", reads: [live], how: record}
+  live_attribution_2026-10-19.md: {run: "2026-10-19", reads: [live], how: record}
+  what_is_profitable_2026-12-08.md: {run: "2026-12-08", reads: [live, paper], how: redo}
+
+findings:           # headings of docs/FINDINGS.md, by their first words
+  "The $5 floor of every backtest": {run: "2026-12-25", reads: [prices], how: redo}
+  "212 large caps were invisible": {run: "2026-09-22", reads: [fundamentals], how: fixed, note: "fix_ticker_map.py runs nightly, [3a4]"}
+  "A filed DATE is not an acceptance TIME": {run: "2026-09-22", reads: [fundamentals], how: fixed, note: "applies to 13F and filing phrases too: both carry known_at"}
+  "The price-filter result": {run: "2026-09-12", reads: [prices], how: redo}
+  "The search converged on its own seed": {run: "2026-09-22", reads: [prices], how: redo, note: "with seed_free_search"}
+  "Survivorship bias, measured per date": {run: "2026-09-22", reads: [prices, dead], how: redo}
+  "The trial counter is append-only": {run: "2026-09-22", reads: [none], how: fixed}
+  "Search capacity is capped deliberately": {run: "2026-09-12", reads: [none], how: fixed}
+  "Never version the database": {run: "2026-09-12", reads: [none], how: fixed}
+  "Long/inverse ETF switching": {run: "2026-09-17", reads: [prices], how: redo}
+  "Staleness was measured against the table": {run: "2026-09-15", reads: [none], how: fixed, note: "extend to the new tables: AP4"}
+  "A size floor, because price and volume": {run: "2026-09-14", reads: [prices, fundamentals], how: redo}
+  "Two functions shared one SQL line": {run: "2026-09-15", reads: [none], how: fixed}
+  "Fills happen on the NEXT bar": {run: "2026-09-15", reads: [prices], how: redo}
+  "Size and liquidity in the fundamental screens": {run: "2026-09-14", reads: [prices, fundamentals], how: redo}
+  "The exit-pricing bug": {run: "2026-09-12", reads: [prices], how: fixed}

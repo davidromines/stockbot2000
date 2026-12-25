@@ -130,6 +130,8 @@ commit in `docs/CODE_REVIEW.md`.
 | `pm_maker.py` | Stage AK: both sides of a 5-minute Bitcoin round offered at the start and left alone, on the finished rounds of Polymarket US (`pm_maker_v1`; `--collect` is resumable; data in `data/polymarket/`, not in git: the exchange forbids passing it on). |
 | `as_traded.py` | Stage AI1b: closes and volumes as traded (`prices` are adjusted for later splits, so an old price level knows the future). Files in `data/as_traded/`, not in git, rebuilt with `--pull`. Research only |
 | `external_data.py` / `external_sources.py` | Stage AO: outside data sources, one loader each (tables `ext_*`, `f13_quarter`, `cusip_map`, `filing_phrases`; `--probe`, `--backfill`, `--daily`, `--status`, `--usage`). Each value carries the day it was known: read with `as_of()`. Research only. `docs/EXTERNAL_DATA.md` |
+| `publisher_rates.py` | Stage AP2: the regime series from their publishers instead of FRED (`--compare`, `--remove-fred`); switch `regimes.series_from`, off |
+| `data_use.py` / `retest_list.py` | Stages AP1 / AQ1: who uses the outside data, and every test to run again; verdicts in `config/data_use.yaml` and `config/retest.yaml`, tables in `docs/DATA_USE.md` and `docs/RETEST_LIST.md` (`--write`) |
 | `overlap_t.py` | Stage AJ: four ways to count the evidence in overlapping trades, tested on funds with no skill (`--register`, `--run`, `--report`). Pure functions the rotation can use. |
 | `factory_pipeline.py` | DISCOVERED -> ... -> PAPER -> QUALIFIED -> LIVE_CANDIDATE. Backtests admit, only forward evidence qualifies. |
 | `leagues.py` | Nine leagues, tiers per B11, evidence from accounting. |
