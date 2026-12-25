@@ -149,6 +149,31 @@ def genome_variants(g: dict, max_hold: int = 60) -> list:
     return out
 
 
+def random_pool(g: dict, panel, idx: np.ndarray, day: np.ndarray, cm, size: float, rng) -> tuple:
+    """(panel rows, net returns) of random names on every date of the picks `idx`, under the strategy's own exits.
+    `day` is each panel row's date as a number."""
+    import simulator
+    order, n = np.argsort(day, kind="stable"), int(day.max()) + 1
+    lo = np.searchsorted(day[order], np.arange(n + 1))
+    picks = np.bincount(day[idx], minlength=n)
+    rows = []
+    for d in np.flatnonzero(picks):
+        m, want = lo[d + 1] - lo[d], max(POOL, 4 * picks[d])
+        rows.append(order[lo[d]:lo[d + 1]] if m <= want else order[lo[d] + rng.choice(m, want, replace=False)])
+    rows = np.sort(np.concatenate(rows))
+    got = []
+    try:
+        for i in range(0, len(rows), POOL_BLOCK):
+            mask = np.zeros(panel.n, dtype="int8")
+            mask[rows[i:i + POOL_BLOCK]] = 1
+            panel.df["_pool"] = mask
+            p = simulator.simulate({**g, "entry": {"op": "gt", "args": [{"col": "_pool"}, {"const": 0.5}]}}, panel, cm, size)
+            got.append((p["entry_rows"], p["pnl_series"] / size))
+    finally:
+        panel.df.drop(columns=["_pool"], inplace=True, errors="ignore")
+    return np.concatenate([a for a, _ in got]), np.concatenate([b for _, b in got])
+
+
 def measure_genome(g: dict, panel, cm, size: float, rng, runs: int = RUNS, cap: int = MAX_TRADES) -> dict:
     """Everything the judge needs from one panel (one chunk of years); merge() adds the chunks up."""
     import simulator
@@ -197,23 +222,8 @@ def measure_genome(g: dict, panel, cm, size: float, rng, runs: int = RUNS, cap: 
         nets["exit_delay"] = float((px / r["entry_price"] - 1 - cost).sum()) * w
 
         # The null: on each date it bought, the same exits applied to random names of that date's tradeable list.
-        day, days = pd.factorize(panel.dates, sort=True)
-        order = np.argsort(day, kind="stable")
-        lo = np.searchsorted(day[order], np.arange(len(days) + 1))
-        picks = np.bincount(day[idx], minlength=len(days))
-        rows = []
-        for d in np.flatnonzero(picks):
-            m, want = lo[d + 1] - lo[d], max(POOL, 4 * picks[d])
-            rows.append(order[lo[d]:lo[d + 1]] if m <= want else order[lo[d] + rng.choice(m, want, replace=False)])
-        rows = np.sort(np.concatenate(rows))
-        got = []
-        for i in range(0, len(rows), POOL_BLOCK):
-            mask = np.zeros(panel.n, dtype="int8")
-            mask[rows[i:i + POOL_BLOCK]] = 1
-            df["_pool"] = mask
-            p = simulator.simulate({**bound, "entry": on("_pool")}, panel, cm, size)
-            got.append((p["entry_rows"], p["pnl_series"] / size))
-        prow, pret = np.concatenate([a for a, _ in got]), np.concatenate([b for _, b in got])
+        day = pd.factorize(panel.dates, sort=True)[0]
+        prow, pret = random_pool(bound, panel, idx, day, cm, size, rng)
 
         def against(code):
             """(the strategy's total, `runs` random totals) with picks and pool matched on `code` (date or ticker)."""
@@ -230,7 +240,7 @@ def measure_genome(g: dict, panel, cm, size: float, rng, runs: int = RUNS, cap: 
                                         "entry_date": pd.to_datetime(panel.dates[idx]), "ret": ret}),
                 "nets": nets, "counts": counts, "real": real, "null": null, "literal_real": lreal, "literal": lit, "literal_what": what}
     finally:
-        df.drop(columns=["_en", "_ex", "_pool"], inplace=True, errors="ignore")
+        df.drop(columns=["_en", "_ex"], inplace=True, errors="ignore")
 
 
 def merge(ms: list) -> dict:
@@ -246,11 +256,14 @@ def merge(ms: list) -> dict:
 
 
 # --- adapter 2: the timing rule (Nasdaq GHM) --------------------------------------------------------------------------
-def pair_data(conn, cfg, name: str = "nasdaq_ghm", start: str = "2007-07-01") -> dict:
+def pair_data(conn, cfg, name: str = "nasdaq_ghm", start: str = "2007-07-01", etf: str | None = None) -> dict:
+    """`etf`: the same rule and settings on another ETF (second_market.py)."""
     from erx_momentum import METHODS
     from pair_momentum import load_pair
     from risk_sweep import GHMCASH_STOP
     f = dict(conn.execute("SELECT * FROM pair_funds WHERE name=?", (name,)).fetchone())
+    if etf:
+        f |= {"signal": etf, "bull": etf, "bear": etf}
     latest = conn.execute("SELECT MAX(date) FROM prices WHERE ticker=?", (f["signal"],)).fetchone()[0]
     w = load_pair(conn, f["bull"], f["bear"], f["signal"], "2005-01-01", latest)
     a = pd.read_sql_query("SELECT date, atr_14 FROM features WHERE ticker=?", conn, params=(f["bull"],))
@@ -371,7 +384,7 @@ def measure_basket(conn, cfg, df: pd.DataFrame, screen: dict, args: dict, start:
     P1 = px(conn, names, [_next_session(d) for d in iso]).to_numpy(float)      # NaN: that trade is left as it was
     col = {t: i for i, t in enumerate(names)}
     entry, exit_ = 0.0, 0.0
-    groups, lit, lit_real = [], [], 0.0
+    groups, pools, lit, lit_real = [], [], [], 0.0
     for t, d0, d1, gross, cost in sp:
         i, j, c = at[d0], last if d1 is None else at[d1], col[t]
         if np.isfinite(P1[i, c]) and np.isfinite(P[i, c]):
@@ -381,6 +394,7 @@ def measure_basket(conn, cfg, df: pd.DataFrame, screen: dict, args: dict, start:
         cs = [col[x] for x in can[d0]]
         pool = P[j, cs] / P[i, cs] - 1 - cost
         groups.append((pool[np.isfinite(pool)], 1))
+        pools.append((t, d0, gross - cost, can[d0], pool))
         if j > i:                                                    # the same name, the same length, another start
             q = P[j - i:, c] / P[:len(P) - (j - i), c] - 1 - cost
             lit.append((q[np.isfinite(q)], 1))
@@ -390,7 +404,7 @@ def measure_basket(conn, cfg, df: pd.DataFrame, screen: dict, args: dict, start:
     return {"trades": pd.DataFrame([{"ticker": s[0], "entry_date": s[1], "ret": s[3] - s[4]} for s in sp]),
             "nets": nets, "real": sum(s[3] - s[4] for s in sp) / k, "null": null_sums(rng, runs, groups) / k,
             "literal_real": lit_real / k, "literal": null_sums(rng, runs, lit) / k,
-            "literal_what": "the same names held from random dates", "yearly": yearly[yearly != 0]}
+            "literal_what": "the same names held from random dates", "yearly": yearly[yearly != 0], "pools": pools}
 
 
 def _next_session(day: str) -> str:

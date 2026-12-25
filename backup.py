@@ -121,6 +121,7 @@ GROUPS = {
         "stress_battery",           # Stage AG: six stress tests per real-money sleeve, one row a test
         "stress_gate_shadow",       # Stage AG3: the battery's verdict beside each night's slot decisions
         "shortlist", "shortlist_nights",   # the published shortlist: frozen once, then judged nightly
+        "second_market",            # Stage AL: does it work where it was not found, one row a test
         # Addendum G: the Intraday Runners' decision record — every qualifying signal (traded or
         # refused), the service heartbeat and open-position state. Added 2026-10-19 (Stage AD1.4).
         "intraday_runner_signals", "intraday_heartbeat", "intraday_state",

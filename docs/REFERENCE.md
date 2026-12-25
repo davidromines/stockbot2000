@@ -124,6 +124,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `stress_battery.py` | Stage AG: six stress tests on every sleeve holding real money, one verdict each (`--register`, `--run`, `--report`). Three adapters: genome, timing rule, factor basket. |
 | `stress_gate.py` | Stage AG3/AG4: tests new strategies and records the battery's verdict beside each night's slot decisions (table `stress_gate_shadow`, `--report`). The rotation lets a newcomer in only on a PASS (`stress_gate.block_newcomers`); holders are only recorded. |
 | `shortlist.py` | Stage AM: up to ten strategies from published rules, picked by a fixed rule, stress tested once and frozen (tables `shortlist`, `shortlist_nights`; `--register`, `--run`, `--report`). Nightly it records each one's paper trades since the freeze. Shadow: it fills no slot. |
+| `second_market.py` | Stage AL: five tests of whether a strategy works where it was not found (table `second_market`; `--register`, `--run`, `--report`; nightly on what is new). Rules in `docs/SECOND_MARKET_PLAN.md`. Shadow: it changes no slot. |
 | `overlap_t.py` | Stage AJ: four ways to count the evidence in overlapping trades, tested on funds with no skill (`--register`, `--run`, `--report`). Pure functions the rotation can use. |
 | `factory_pipeline.py` | DISCOVERED -> ... -> PAPER -> QUALIFIED -> LIVE_CANDIDATE. Backtests admit, only forward evidence qualifies. |
 | `leagues.py` | Nine leagues, tiers per B11, evidence from accounting. |

@@ -327,6 +327,8 @@ run "[9k7/10] Ledger check" $PY ledger_check.py --write
 run "[9k9/10] Stress gate" bounded timeout 45m $PY stress_gate.py
 # Owner 2026-12-24: the published shortlist, frozen 2026-12-25. Tonight's paper record of each. Shadow: it changes no slot.
 run "[9k10/10] Shortlist (shadow)" bounded $PY shortlist.py
+# Stage AL (owner 2026-12-25): holders and battery passes not measured yet, at most 6 a night. Shadow: it changes no slot.
+run "[9k11/10] Second market (shadow)" bounded timeout 60m $PY second_market.py
 # The pre-LIVE acceptance checklist, daily. Informational: it exits 1 until
 # every item passes (including a SHADOW track record), which is not a failure
 # of the capture, so it is not run through run().
