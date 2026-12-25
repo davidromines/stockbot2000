@@ -312,14 +312,6 @@ def from_search(conn, key: str) -> bool:
     return bool(r and r[0] and str(r[0]).startswith(SEARCH_PREFIXES))
 
 
-def so_genome(conn, key: str, ver: int):
-    """The genome behind a ranked strategy when it is a factory object (fx_ key), else None."""
-    if not str(key).startswith("fx_"):
-        return None
-    import strategy_objects as so
-    return so.genome(conn, key, ver)
-
-
 def rank(conn, cfg: dict) -> list:
     """Every strategy with its backtest, forward, score and gate verdict, best first."""
     import leagues

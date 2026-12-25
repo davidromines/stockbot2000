@@ -452,24 +452,6 @@ def null_vector(surface, entry_prices, hold_days: float, bands=None):
     return out
 
 
-def null_for_trades(surface: dict, entry_prices, hold_days: float,
-                    bands: list[tuple[float, float]] | None = None) -> float:
-    """
-    The null for a strategy that bought *these* stocks at *these* prices.
-
-    Each trade is charged the null of the price band it entered in, and the
-    result is the trade-weighted average. A strategy that only buys sub-$10 names
-    is therefore measured against sub-$10 names — which is the whole correction.
-    Falls back to the market-wide curve when no prices are available.
-    """
-    if not surface:
-        return 0.0
-    vec = null_vector(surface, entry_prices, hold_days, bands)
-    if vec.size == 0:
-        return null_for_hold(surface.get(ALL_PRICES, {}), hold_days)
-    return float(np.mean(vec))
-
-
 def report(conn, cfg: dict) -> None:
     lab = cfg["lab"]
     windows = [

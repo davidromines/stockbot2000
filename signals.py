@@ -114,18 +114,6 @@ class Signal:
         return json.dumps(self.to_dict(), sort_keys=True)
 
 
-def from_dict(d: dict) -> Signal:
-    known = {f for f in Signal.__dataclass_fields__}
-    unknown = set(d) - known
-    if unknown:
-        # Silently dropping a field is how a typo'd "quantitiy" becomes a
-        # zero-sized order that nobody can explain afterwards.
-        raise SignalError(f"unknown signal fields: {sorted(unknown)}")
-    s = Signal(**{k: v for k, v in d.items() if k in known})
-    s.validate()
-    return s
-
-
 def init(conn) -> None:
     conn.execute("""
         CREATE TABLE IF NOT EXISTS signals (

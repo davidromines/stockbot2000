@@ -114,21 +114,6 @@ def _jkp_years(conn):
     return years
 
 
-def _evidence_row(r, years):
-    family = _get(r, "family")
-    signal = _get(r, "signal")
-    return {
-        "family": family,
-        "signal": signal,
-        "year": years.get(signal),
-        "post_ew_excess": _get(r, "mean_excess"),
-        "post_ew_t": _get(r, "tstat_excess"),
-        "post_vw_excess": _get(r, "mean_ls"),
-        "post_vw_t": _get(r, "tstat_excess"),
-        "pre_ew_excess": _get(r, "mean_long"),
-    }
-
-
 def published_view(conn):
     """
     Published survivorship-free evidence (Stage L), one row per family: long-leg excess

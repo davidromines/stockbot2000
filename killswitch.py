@@ -227,9 +227,3 @@ def strategy_halted(conn, strategy_key: str) -> str | None:
     r = conn.execute("SELECT action, reason FROM strategy_kills WHERE strategy_key=? "
                      "ORDER BY id DESC LIMIT 1", (strategy_key,)).fetchone()
     return r[1] if r and r[0] == "ENGAGE" else None
-
-
-def status_line(v: Verdict) -> str:
-    if v.trading_allowed:
-        return "TRADING ENABLED — all kill switches clear"
-    return "TRADING HALTED — " + "; ".join(v.reasons)

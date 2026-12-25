@@ -4,10 +4,9 @@ Owns the market-data database (`data/market_data.db`).
 This is the only module that writes SQL against it. Everything else goes through
 these helpers, so schema changes have exactly one place to happen.
 
-Deliberately separate from `position_tracking.py` / `positions.db`, which is the
-trade ledger — "what the system actually did". This database is market history:
-large, regenerable, and rebuilt by re-running the backfill. Losing it costs time;
-losing the ledger loses the record of real trades.
+The prices and features in it are regenerable by re-running the backfill. The
+append-only records beside them (orders, slots, trials, paper funds) are not:
+`backup.GROUPS` names those.
 
 Tables:
   prices        OHLCV bars, PK (ticker, date), upserted so reruns update rather
@@ -325,14 +324,6 @@ def price_stats(conn: sqlite3.Connection) -> dict:
         FROM prices
     """).fetchone()
     return dict(row)
-
-
-def ticker_price_range(conn: sqlite3.Connection, ticker: str) -> dict | None:
-    row = conn.execute("""
-        SELECT COUNT(*) AS rows, MIN(date) AS first_date, MAX(date) AS last_date
-        FROM prices WHERE ticker = ?
-    """, (ticker,)).fetchone()
-    return dict(row) if row and row["rows"] else None
 
 
 def load_prices(conn: sqlite3.Connection, ticker: str, last_n: int | None = None) -> pd.DataFrame:
@@ -1111,18 +1102,6 @@ def tickers_by_type(conn: sqlite3.Connection, types: list[str], active_only: boo
     return [r["ticker"] for r in conn.execute(sql + " ORDER BY ticker", types).fetchall()]
 
 
-def type_breakdown(conn: sqlite3.Connection) -> dict:
-    """Row and ticker counts per security type — what actually landed."""
-    rows = conn.execute("""
-        SELECT s.security_type AS t,
-               COUNT(DISTINCT s.ticker) AS symbols,
-               COUNT(DISTINCT p.ticker) AS with_prices
-        FROM symbols s LEFT JOIN prices p ON s.ticker = p.ticker
-        GROUP BY s.security_type ORDER BY symbols DESC
-    """).fetchall()
-    return {r["t"]: {"symbols": r["symbols"], "with_prices": r["with_prices"]} for r in rows}
-
-
 def seed_ingest_state(conn: sqlite3.Connection, tickers: list[str]) -> int:
     """Register tickers as pending without disturbing rows already completed."""
     now = _now()
@@ -1173,9 +1152,9 @@ def stale_tickers(conn: sqlite3.Connection, tickers: list[str],
     resumability, not top-up.
 
     Stale means the ticker's last stored bar predates `as_of`, the last session
-    the market is known to have held. `attempts` stops a genuinely dead listing
-    from being refetched every morning forever; it is reset the moment real data
-    arrives, so an active ticker never accumulates strikes.
+    the market is known to have held. `attempts` stops a listing whose fetch keeps
+    failing. One that returns only old bars is asked for again every morning: 440 of
+    13,740 on 2026-12-25, about 3% of the top-up.
 
     **Pass `as_of` from outside this table.** Defaulting it to `MAX(date)` — as
     this did — makes the test self-referential: a ticker is stale only if it is
@@ -1202,21 +1181,6 @@ def stale_tickers(conn: sqlite3.Connection, tickers: list[str],
           AND attempts < ?
     """, (*tickers, as_of, max_attempts)).fetchall()
     return [r["ticker"] for r in rows]
-
-
-def mark_no_new_data(conn: sqlite3.Connection, ticker: str) -> None:
-    """
-    A top-up that returned nothing. One strike, not a failure.
-
-    Distinct from `mark_failed`: the fetch worked, the ticker simply had no new
-    bar. That is normal for a halted or delisted name, and after `max_attempts`
-    quiet mornings it drops out of the daily top-up without ever being recorded
-    as an error.
-    """
-    conn.execute("""
-        UPDATE ingest_state SET attempts = attempts + 1, updated_at = ?
-        WHERE ticker = ?
-    """, (_now(), ticker))
 
 
 def mark_done(conn: sqlite3.Connection, ticker: str, first_date: str, last_date: str, row_count: int) -> None:

@@ -93,9 +93,10 @@ engine.
   universe (7), stop (5), strategy (5), knowledge (4), edgar (4), live (4).
 - **Helpers copied between modules:** `_now` in 19 modules, `_rows` 7, `_iso`/`_pct`/`_num`/`_fmt` 5 each — one shared
   home (`timefmt.py` already exists for times).
-- **26 top-level functions are never referenced anywhere** (e.g. the old `position_tracking.py` ledger functions,
-  `stop_loss.check_*`, `killswitch.release_strategy`, `storage.tickers_by_type`). Some are hand-run maintenance
-  (`storage.flag_price_anomalies`); each is checked before removal. AE4.
+- **Top-level functions that nothing referenced.** **Done 2026-12-25:** 15 removed, with `position_tracking.py` (its
+  ledger was empty) and the never-filled `cross_validations` table. Kept on purpose: `killswitch.release_strategy` (the only
+  way to release a strategy switch), `storage.flag_price_anomalies` (hand-run), `knowledge_factory.mark_independent` (the
+  owner's ruling), the small builders in `seeds.py`, and those only a test uses.
 - **CLAUDE.md is ~1,500 lines**, mostly dated session history; the current state is hard to find. Proposal: keep the
   current state and the rules in CLAUDE.md and move the dated history to `docs/HISTORY.md` (owner's call). AE5.
   **Done 2026-12-24:** 222 KB -> 17 KB; text moved word for word to `docs/HISTORY.md`, `docs/REFERENCE.md`, `docs/FINDINGS.md`.

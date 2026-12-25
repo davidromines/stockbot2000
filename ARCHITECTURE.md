@@ -111,14 +111,12 @@ names.
 
 ## Storage
 
-Two databases, deliberately separate:
+One database, `data/market_data.db` (~23 GB): prices, features, fundamentals,
+filings, the forward record and the trade ledger (`slot_trades`, `orders`,
+`fills`, `live_equity`).
 
-- `data/market_data.db` (~9 GB) — prices, features, fundamentals, filings,
-  the forward record. Everything the pipeline reads.
-- `data/positions.db` — the trade ledger.
-
-They are separate so that a corrupt or locked market-data store cannot take the
-trade ledger with it, and so the ledger can be backed up on its own.
+What cannot be recomputed is exported to `backups/` every night by `backup.py`
+and pushed off the machine; prices and features can be downloaded and built again.
 
 ## Where to look when a number is wrong
 

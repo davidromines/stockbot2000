@@ -195,7 +195,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `train_model.py` | Trains the XGBoost classifier. Owns `FEATURE_COLS`. |
 | `walk_forward.py` | 31 rolling retrains; the out-of-sample prediction series. |
 | `stop_loss.py` | ATR-based stop levels. |
-| `position_tracking.py` | SQLite trade ledger. |
 | `backtest.py` | Portfolio simulation over the scoring strategy. `--fill` switches convention. |
 | `daily_picks.py` | **The daily book** — best candidate from every system, sell signals, the size floor. |
 | `orders.py` | The morning slate, `--record-fills`, and reconciliation. |
@@ -260,8 +259,8 @@ lives here.
 `strategies.id`. That denormalisation is why every forward test survived a
 corruption that cost 5,767 strategy rows. Keep it.
 
-**Trade ledger** — `data/positions.db` (SQLite). Stays separate. The "what did
-the system actually do" record.
+**Trade ledger** — `slot_trades`, `orders`, `fills`, `slot_marks` and `live_equity` in the same database, backed up
+every night (`backup.GROUPS`). The older `data/positions.db` was never written to and its module was retired 2026-12-25.
 
 ---
 
