@@ -152,10 +152,13 @@ def run(conn, cfg, e: dict, battery=sb.run) -> list:
     """The battery on the registered picks, then the frozen list."""
     import experiment_registry as er
     init(conn)
-    if e["status"] != er.REGISTERED:
+    if e["status"] == er.RUNNING and not conn.execute("SELECT 1 FROM shortlist WHERE list=?", (EXP,)).fetchone():
+        logging.warning(f"{EXP}: the last run died before it froze anything; the same picks, seed and dates again")
+    elif e["status"] != er.REGISTERED:
         raise SystemExit(f"{EXP} is {e['status']}: it runs once")
+    else:
+        er.start(conn, EXP)
     spec = json.loads(e["spec"])
-    er.start(conn, EXP)
     # a pick's one look was spent under its factory key, so its paper key may be tested over the same years
     items = [{**sb.sleeve(conn, "shortlist", c["key"], pr._version(conn, c["key"])), "end": spec["end"]}
              for c in spec["entry_rule"]]

@@ -96,6 +96,19 @@ def battery(conn, cfg, items, experiment):
 sb.sleeve = lambda conn, slot, key, ver: {"key": key, "version": ver, "slot": slot, "kind": "genome", "genome": {}, "start": "2007-01-01",
                                           "end": "2022-12-31"}
 add("late", ["sue"], (9, 9, 9))                                        # arrives after the registration
+
+
+def dies(conn, cfg, items, experiment):
+    raise RuntimeError("half way")
+
+
+try:
+    sl.run(c, {}, e, dies)
+except RuntimeError:
+    pass
+e = sl.register(c)
+check("a run that dies freezes nothing, and may go again", e["status"] == "RUNNING"
+      and not c.execute("SELECT 1 FROM shortlist").fetchone())
 rows = sl.run(c, {}, e, battery)
 check("the battery sees exactly the registered picks, to the newest bar", [s["key"] for s in seen] == [p["key"] for p in picks]
       and {s["end"] for s in seen} == {"2026-12-24"})
