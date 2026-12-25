@@ -129,3 +129,10 @@ engine.
 | `exit_adopt.py`, `knowledge_translate.py`, `backtest_first_shadow.py`, `fundamental_audit.py`, `data_audit.py`, `llm_report.py` | one-off adoption/translation/audit tools and the unused LLM narrative report |
 | `ops/pipeline_loop.sh` | one-off backlog loop of 2026-09-27 |
 | tests | `test_analog_eval`, `test_audit_phase_d`, `test_crypto_swing_study`, `test_earnings_call_test`, `test_experience_experiment`, `test_external_benchmark`, `test_options_liquid_test`, `test_stop_study` (their modules retired); `test_audit_phase_bc` keeps its capital-gate and funnel checks |
+
+## Retired in wave 2, 2026-12-25 (restore any with `git show 43a08bc:<file>`)
+
+| module | what it was |
+|---|---|
+| `promotion_policy.py`, `roster.py`, `allocation.py`, `live_pipeline.py`, `eligibility.py` | the Phase 10 promotion path, retired by the owner 2026-09-24; `ranking.py` and `slots.py` replaced it. Their tests went with them |
+| `orders.py` | the slate of orders for a person to place, retired 2026-12-07; the slot trader places the orders |

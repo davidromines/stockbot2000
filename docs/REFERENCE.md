@@ -91,7 +91,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `migrate_league.py` | Brought the 21 forward funds in. **Moves no data** — points at the existing tables. |
 | `scoreboard.py` | The persistent leaderboard. Its main job is **refusing to rank** a sample that cannot support a rank. |
 | `degradation.py` | backtest -> forward, in mean per-trade terms. How predictive are our own backtests? |
-| `eligibility.py` | Correlation, and the top-five-ELIGIBLE rule. **Promotes nothing.** |
 
 ### Point-in-time fundamentals (built 2026-09-22)
 | File | Role |
@@ -197,7 +196,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `stop_loss.py` | ATR-based stop levels. |
 | `backtest.py` | Portfolio simulation over the scoring strategy. `--fill` switches convention. |
 | `daily_picks.py` | **The daily book** — best candidate from every system, sell signals, the size floor. |
-| `orders.py` | The morning slate, `--record-fills`, and reconciliation. |
 | `claude_fund.py` | The discretionary fund: positions chosen by judgement, not by the screens. |
 | `fund_report.py` | One status line per fund across everything. |
 | `experiments.py` | The experiment ledger CLI. |
@@ -393,10 +391,6 @@ architecture to *test* formulas, so they are registered in `scoreboard.FORMULAS`
 and every snapshot records which one produced it. `sharpe_only` exists as a
 control: a considered formula that cannot beat ranking on raw Sharpe is not
 adding anything.
-
-**Nothing promotes anything to live.** Item 18 is explicit, and the tests assert
-that `eligibility.py` performs no lifecycle transition and imports neither
-`execution` nor `broker`.
 
 ### A units trap worth remembering — degradation, 2026-09-22
 

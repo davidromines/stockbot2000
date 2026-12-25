@@ -3,9 +3,8 @@ Choose the five slots as a set of DIFFERENT bets (owner, 2026-09-27: "go 2").
 
 The central rule of the project direction: the live roster is the top five ELIGIBLE
 strategies after correlation constraints — never the five highest scores, which fill
-every slot with copies of one trade. eligibility.py holds that rule but reads forward
-equity curves, which are weeks long and measure nothing yet. This module measures
-correlation from BACKTESTS instead, so it works now:
+every slot with copies of one trade. Forward equity curves are weeks long and measure
+nothing yet, so this module measures correlation from BACKTESTS:
 
   1. every top-ranked candidate (and every current holder) is simulated on the same
      recent window — 2023 -> today — with the one simulator, costs and fills;

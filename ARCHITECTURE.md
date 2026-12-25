@@ -6,8 +6,7 @@ session at a time. Those steppers write a forward record — equity curves, trad
 marks — that a research layer reads to rank strategies, measure degradation, and
 decide promotion. The end of the chain is the slot trader (`slot_trader.py`),
 which since 2026-09-24 places real orders in the Robinhood Agentic account
-through the execution engine, risk engine and kill switches. The older
-morning slate for a human (`orders.py`) still exists beside it.
+through the execution engine, risk engine and kill switches.
 
 ## Daily pipeline
 
@@ -24,10 +23,7 @@ universe.py --record          symbol directory, stamps delistings
   -> paper_trading.py         the 16 paper funds step one day
   -> pair_funds.py            the 5 ETF switching funds
   -> value_fund.py            the Value Fund marks to market
-  -> daily_picks.py           the daily book
-  -> orders.py                the morning slate a human places
-  -> [human places orders]
-  -> orders.py --record-fills reconciliation
+  -> daily_picks.py           the daily book (a report; the slots decide what is traded)
 ```
 
 | Stage | Produces |
@@ -41,8 +37,6 @@ universe.py --record          symbol directory, stamps delistings
 | `pair_funds.py` | `pair_funds`, `pair_fund_equity` |
 | `value_fund.py` | Value Fund marks |
 | `daily_picks.py` | `picks` |
-| `orders.py` | `orders` in state `proposed` |
-| `orders.py --record-fills` | `fills`, order state transitions |
 
 ## Research layer
 
@@ -53,11 +47,6 @@ Reads the forward record. Never writes to it.
 | `league.py` | Strategy identity, immutable versioning, the 10-state lifecycle |
 | `scoreboard.py` | Ranks strategies — and refuses to, below 60 equity marks |
 | `degradation.py` | Backtest vs forward return, per trade |
-| `eligibility.py` | Correlation, and the top-five-eligible rule |
-| `promotion_policy.py` | RETIRED 2026-09-24 — replaced by `ranking.py` + `slots.py` |
-| `allocation.py` | RETIRED 2026-09-24 |
-| `roster.py` | RETIRED 2026-09-24 |
-| `live_pipeline.py` | RETIRED 2026-09-24 |
 | `ranking.py` | The one ranking: backtest first, paper evidence takes over |
 | `slots.py` | Which strategies hold the five slots. Places no order |
 
@@ -125,4 +114,4 @@ and pushed off the machine; prices and features can be downloaded and built agai
 | A price or bar looks wrong | `backfill.py`, then `storage.py` |
 | A feature value looks wrong | `build_features.py` |
 | A fundamental looks wrong, or is dated wrong | `statements.py`, `pit_facts.py` |
-| A ranking or eligibility call looks wrong | `scoreboard.py`, `eligibility.py` |
+| A ranking or eligibility call looks wrong | `ranking.py`, `slots.py` (`assess`), `scoreboard.py` |

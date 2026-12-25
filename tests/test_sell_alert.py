@@ -1,9 +1,5 @@
 """
-End-to-end proof that a breached stop becomes a SELL the user actually sees.
-
-The stop-loss path had never run with a non-empty sells list. Every sell field
-in the order JSON and every SELL line in the rendered slate was written but never
-exercised, because no position had breached its stop while the pipeline was watching.
+A breached stop on an open pick is reported as a sell by daily_picks.check_sells.
 
 Runs against a throwaway SQLite file seeded with the real TNON numbers — entry
 $5.5401, stop $4.8753, and the $3.91 close that breached it — so nothing here
@@ -16,13 +12,11 @@ import os
 import tempfile
 
 import daily_picks as dp
-import orders
 import storage
 from universe import load_config
 
 cfg = load_config()
-tmp = os.path.join(tempfile.mkdtemp(), "sell_test.db")
-conn = storage.connect(tmp)
+conn = storage.connect(os.path.join(tempfile.mkdtemp(), "sell_test.db"))
 storage.init_db(conn)
 dp.init(conn)
 
@@ -36,37 +30,8 @@ conn.execute("""INSERT INTO picks (pick_date,ticker,source,rank,price,stop_price
                         'test',' 2026-09-14','open')""")
 conn.commit()
 
-fails = []
-
-# 1. the stop is detected at all
 sells = dp.check_sells(conn, cfg)
-print(f"  1. check_sells          -> {len(sells)} sell(s)")
-if len(sells) != 1 or sells[0]["ticker"] != "TNON":
-    fails.append("check_sells did not flag the breached stop")
-else:
-    s = sells[0]
-    print(f"     {s['ticker']} {s['pnl_pct']:+.1f}%  {s['reason']}")
-
-# 2. it survives into the rendered slate
-spec = {"date": "2026-09-16", "size": 20.0, "cap": 5, "keeping": [], "pending": [],
-        "sells": sells, "buys": []}
-text = orders.render(spec)
-print("  2. orders.render        -> SELL line present:",
-      "SELL  TNON" in text and "SELL FIRST" in text)
-if "SELL  TNON" not in text:
-    fails.append("rendered slate has no SELL line")
-
-# 3. the JSON the notifier reads carries the sell detail
-js = {"date": spec["date"], "size": spec["size"], "keeping": [],
-      "sells": [{"side": "SELL", "ticker": x["ticker"], "source": x["source"],
-                 "entry": x["entry"], "now": x["now"], "pnl_pct": x["pnl_pct"],
-                 "reason": x["reason"]} for x in sells], "buys": []}
-print("  3. order JSON           -> pnl_pct carried:",
-      js["sells"][0].get("pnl_pct") is not None)
-if js["sells"][0].get("pnl_pct") is None:
-    fails.append("sell JSON lost pnl_pct")
-
-print()
-print("  RESULT:", "PASS" if not fails else "FAIL — " + "; ".join(fails))
 conn.close()
-raise SystemExit(0 if not fails else 1)
+ok = len(sells) == 1 and sells[0]["ticker"] == "TNON" and sells[0]["pnl_pct"] < 0 and bool(sells[0]["reason"])
+print(f"  {'PASS' if ok else 'FAIL'}  the breached stop is one sell, with its loss and its reason  {'' if ok else sells}")
+raise SystemExit(0 if ok else 1)

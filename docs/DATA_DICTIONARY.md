@@ -12,7 +12,7 @@ Tables: 66
 
 | Table | Rows | Description |
 | --- | --- | --- |
-| `allocations` | not counted | capital allocation runs (allocation.py), one row per scheme per run |
+| `allocations` | not counted | capital allocation runs of the Phase 10 path (retired 2026-09-24), one row per scheme per run |
 | `archive_snapshots` | not counted | one row per Internet Archive capture |
 | `benchmarks` | not counted | the null surface cells |
 | `claude_fund` | not counted | the discretionary paper fund's positions, each with a written thesis |
@@ -81,7 +81,7 @@ Tables: 66
 
 ## `allocations`
 
-capital allocation runs (allocation.py), one row per scheme per run
+capital allocation runs of the Phase 10 path (retired 2026-09-24), one row per scheme per run
 
 | Column | Type | Not null | PK |
 | --- | --- | --- | --- |
