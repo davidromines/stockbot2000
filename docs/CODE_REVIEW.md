@@ -139,3 +139,5 @@ engine.
 | `consensus.py`, `conviction_walkforward.py`, `paired_etf.py`, `rescore.py` | finished studies of September: one rule from 455 survivors, the screens' walk-forward, the first ERX/ERY test (closed FAIL), old survivors against the new null. Their tables and findings stay |
 | `stop_sweep.py`, `exit_sweep.py` | registered experiments `stop_width` and `exit_rules`, COMPLETE; the simulator's trailing stop keeps its test (`test_trailing_stop`) |
 | `stop_adopt.py` | opened the paper funds with a 6x stop once, on 10-21; the funds go on |
+| `backtest.py` | the original backtest of the model's score, replaced by `simulator.py`; the look-ahead test now checks the model's own split |
+| `stop_loss.py` | one function, moved into `paper_trading.py`, its only user |

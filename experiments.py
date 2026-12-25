@@ -33,7 +33,6 @@ def leaderboard(conn, kind: str | None, limit: int) -> None:
     rows = storage.leaderboard(conn, kind, limit)
     if not rows:
         print("No experiments recorded yet.\n"
-              "  backtest.py --name <label>   records one\n"
               "  paper_trading.py --record    records a forward run")
         return
 

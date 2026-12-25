@@ -189,8 +189,6 @@ commit in `docs/CODE_REVIEW.md`.
 |---|---|
 | `train_model.py` | Trains the XGBoost classifier. Owns `FEATURE_COLS`. |
 | `walk_forward.py` | 31 rolling retrains; the out-of-sample prediction series. |
-| `stop_loss.py` | ATR-based stop levels. |
-| `backtest.py` | Portfolio simulation over the scoring strategy. `--fill` switches convention. |
 | `daily_picks.py` | **The daily book** — best candidate from every system, sell signals, the size floor. |
 | `claude_fund.py` | The discretionary fund: positions chosen by judgement, not by the screens. |
 | `fund_report.py` | One status line per fund across everything. |

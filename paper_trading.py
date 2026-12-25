@@ -40,12 +40,28 @@ import pandas as pd
 import costs as costs_mod
 import genome as gn
 import storage
-from stop_loss import calculate_stop_loss
 from train_model import FEATURE_COLS
 from universe import load_config
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("paper")
+
+
+def calculate_stop_loss(entry_price: float, atr_14: float, cfg: dict = None) -> float:
+    """The stop price of a new position, by config.yaml -> risk.stop_loss_type:
+    "atr" is entry - atr_multiple x ATR_14 at entry; "fixed_pct" is a flat percentage."""
+    cfg = cfg or load_config()
+    risk = cfg["risk"]
+
+    if risk["stop_loss_type"] == "atr":
+        if atr_14 is None or atr_14 <= 0:
+            # fall back to fixed pct if ATR isn't available for this ticker yet
+            return entry_price * (1 - risk["stop_loss_fixed_pct"] / 100)
+        return entry_price - (risk["stop_loss_atr_multiple"] * atr_14)
+    elif risk["stop_loss_type"] == "fixed_pct":
+        return entry_price * (1 - risk["stop_loss_fixed_pct"] / 100)
+    else:
+        raise ValueError(f"Unknown stop_loss_type: {risk['stop_loss_type']}")
 
 
 def init(conn) -> None:

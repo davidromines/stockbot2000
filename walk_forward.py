@@ -11,9 +11,9 @@ This rolls a window through history. Train on `train_years`, predict the next
 only data preceding it, so concatenating them gives a continuous out-of-sample
 series spanning nearly the whole period rather than just the tail.
 
-Predictions are written to `oos_predictions`, which lets `backtest.py` simulate
-against scores that were genuinely unavailable at the time — the single-model
-backtest still uses one model's view of a four-year stretch, which is weaker.
+Predictions are written to `oos_predictions`, which `signal_decay.py`,
+`model_calibration.py` and `alpha_bench.py` read: scores that were genuinely
+unavailable at the time.
 
 The purge between train and test is inherited from `storage.load_labeled_frame`:
 loading each range separately means SQL `LEAD` returns NULL for the last

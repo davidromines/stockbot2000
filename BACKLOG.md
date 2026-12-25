@@ -1,7 +1,8 @@
 # Backlog
 
-Ordered roughly by what unblocks the most value next — not a strict
-commitment, just a working priority list.
+**The working list of September 2026, kept as a record.** The live list is
+`docs/ROADMAP_INTEGRATION.md`. Several modules named below have been retired since
+(`docs/CODE_REVIEW.md`).
 
 ## Survivorship bias — the open data-quality problem
 

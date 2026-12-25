@@ -210,7 +210,7 @@ model:
     test_months: 6
     max_train_rows: 2000000   # per fold, subsampled in SQL if exceeded   # cap the training set; subsampled in SQL if exceeded
   test_fraction: 0.2                     # last 20% of the TIMELINE held out, not 20% of rows
-  split_metadata_path: "models/split.json"  # backtest.py reads this to stay out-of-sample
+  split_metadata_path: "models/split.json"  # the window the model never saw
   random_state: 42
 
 risk:
