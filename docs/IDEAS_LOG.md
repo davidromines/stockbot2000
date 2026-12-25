@@ -785,3 +785,17 @@ only the written rules stop it).
 
 **Adopted.** The second-market check, as Stage AL (**done 2026-12-25**: slot 3 holds, slots 1, 2 and 5 do not). The settings block is offered to the owner, since it is a
 permission setting on the owner's machine. The prompts themselves are not run.
+
+## 2026-12-25 #29 — "an ex-WorldQuant exec published 151 hedge fund strategies" (X, @qwinsi0x)
+
+**What it is.** A link to `ThewindMom/151-trading-strategies`: 68 strategies from the 2018 book "151 Trading Strategies" (Kakushadze and
+Serur) as small Python functions. One reply says most were tried and fail; it shows no evidence either.
+
+**Assessment.** Useful as a checklist, not as evidence.
+
+- The authors say the book holds no backtests or empirical studies. The post does not mention it.
+- The README offers no market data, no backtest and no results.
+- 16 of the 68 are already tested or answered here, 35 cannot be done in this account, 8 need data we lack.
+
+**Adopted.** Nine new ones as eight tests on index and sector ETFs, Stage AO (`docs/BOOK151_PLAN.md`). Rules written by us from the book; the
+repository's code is not used.
