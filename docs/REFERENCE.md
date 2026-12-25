@@ -69,7 +69,7 @@ commit in `docs/CODE_REVIEW.md`.
 |---|---|
 | `erx_momentum.py` | Momentum method grid + `run_switch()` + the random-switch null. |
 | `pair_momentum.py` | The same across every pair and leverage level, with buy-and-hold as a second benchmark. |
-| `pair_funds.py` | The five live switching funds. Searches, opens and steps them. |
+| `pair_funds.py` | The switching funds: six bull/bear ETF pairs and the seven metal-or-cash funds of `metals.py` (second leg `-` = cash; `also` = a second ETF that must agree). Searches, opens and steps them. |
 
 ### Order execution (built 2026-09-22)
 | File | Role |
@@ -126,6 +126,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `alpha101_run.py` | Stage AI2: the registered test of the 50 formulas (`alpha101_v1`; every formula in `alpha_trials` as `alpha101:<number>`). A split opens a new column, so no window mixes two price units |
 | `pm_maker.py` | Stage AK: both sides of a 5-minute Bitcoin round offered at the start and left alone, on the finished rounds of Polymarket US (`pm_maker_v1`; `--collect` is resumable; data in `data/polymarket/`, not in git: the exchange forbids passing it on). |
 | `book151.py` | Stage AO: eight rules from Kakushadze & Serur (2018) on 13 ETFs and SVXY, scored against the same funds at random dates (`book151_v1`; rows in `alpha_trials` as `book151:<name>`). Announcement dates in `data/macro_dates.csv`, 3-month VIX in `rates` as `VXVCLS` |
+| `metals.py` | Stage AP: seven trend rules on gold, silver and platinum funds (GLD, SLV, PPLT), each holding its fund or cash as a `pair_funds` paper fund. One registered test (`metals_rules_v1`; `alpha_trials` as `metals:<name>`), the stress battery to 2022, and one look at 2023 on for the single candidate. `--open`, `--register`, `--run`, `--look`, `--report`. |
 | `as_traded.py` | Stage AI1b: closes and volumes as traded (`prices` are adjusted for later splits, so an old price level knows the future). Files in `data/as_traded/`, not in git, rebuilt with `--pull`. Research only |
 | `overlap_t.py` | Stage AJ: four ways to count the evidence in overlapping trades, tested on funds with no skill (`--register`, `--run`, `--report`). Pure functions the rotation can use. |
 | `factory_pipeline.py` | DISCOVERED -> ... -> PAPER -> QUALIFIED -> LIVE_CANDIDATE. Backtests admit, only forward evidence qualifies. |
@@ -243,7 +244,7 @@ lives here.
 | Table | What it holds |
 |---|---|
 | `paper_runs` / `paper_equity` / `paper_positions` / `paper_trades` | The 16 simulated funds. `label` and `family` name them. |
-| `pair_funds` / `pair_fund_equity` | The 5 bull/bear ETF switching funds. |
+| `pair_funds` / `pair_fund_equity` | The switching funds: bull/bear ETF pairs, and metal or cash (`bear` = `-`). |
 | `picks` | The daily book's recommendations, and the **actual fills** — `price`, `shares`, `entry_date`. |
 | `claude_fund` / `claude_fund_meta` | The discretionary fund. Every position carries a written thesis. |
 | `experiments` / `experiment_trades` | The experiment ledger. One row per test, ranked by money. |
