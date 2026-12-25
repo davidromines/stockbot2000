@@ -6,6 +6,13 @@ under this line.
 
 ---
 
+## 2026-12-24 — Outside data sources: 23 loaders built, not yet run (Stage AO1)
+
+`external_data.py`, `external_sources.py`, `docs/EXTERNAL_DATA.md`. Built on branch `data-sources` from a workspace that could reach neither
+the sources nor the database, so the loaders are tested on documented sample answers only: run `--probe` on the server first. Every value
+carries the day it was known; revisions are new rows. The suite there: 220 pass, 5 fail with and without this change (`options_lab`,
+`options_lab_short_pricing`, `pit_universe`, `seal_boundary`, `truth_set`). Stages AP (use it everywhere) and AQ (retest everything) entered.
+
 ## 2026-12-25 — 101 Formulaic Alphas: 0 of 50 pass, closed (Stage AI2)
 
 `alpha101_run.py`, `alpha101_v1`; reports `alpha101_2026-12-25.md` and `alpha101_real_2026-12-25.md`. No formula makes money after costs in
