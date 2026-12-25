@@ -482,8 +482,8 @@ def record_honest(conn, cfg, hp: dict) -> None:
     conn.commit()
 
 
-def render_honest(hp: dict) -> str:
-    L = [f"HONEST RECORD (shadow; changes nothing) — open positions marked at the latest close; >= 20 entry dates; "
+def render_honest(hp: dict, live: bool = False) -> str:
+    L = [f"HONEST RECORD ({'this rule runs the rotation' if live else 'shadow; changes nothing'}) — open positions marked at the latest close; >= 20 entry dates; "
          f"t must beat luck among {hp['evaluated']:,} candidates ({(hp['bar'] or 0):.2f})",
          f"  {len(hp['qualifiers'])} qualify; would hold: "
          + (", ".join(f"{r['key']} (t {r['t']:.2f}, {r['mean']:+.2f}%)" for r in hp["chosen"]) or "nothing (cash)")]
@@ -537,7 +537,7 @@ def main(argv=None) -> int:
             day = f"COUNTED BY DAY: failed ({type(e).__name__}: {e})"
         if a.apply:
             record_honest(conn, cfg, hp)
-        text += "\n\n" + render_honest(hp) + "\n\n" + day
+        text += "\n\n" + render_honest(hp, live=settings(cfg).get("rule") == "honest") + "\n\n" + day
     except Exception as e:                                   # noqa: BLE001
         text += f"\n\nHONEST RECORD: failed ({type(e).__name__}: {e})"
     try:                                                     # holders first, then the qualifiers by rank

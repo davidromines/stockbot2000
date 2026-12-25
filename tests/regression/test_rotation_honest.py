@@ -68,7 +68,8 @@ c.execute("CREATE TABLE slot_assignments (id INTEGER PRIMARY KEY, slot_id INTEGE
 pr.record_honest(c, cfg, hp)
 check("recorded in rotation_honest", c.execute("SELECT COUNT(*) FROM rotation_honest").fetchone()[0] == 5)
 check("and never a slot assignment", c.execute("SELECT COUNT(*) FROM slot_assignments").fetchone()[0] == 0)
-check("the report says it changes nothing", "changes nothing" in pr.render_honest(hp))
+check("the report says whether the rule is live", "changes nothing" in pr.render_honest(hp)
+      and "runs the rotation" in pr.render_honest(hp, live=True))
 
 # --- the same trades counted by day (Stage AJ2, shadow) ---------------------------------------------------------------------
 d = sqlite3.connect(":memory:")
