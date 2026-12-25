@@ -494,23 +494,34 @@ def pinned(cfg: dict | None) -> dict:
     out = {}
     for e in (((cfg or {}).get("slots") or {}).get("pinned") or []):
         out[int(e["slot"])] = (str(e["key"]), int(e.get("version", 1)), str(e.get("reason", "pinned by the owner")))
+    m = ((cfg or {}).get("slots") or {}).get("metals") or {}
+    if m.get("holder"):
+        out[int(m["slot"])] = (str(m["holder"]), 1, "the precious metals slot (docs/METALS_PLAN.md)")
     return out
+
+
+def metals_slot(cfg: dict | None) -> set:
+    """The slot set aside for precious metals (config.yaml slots.metals, metals.py). Without a holder it stays in cash:
+    neither the ranking nor the rotation may fill it."""
+    m = ((cfg or {}).get("slots") or {}).get("metals") or {}
+    return {int(m["slot"])} if m.get("slot") else set()
 
 
 def rotation_slots(cfg: dict | None) -> set:
     """Slots the nightly profit rotation fills (config.yaml profit_rotation.slots, while enabled) — profit_rotation.py."""
     r = (cfg or {}).get("profit_rotation") or {}
-    return {int(x) for x in (r.get("slots") or [])} if r.get("enabled") else set()
+    return {int(x) for x in (r.get("slots") or [])} - metals_slot(cfg) if r.get("enabled") else set()
 
 
 def owner_slots(cfg: dict | None) -> set:
-    """Slots that follow the owner's rules rather than the ranking: pinned slots and profit-rotation slots. They may buy
-    in LIVE, never take stand-ins, and keep their strategies' own stops."""
-    return set(pinned(cfg)) | rotation_slots(cfg)
+    """Slots that follow the owner's rules rather than the ranking: pinned slots, the metals slot and profit-rotation
+    slots. They may buy in LIVE, never take stand-ins, and keep their strategies' own stops."""
+    return set(pinned(cfg)) | metals_slot(cfg) | rotation_slots(cfg)
 
 
 def reserved(cfg: dict | None) -> set:
-    """Slots the medium-term ranking must leave alone: the Runners', the owner's pinned and the profit rotation's."""
+    """Slots the medium-term ranking must leave alone: the Runners', the owner's pinned, the metals and the profit
+    rotation's."""
     return intraday_reserved(cfg) | owner_slots(cfg)
 
 

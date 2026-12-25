@@ -85,7 +85,7 @@ rate them like any other. They can only ever hold the metals slot.
 |---|---|---|
 | AP1 | read, plan, rules fixed | **done 12-25** |
 | AP2 | the rules, the metal-or-cash paper fund, the battery's support, the registered test | |
-| AP3 | the metals slot | |
+| AP3 | the metals slot | **built 12-25**: `slots.metals` in `config.yaml`, out of the rotation; empty until a holder is set |
 | AP4 | merge before Monday's open; result here and in the roadmap | |
 
 ## Sources

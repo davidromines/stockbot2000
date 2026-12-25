@@ -66,7 +66,7 @@ check("override: a non-ATR rule is untouched and applies to an open position via
       st._widen(fixed, n_pos, ov_cfg) == [{"type": "atr", "atr_multiple": 10.0}, fixed[1]]
       and st._plan_now(None, {**n_pos, "stop_plan": plan}, ov_cfg)[0]["atr_multiple"] == 10.0)
 check("live config: the Nasdaq GHM slot's stop is 10x (slot_stops_wide_v1)",
-      (load_config()["slots"].get("stop_overrides") or {}) == {"pair:nasdaq_ghm@v1": 10.0})
+      (load_config()["slots"].get("stop_overrides") or {}).get("pair:nasdaq_ghm@v1") == 10.0)
 
 live = (load_config().get("slots") or {}).get("wide_stop") or {}
 want = sorted(r["strategy"] for r in rsw.rows()

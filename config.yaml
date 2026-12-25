@@ -446,6 +446,10 @@ slots:
     - {slot: 3, key: "paper:589c667aa545", version: 1, reason: "owner: the published-factor basket (published_basket_v1 v2 PASS) in slot 3, 2026-12-23"}
     # Slots 2-6 were pinned to five Lab strategies on 12-08; since 12-09 the nightly profit rotation (below) owns them.
     # slot 4 (Energy switching) removed by the owner later 12-08: pair_stop_study_v1 found the rule lost ~28%/yr from 2020
+  # Stage AP (owner 2026-12-25 "Let's make a slot for precious metals"): slot 6 holds one of metals.py's rules (a metal
+  # fund or cash) and nothing else. `holder`: "pair:<rule>" once a rule has earned it (docs/METALS_PLAN.md, "Who gets
+  # the slot") or the owner chooses one; null = the slot stays in cash.
+  metals: {slot: 6, holder: null}
   # Market review 2026-12-23 (owner "go"): the two sleeves with long-history evidence carry $25 (Nasdaq GHM slot 1, the
   # factor basket slot 3); every other slot capital_per_slot. slots.current applies it.
   capital_by_slot: {1: 25.0, 3: 25.0}
@@ -548,6 +552,14 @@ slots:
   # no tighter (slot_stops_v1) or wider width passed for any of them.
   stop_overrides:
     "pair:nasdaq_ghm@v1": 10.0
+    # Stage AP: the metals rules carry the same 10x, fixed in docs/METALS_PLAN.md before their battery ran with it
+    "pair:gold_mom24@v1": 10.0
+    "pair:gold_ma36@v1": 10.0
+    "pair:gold_mom12@v1": 10.0
+    "pair:silver_mom12@v1": 10.0
+    "pair:platinum_mom12@v1": 10.0
+    "pair:gold_ief12@v1": 10.0
+    "pair:gold_ghm@v1": 10.0
   wide_stop:
     atr_multiple: 6.0
     scope: all
@@ -576,7 +588,7 @@ pnl_report:
 # Rotation slots behave like pinned ones: they buy in LIVE, take no stand-ins, keep their strategies' own stops.
 profit_rotation:
   enabled: true
-  slots: [2, 4, 5, 6]        # slot 3 holds the factor basket from 2026-12-23 (pinned)
+  slots: [2, 4, 5]           # slot 3 holds the factor basket from 2026-12-23 (pinned); slot 6 precious metals from 12-25
   # Market review 2026-12-23 #4 (owner "go"): from 12-24 the honest record decides (open positions marked, >= 20 entry
   # dates, the luck bar for every candidate): a holder keeps its slot only while it clears the bar.
   rule: honest
