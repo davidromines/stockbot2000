@@ -320,7 +320,7 @@ recommendation.
 |---:|---|---|
 | 1 | Regression suite (§25) | **done** — 18 files, `./run_tests.sh` is the gate |
 | 2 | Ancestry + `seed_mode` (§2) | **done** — `ancestry.py`, 1.03M classified |
-| 2b | Seed-free control run (§3) | **registered and running** — `experiments/seed_free_search/` |
+| 2b | Seed-free control run (§3) | **done** — `experiments/seed_free_search/` |
 | 3 | `SEARCH_MODE=FROZEN` (§1) | **done** — frozen 2026-09-22 |
 | 4 | Truth set (§4), PIT universe (§5) | **done** — `truth_v1`, `pit_universe.py` |
 | 5 | Completeness + availability audits (§6, §7) | **done** |
@@ -862,7 +862,7 @@ properly and may find it narrower in US hours.
 
 ---
 
-**Stage L — published signals as a strategy source** — entered 2026-09-24, **PLANNED** (owner: "the 700,000 strategies database, let's find something like that")
+**Stage L — published signals as a strategy source** — entered 2026-09-24, **L1-L3 BUILT 2026-09-26; L4 built, OFF (owner)** (owner: "the 700,000 strategies database, let's find something like that")
 
 The owner asked for a large strategy database like trader.dev's (~797k user
 strategies, ranked by their own backtests). That kind of list is a
@@ -972,7 +972,7 @@ is detectable.
 
 ---
 
-**Stage N — Addendum D: Live Growth & Continuous Improvement** — entered 2026-09-25, **N1 BUILT 2026-09-25, N2-N9 OPEN** (owner: "add the following items to the roadmap. do not change them just add them in and integrate them faithfully")
+**Stage N — Addendum D: Live Growth & Continuous Improvement** — entered 2026-09-25, **ALL BUILT, complete 2026-10-03** (owner: "add the following items to the roadmap. do not change them just add them in and integrate them faithfully")
 
 Spec verbatim in `ADDENDUM_D_LIVE_GROWTH.md`. It sets its own order (§20) and
 its own definition of done (§23); both are reproduced here unchanged. The
