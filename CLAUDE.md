@@ -54,6 +54,8 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 - **Stress battery (Stage AG), run 12-24: only slot 3 passes.** Slots 1, 2 and 5 fail the random-version test (slot 2 also a
   settings cliff). Owner 12-24: newcomers need a pass (`stress_gate.block_newcomers`); holders stay as they are. What a failing
   holder does is the owner's decision after 20 recorded nights (`stress_gate.py`, nightly [9k9]; night 1 was 12-24). `docs/STRESS_BATTERY_PLAN.md`, `reports/stress_battery_2026-12-24.md`.
+- **Published shortlist, frozen 12-25:** 10 of 19 paper-written strategies (13 pass the battery), judged on paper from now on
+  (`shortlist.py`, nightly [9k10], shadow). Owner's decision: wait for proof (years by the honest t) or admit one on its history.
 
 ## Where everything else is
 

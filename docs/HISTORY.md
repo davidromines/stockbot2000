@@ -6,6 +6,32 @@ under this line.
 
 ---
 
+## 2026-12-25 — Published shortlist: 13 of 19 pass the stress battery, 10 frozen (Stage AM)
+
+Owner 2026-12-24: "recommend building a shortlist next, so slots 4 and 6 have something to fill". `shortlist.py`, registered as
+`published_shortlist_v1` before any stress test; report `reports/shortlist_battery_2026-12-25.md`.
+
+| | |
+|---|---|
+| candidates that meet the rule (written from papers or templates, never bred by our search) | 67 |
+| picked, up to two per type | 19 |
+| passed the battery | 13 |
+| frozen, best of each type first | 10 |
+
+On the list: cash flow and accruals, profitability (ROA), short-term reversal, F-score, earnings surprise, share buybacks, earnings
+yield, short interest, momentum pullback, low volatility. The 6 failures: costs (2), regimes (3, one also a settings cliff), random picks (1).
+
+- **What the pass is worth.** The picks were chosen for beating random names in 2016-2019, 2020-2022 and 2023+, so the random-pick
+  test was partly passed in advance; only 2007-2015 was new to it. Prices are survivors only.
+- **From now on** each is judged only on paper trades entered after 2026-12-25 (daily [9k10], table `shortlist_nights`). It changes no slot.
+- **Two t values are recorded, by entry date and by day.** Stage AJ1 found that the first lets skill-less funds through far too
+  often, so only the second can be a bar. For ten names it is about 2.6. An honest daily t is roughly the Sharpe ratio times the square
+  root of the years: about 1.7 years at a Sharpe of 2, about 6.7 years at 1. **Slots 4 and 6 will not fill this way soon.**
+- **Owner's choice:** wait for that proof, or let a list member into a small slot on its history (battery pass and three periods) with
+  the paper record used to throw it out if it breaks.
+- **The first run crashed** (a date-unit mismatch in `regime_map.tag`, fixed) after storing 8 verdicts. The rerun is the same test: same
+  picks, seed and dates, and those 8 came out identical.
+
 ## 2026-12-25 — A resize asks whether it can buy before it sells
 
 Owner: "The trader should check that it can buy before it sells. Do this next."
