@@ -118,6 +118,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `accounting.py` | **The authoritative P&L.** Liquidation basis for every fund; restated beside the original curves, never over them. |
 | `strategy_objects.py` | §13 metadata, metric snapshots and §37 decisions around the league identity. |
 | `strategy_factory.py` | 40 families as economic hypotheses with fixed small grids. Templates, not search. |
+| `factory_families.py` | The 27 families added since, one section per roadmap stage (Knowledge Library, published signals, short-term, composite and insiders, analogs). |
 | `research_queue.py` / `library_bridge.py` | The research queue; library entries -> linked strategy objects. |
 | `discovery.py` | What to test next: priority, budgets, failure records, recycling as new versions. |
 | `robustness.py` | §28 collapse tests and pre-defined SPY regimes. |
@@ -187,7 +188,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `knowledge_factory.py` | Provenance, lineage, reproductions, controlled variants, multiple-testing ledger, the cycle. |
 | `insider.py` / `edgar_form4.py` | SEC Form 4 insider trades: quarterly data sets 2006+ and a daily EDGAR feed. |
 | `minute_bars.py` | 1-minute bars for the same-day universe, collected daily (free history is ~7 days). |
-| `factory_families_s.py` | `multi_signal`, `insider_buying` families. |
 
 ### The daily loop and reporting
 | File | Role |

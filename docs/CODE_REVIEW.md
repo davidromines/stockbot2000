@@ -89,7 +89,7 @@ engine.
 ### Readability and structure
 
 - **231 flat top-level modules.** Clusters that are one subsystem split across many small files:
-  crypto (12 files, ~3,300 lines), intraday (9), factory (8, of which five `factory_families_*.py` total 448 lines),
+  crypto (12 files, ~3,300 lines), intraday (9), factory (8; its five `factory_families_*.py` are one file since 2026-12-25),
   universe (7), stop (5), strategy (5), knowledge (4), edgar (4), live (4).
 - **Helpers copied between modules:** `_now` in 19 modules, `_rows` 7, `_iso`/`_pct`/`_num`/`_fmt` 5 each — one shared
   home (`timefmt.py` already exists for times).

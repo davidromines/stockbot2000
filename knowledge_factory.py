@@ -337,8 +337,8 @@ def backfill(conn) -> int:
         ON p.strategy_key=s.strategy_key AND p.version=s.version WHERE p.strategy_key IS NULL""").fetchall()
     published = set()
     try:
-        import factory_families_l as ffl
-        published = set(ffl.PUBLISHED)
+        import factory_families as ff
+        published = set(ff.PUBLISHED)
     except Exception:                                            # noqa: BLE001
         pass
     for key, ver, kind, ref, parent, fam in rows:

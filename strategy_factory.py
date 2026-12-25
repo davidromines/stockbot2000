@@ -268,17 +268,13 @@ for nm, why, need in (("quality_low_volatility", "Profitable, stable firms: two 
            missing=f"{need} is not on the daily panel", combo=True)
 
 
-# Stage O (Addendum E): families translated from the Knowledge Library live in their
-# own module and register into F on import. Same freeze boundary as everything above.
+# The families added since (published signals, the Knowledge Library, short-term, composite, analogs)
+# live in their own module and register into F on import. Same freeze boundary as everything above.
 # Run as a script this module is __main__: alias it, or the import below would load a
 # second copy of strategy_factory and register the families into that copy's F.
 import sys as _sys  # noqa: E402
 _sys.modules.setdefault("strategy_factory", _sys.modules[__name__])
-import factory_families_o  # noqa: E402,F401
-import factory_families_l  # noqa: E402,F401  — Stage L3: rebuilt from published signals
-import factory_families_q  # noqa: E402,F401  — Stage Q: short-term strategies (1-5 session holds)
-import factory_families_s  # noqa: E402,F401  — Stage S3: multi-signal composite
-import factory_families_p  # noqa: E402,F401  — Stage P3: the analog forecaster as a family
+import factory_families  # noqa: E402,F401  — the families added since, by roadmap stage
 
 
 # --- generation -------------------------------------------------------------
