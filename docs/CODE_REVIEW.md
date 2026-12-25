@@ -141,3 +141,4 @@ engine.
 | `stop_adopt.py` | opened the paper funds with a 6x stop once, on 10-21; the funds go on |
 | `backtest.py` | the original backtest of the model's score, replaced by `simulator.py`; the look-ahead test now checks the model's own split |
 | `stop_loss.py` | one function, moved into `paper_trading.py`, its only user |
+| `crypto_live.py` | merged into `crypto_broker.py`, its only user (crypto trading is off) |
