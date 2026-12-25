@@ -37,3 +37,24 @@ A pass would lead to a paper record, then to the owner: a new venue, an account 
 ## Expectation
 
 Low. When the price is a fair guess, a resting offer earns nothing on average, and it is taken most easily when it is wrong.
+
+## Result, 2026-12-25: FAIL, stage closed
+
+Run once on 38,976 rounds (38,480 usable, none missing). `reports/pm_maker_2026-12-25.md`.
+
+| | choosing month | judging month |
+|---|---:|---:|
+| best of the eight on BTC 5m (first trade, 5 cents each way) | -3.78 cents a round | -3.06 (t -8.2) |
+| the post's rule (50 cents, 1 cent each way) | -9.49 | -8.77 (t -26.0) |
+| the best one if a touch counted as taken | | -1.21 (t -3.6) |
+| the same rule on BTC 15m | | -2.07 (t -7.3) |
+| the same rule on ETH 5m | | -6.47 (t -16.1) |
+
+All eight versions lose in both months, and in the best case too.
+
+**Why** (looked at afterwards, judging month, BTC 5m): the opening price is a fair guess, 0.07 cents from the result on average. When both
+sides are taken the best rule gains 10 cents; when one is, it loses 43. It needs both in 81% of rounds and gets them in 75%.
+
+**Not tested:** moving the offers during the round. That needs a live book, so an account. The post describes offers left alone.
+
+No paper record, no account. Nothing further is planned.

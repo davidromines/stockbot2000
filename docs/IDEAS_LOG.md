@@ -762,6 +762,9 @@ profit by day keeps its promise; it runs beside the live count, and switching is
 replay the rule on it. **2026-12-25:** no recording needed, finished rounds can be read back two months
 (`docs/PM_MAKER_PLAN.md`). No account is opened and nothing is copied from the wallet.
 
+**Result 2026-12-25: FAIL, declined.** Over 16,488 rounds the rule loses about 9 cents a share and round, and the best of eight versions
+loses 3. The post's claim is not supported.
+
 ## 2026-12-25 #28 — "Paste this into Claude Opus 5.6 tonight" (X, @eng_khairallah1)
 
 **What it is.** Eight pages of prompts that have Claude build a paper-trading bot: folder setup, a lead agent, a market scanner, a

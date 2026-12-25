@@ -6,6 +6,12 @@ under this line.
 
 ---
 
+## 2026-12-25 — Offering both sides of a 5-minute Bitcoin round loses money (Stage AK closed)
+
+`pm_maker_v1`, run once on two months of Polymarket US rounds: FAIL. All eight versions lose in both months. The best loses 3.06 cents a
+share and round (t -8.2), the post's own rule 8.77, and the other two markets lose too. When only one side is taken it is the losing one:
+-43 cents against +10 when both are. `docs/PM_MAKER_PLAN.md`, `reports/pm_maker_2026-12-25.md`.
+
 ## 2026-12-25 — The Kalman paper fund's restated record was one session late (Stage AD leftover)
 
 `kalman_pair.step_fund` stored the session it filled as `entry_date`; the restatement prices a trade at the open after that date. So 12
