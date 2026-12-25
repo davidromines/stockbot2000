@@ -706,3 +706,17 @@ Lab holders) went through it. Missing pieces: a per-strategy permutation p-value
 
 **Adopted.** Into the plan as Stage AG (`docs/STRESS_BATTERY_PLAN.md`, roadmap row AG). Built and run 2026-12-24
 (`stress_battery.py`, registered `stress_battery_v1`): 1 of 4 real-money sleeves passes (the factor basket).
+
+## 2026-12-24 #25 — "a $30 billion hedge fund's actual trading formulas are on GitHub" (X, @helicerat0x)
+
+**What it is.** A link to `github.com/yli188/WorldQuant_alpha101_code`: Python for the paper "101 Formulaic Alphas"
+(Kakushadze 2016, arXiv 1601.00991), short-term price and volume scores that WorldQuant allowed to be published.
+
+**Assessment.** The paper is real and does say 80 of the 101 were in production. Its results (median Sharpe 2.22) are before trading
+costs, on private data, for hundreds of formulas combined long and short; we hold a few stocks, long only. The repo's
+code is not usable: its ranking looks at future days, one formula overwrites the prices the others read, and its own issues page says
+most of the second file is wrong. 50 formulas can be computed from our data as they stand; 18 need industry groups and 1 market
+cap. WorldQuant keeps the rights and our repo is public, so the formulas themselves are not committed.
+
+**Adopted.** Into the plan as Stage AI (`docs/ALPHA101_PLAN.md`, roadmap row AI), written from the paper, one registered test
+with the pass rule fixed first. Not built.

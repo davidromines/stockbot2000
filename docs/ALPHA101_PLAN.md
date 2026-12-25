@@ -1,0 +1,70 @@
+# 101 Formulaic Alphas — plan (Stage AI)
+
+Owner, 2026-12-24: "Add this guy hub to our project plan" (an X post by @helicerat0x, `docs/IDEAS_LOG.md` #25, linking
+`github.com/yli188/WorldQuant_alpha101_code`). **Planned, not built.**
+
+## What it is
+
+The repo is one person's 2019 Python version of a paper: Kakushadze, "101 Formulaic Alphas" (arXiv 1601.00991, 2016), with
+WorldQuant's permission. Each formula turns daily prices and volume into a score that ranks stocks against each other.
+
+| claim or fact | checked against the paper |
+|---|---|
+| real trading formulas, 80 live in 2015, author does not say which | the paper says 80 of the 101 were in production when written |
+| "$30 billion hedge fund" | not in the paper; not checked |
+| performance | median Sharpe 2.22 on WorldQuant's own data, **before any trading costs**; no out-of-sample test; the data are not public |
+| how they were used | combined by the hundred, long and short, netted against each other. We hold a few stocks, long only |
+| holding time | 0.6 to 6.4 days, median 2.1 |
+| age | public since January 2016, so anyone could have traded them away since |
+
+## The repo's code is not usable; the paper is
+
+Read in the browser on 2026-12-24 (nothing downloaded from the repo, nothing run).
+
+- **It sees the future.** `rank()` in `101Alpha_code_1.py` is meant to rank stocks against each other on one day. It ranks a
+  value against its own whole history, later days included. Most formulas use it. Issue #4 ("Future data leakage") is open.
+- **It overwrites its own prices:** `alpha001` writes into the close series every later formula reads.
+- **The second file is worse:** correlation and covariance are swapped (issue #1), and issue #2 calls most of it incorrect.
+  It is written for Quantopian, which has shut down.
+- 18 formulas are missing in the first file and 24 in the second. No license is shown.
+
+So the formulas come from the paper, written by us. **WorldQuant keeps all rights to them, and our GitHub repo is public:**
+the formula file stays out of git (`data/external/`, ignored) and the repo holds only our engine, the tests and the results.
+
+## What our data can compute
+
+| group | formulas | status |
+|---|---:|---|
+| open, high, low, close, volume only | 50 | **AI1** |
+| the same, but traded at the same close they are computed from (#53, #54) | 2 | left out: we buy the next morning |
+| need the day's average price (VWAP), no industry data | 30 | AI4; we have no VWAP, (high + low + close) / 3 is a stand-in and would be labelled as one |
+| need industry groups | 18 | wait: our only industry field is the SIC code in `sec_filings`; its coverage by date is unchecked |
+| need market cap (#56) | 1 | wait |
+
+(#42 is also a same-close formula and sits in the VWAP group; #48 in the industry group.)
+
+## Stages
+
+| stage | what | done when |
+|---|---|---|
+| AI1 | `alpha101.py`: the paper's operators (rank across stocks, rolling rank, correlation, decay) and the 50 formulas | every formula gives the same value for a day after all later days are deleted; hand-worked examples match |
+| AI2 | one registered test of the 50, rules below | report written, every trial in `alpha_trials` |
+| AI3 | passers get their single look at 2023+, then the stress battery, then paper trading from that day | recorded |
+| AI4 | the 29 usable VWAP formulas, **only if AI2 finds at least one passer** | registered as its own test |
+
+## The test (AI2), fixed before any run
+
+- **Stocks:** common stock, at least $5 and $1M a day, dead companies included (`survivorship_backtest.py`).
+- **Trade:** top 20 by score, buy at the next open, hold 5 sessions, sell at the open. One holding time, so 50 tries, not 200.
+- **Windows:** 2016-2019 and 2020-2022, both after publication. 2023+ stays sealed until AI3.
+- **Compared with:** random picks from the same stocks on the same dates, at the measured live fill.
+- **Pass:** profit above zero and above the random picks in **both** windows, and p <= 0.05 in 2020-2022 after correcting for
+  all 50 (Holm).
+- The formula's direction is the paper's. A formula that loses is not flipped and tried again.
+- No combining of formulas after seeing which ones worked. A combination would be a new registered test.
+
+## Expectation
+
+Low. Five-day price patterns are the most crowded kind, the paper's figures are before costs, and Stage Q already
+paper-trades 36 strategies with 1-5 day holds. The value is a set of independent published rules with fixed settings, which is what
+the strategy shortlist needs. Nothing here touches real money: a passer reaches a slot only through the rotation and a battery PASS.
