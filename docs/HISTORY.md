@@ -6,6 +6,17 @@ under this line.
 
 ---
 
+## 2026-12-25 — A resize asks whether it can buy before it sells
+
+Owner: "The trader should check that it can buy before it sells. Do this next."
+
+- **What happened 12-24:** slot 1 held $13 of QQQ, sold it to buy $25, and the beta cap refused the purchase. It ended the day in cash.
+- **Fix:** `slot_trader._rebuy_refused` puts the purchase through every check it will meet (regime filter, beta cap, kill switches, order
+  limits, buying power), on the account as it will stand after the sale. Any refusal, or anything unreadable, keeps the lot.
+- **Not covered:** the broker itself refusing the purchase after the sale has filled.
+- **Slot 1 now:** in cash. Its next purchase is an ordinary one; at the 12-24 close the cap, which now counts cash, allows $25 of QQQ
+  (book beta 0.84 against 1.30).
+
 ## 2026-12-24 — The stress battery holds back newcomers (Stage AG4, first half)
 
 Owner: "Yes for new comers". Rule and edge cases: `docs/STRESS_BATTERY_PLAN.md`, "The rule for newcomers".

@@ -67,6 +67,39 @@ st._session = _sess
 val = lambda: sum(float(p["quantity"]) * float(p["price"]) for p in st.positions_list(d, "SIMULATION"))   # noqa: E731
 check("a single-ETF slot buys its whole capital (k = 1), not a quarter", abs(val() - 12.5) < 0.05, (val(), r))
 B["slots"]["capital_by_slot"] = {1: 25.0}
+
+# 2026-12-24: the lot was sold to resize, then the beta cap refused the new one. Ask first: a refused purchase sells nothing.
+import killswitch
+import regime_filter
+def kept(name, why):
+    r_ = st.trade(d, B, "SIMULATION", qt.FixedQuotes({"QQQ": 600.0}, conn=d))
+    said = [str(x.get("reason")) for x in r_ if x.get("status") == "skipped" and x.get("symbol") == "QQQ"]
+    check(name, not [x for x in r_ if x["action"] in ("BUY", "CLOSE")] and abs(val() - 12.5) < 0.05
+          and any("kept, not resized" in x and why in x for x in said), (r_, val()))
+B["slots"]["book"] = {"beta_cap": 0.05}
+kept("the beta cap would refuse the $25: the $12.50 lot is kept", "above the 0.05 cap")
+B["slots"].pop("book")
+_rc = regime_filter.check
+regime_filter.check = lambda *a, **kw: {"block": True, "reason": "market regime RISK_OFF"}
+kept("the regime filter would refuse it: kept", "RISK_OFF")
+regime_filter.check = _rc
+_bp = st.bk.LedgerSimulatedBroker.get_buying_power
+st.bk.LedgerSimulatedBroker.get_buying_power = lambda self: 1.0
+kept("too little cash for a full lot: kept", "could be bought")
+st.bk.LedgerSimulatedBroker.get_buying_power = _bp
+_ll = st.risk_engine.load_limits
+st.risk_engine.load_limits = lambda *a: {**_ll(*a), "max_orders_per_symbol_per_day": 1}
+kept("the sale itself would use up the day's orders in the name: kept", "per-symbol order cap")
+st.risk_engine.load_limits = _ll
+_kc = killswitch.check
+killswitch.check = lambda *a, **kw: killswitch.Verdict(trading_allowed=False, reasons=["daily loss limit"])
+kept("a loss limit has stopped purchases: kept", "daily loss limit")
+killswitch.check = _kc
+_ss = st.ex.ExecutionEngine.snapshot
+st.ex.ExecutionEngine.snapshot = lambda self: None
+kept("the account cannot be read: kept", "could not be read")
+st.ex.ExecutionEngine.snapshot = _ss
+
 r = st.trade(d, B, "SIMULATION", qt.FixedQuotes({"QQQ": 600.0}, conn=d))
 acts = [(x["action"], x.get("symbol")) for x in r if x["action"] in ("BUY", "CLOSE") and x["status"] == "filled"]
 check("raised to $25: the $12.50 lot is sold and $25 bought in one pass", acts == [("CLOSE", "QQQ"), ("BUY", "QQQ")]

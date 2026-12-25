@@ -1184,11 +1184,58 @@ def trade(conn, cfg, mode: str, provider) -> list:
 RESIZE_BELOW = 0.75
 
 
+def _rebuy_refused(conn, cfg, engine, ok, mode, slot, h, pos, px: float, floor: float) -> str | None:
+    """Why the purchase that follows a resize sale would be refused, else None. Asks what the entry pass and the
+    execution engine will ask (regime filter, beta cap, kill switches, order limits, buying power) about the account as
+    it will stand after the sale. Sends nothing. Anything unreadable counts as a refusal: the lot is kept."""
+    import killswitch as ks
+    import regime_filter
+    sym, want, sold = pos["symbol"], float(h["capital_usd"]), float(pos["quantity"]) * px
+    rf = regime_filter.check(conn, cfg, record=False)
+    if rf.get("block"):
+        return rf["reason"]
+    acct = engine.snapshot()
+    if acct is None:
+        return "the account could not be read"
+    rest = [p for p in positions_list(conn, mode) if (p["slot_id"], p["symbol"]) != (pos["slot_id"], sym)]
+    why = beta_block(conn, cfg, rest, sym, want, acct["equity"] or None)
+    if why:
+        return why
+    v = ks.check(conn, acct, engine.risk.L, recent_errors=engine.errors, reconciled=ok)
+    if not v.trading_allowed:
+        return "; ".join(v.reasons)
+    sig = sg.Signal(symbol=sym, action="BUY", strategy=f"slot{slot}:{h['strategy_key']}", reason="resize check",
+                    notional_value=want, session=engine.session)
+    if ex.already_submitted(conn, sig.signal_id, engine.mode):
+        return f"{sym} was already bought for this slot today"
+    held = {s_: dict(p) for s_, p in acct["positions"].items()}
+    if sym in held:
+        left = float(held[sym].get("value") or 0) - sold
+        if left > 0.01:                     # shares this slot does not own
+            held[sym]["value"] = left
+        else:
+            held.pop(sym)
+    after = {**acct, "positions": held, "buying_power": acct["buying_power"] + sold}
+    if after.get("unsettled_proceeds") is not None:
+        after["unsettled_proceeds"] = float(after["unsettled_proceeds"]) + sold
+    try:
+        quote = engine.broker.get_quote(sym)
+    except Exception as e:                                   # noqa: BLE001
+        return f"no quote for {sym} ({type(e).__name__})"
+    rr = engine.risk.validate(sig, after, quote, {n: c + 1 for n, c in engine._counts(sym).items()})    # + the sale
+    if not rr.approved:
+        return "; ".join(rr.reasons)
+    if (rr.sized_notional or 0) < floor:
+        return f"only ${rr.sized_notional or 0:.2f} of {sym} could be bought"
+    return None
+
+
 def _resize(conn, cfg, mode, provider, engine, ok, slot, h, mine, k, cands, results) -> str | None:
     """A one-holding owner slot (the Nasdaq slot) whose position is worth under slots.resize_below (0.75) of its capital
     and is still what the slot should hold: sell the lot here, so the entry pass below buys the full capital in one new
     lot (market review 2026-12-23 #5: slot 1 raised to $25 while holding $13 of QQQ). Same pass, same price: the cost is
-    the spread. Returns the symbol sold, or None."""
+    the spread. Sells only if the purchase would go through (`_rebuy_refused`): on 2026-12-24 the lot was sold, the beta
+    cap refused the new one, and the slot sat in cash. Returns the symbol sold, or None."""
     if k != 1 or len(mine) != 1 or int(slot) not in slots.owner_slots(cfg) or not ok:
         return None
     pos = mine[0]
@@ -1198,6 +1245,11 @@ def _resize(conn, cfg, mode, provider, engine, ok, slot, h, mine, k, cands, resu
     px = float(px.get("price") if isinstance(px, dict) else px) if px else None
     below = float(((cfg or {}).get("slots") or {}).get("resize_below") or RESIZE_BELOW)
     if not px or float(pos["quantity"]) * px >= below * float(h["capital_usd"]):
+        return None
+    why = _rebuy_refused(conn, cfg, engine, ok, mode, slot, h, pos, px, below * float(h["capital_usd"]))
+    if why:
+        results.append({"slot": slot, "action": "NONE", "symbol": pos["symbol"], "status": "skipped",
+                        "reason": f"kept, not resized to ${float(h['capital_usd']):.2f}: {why}"})
         return None
     before = len(results)
     _exit(conn, engine, mode, slot, pos, f"resize to the slot's ${float(h['capital_usd']):.2f}", ok, results)
