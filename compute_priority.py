@@ -35,13 +35,12 @@ TIERS = (
                            "fundamental_features.py", "freshness.py",
                            "pit_backfill.py", "sec_fundamentals.py")),
     (2, "forward_testing", ("paper_trading.py", "pair_funds.py",
-                            "value_fund.py", "daily_picks.py", "orders.py")),
+                            "value_fund.py", "daily_picks.py")),
     (3, "regression_tests", ("run_tests.sh",)),
     (4, "independent_validation", ("random_control.py", "control.py",
                                    "multiple_testing.py", "degradation.py",
                                    "research_integrity.py", "stop_conditions.py")),
-    (5, "backtesting", ("backtest.py", "walk_forward.py", "rescore.py",
-                        "conviction_walkforward.py", "pair_momentum.py")),
+    (5, "backtesting", ("walk_forward.py", "pair_momentum.py")),
     (6, "strategy_search", ("evolve.py", "lab_loop.sh", "factory.py")),
 )
 

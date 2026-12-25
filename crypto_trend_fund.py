@@ -28,10 +28,6 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def _utc_date(ts):
-    return datetime.fromtimestamp(int(ts), timezone.utc).strftime("%Y-%m-%d")
-
-
 def _online_symbols(conn):
     rows = conn.execute(
         "SELECT l.symbol FROM crypto_listings l WHERE l.status = 'online'"

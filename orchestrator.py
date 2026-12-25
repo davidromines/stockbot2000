@@ -161,7 +161,7 @@ def cmd_next(args, cfg) -> int:
     todo.sort(key=lambda t: (order.get(t.priority, 1), t.task_id))
     t = todo[0]
     blocked = [d for d in t.dependencies
-               if d and T.load(d).state != "COMPLETE"]
+               if d and not T.is_complete(d)]
     print(f"\n  NEXT: {t.task_id}  [{t.priority}]  {t.component}")
     print(f"  {t.objective}")
     if blocked:

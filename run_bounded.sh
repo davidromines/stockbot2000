@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run a batch job in its own systemd scope, under a memory ceiling.
 #
-#   ./run_bounded.sh ./venv/bin/python stop_sweep.py --run
+#   ./run_bounded.sh ./venv/bin/python risk_sweep.py --run
 #   MEM_MAX=3G ./run_bounded.sh ./venv/bin/python signal_decay.py
 #
 # WHY. A job started from a Claude session — even under setsid/nohup — stays in

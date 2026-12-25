@@ -56,6 +56,7 @@ import industry
 import storage
 import value_score as vs
 from universe import load_config
+from timefmt import utc_now as _now
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("value_fund")
@@ -131,10 +132,6 @@ def init(conn) -> None:
         )
     """)
     conn.commit()
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def _price(conn, ticker: str, as_of: str):
@@ -317,7 +314,6 @@ def review(conn, as_of: str, dry_run: bool = True) -> dict:
         "SELECT * FROM value_fund_positions WHERE name=?", (FUND,))}
 
     cands = candidates(conn, as_of, f["weighting"])
-    by_ticker = {c["ticker"]: c for c in cands}
     cov = coverage(conn, as_of)
     # `scored` is the number of names that survived into the pooled candidate
     # list, which is the top decile of each industry rather than the whole

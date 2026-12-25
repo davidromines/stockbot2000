@@ -135,12 +135,6 @@ def donor_residuals(conn, sample: pd.DataFrame, spy: pd.Series) -> list:
     return out
 
 
-def _draw_dist(rng, d: dict | None, lo_q="p5", hi_q="p95", default=0.0) -> float:
-    if not d:
-        return default
-    return float(rng.uniform(d[lo_q], d[hi_q]))
-
-
 def generate(company: dict, spy: pd.Series, donors: list, art: dict, start_prices: np.ndarray,
              s: dict) -> pd.DataFrame:
     seed = seed_for(company["company_id"], s["seed"])

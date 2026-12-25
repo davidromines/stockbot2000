@@ -45,7 +45,7 @@ but "what do we reuse". Mapping, honestly:
 | 11 Strategy plugins | **Done in substance** — 5 screens, genome rules, classifier | `daily_picks.gather()` |
 | 12 ML integration | **Done** | `train_model.py`, `walk_forward.py` |
 | 13 External data | **Done** — yfinance, SEC EDGAR, Alpha Vantage, Ken French | `storage.py` and friends |
-| 14 Backtesting | **Done, and hard-won** | `backtest.py`, `simulator.py` |
+| 14 Backtesting | **Done, and hard-won** | `simulator.py` (`backtest.py` retired 2026-12-25) |
 | 15 Walk-forward | **Done** — 31 folds, 7.6M OOS predictions | `walk_forward.py` |
 | 16 Shadow mode | **Done** — that is what the 21 paper funds are | — |
 | 17 Live mode | **Not built** | — |

@@ -54,7 +54,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `evolve.py` | The population loop. |
 | `ledger.py` | Strategies, evaluations, promotions, lab_runs. |
 | `promote.py` | Six-stage ladder; the sealed holdout is enforced in code. |
-| `rescore.py` | Re-scores past survivors after a benchmark change. |
 | `seeds.py` | 20 published strategies as a sanity baseline. |
 | `paper_trading.py` | Advances open paper runs one day. The only unbiased measurement here. |
 
@@ -62,14 +61,12 @@ commit in `docs/CODE_REVIEW.md`.
 | File | Role |
 |---|---|
 | `conviction.py` | The screens (Piotroski, Magic Formula, ValProf, Buffett, deep value). Ranks **within size buckets**. |
-| `conviction_walkforward.py` | 15 rolling 2-year windows against SPY. |
 | `buffett.py` | QMJ-style quality score, and the Buffett's-Alpha reproduction. |
 | `pead.py` | Post-earnings announcement drift / SUE. |
 
 ### Bull/bear ETF switching
 | File | Role |
 |---|---|
-| `paired_etf.py` | The original pre-registered ERX/ERY test. Run once, **closed FAIL**. |
 | `erx_momentum.py` | Momentum method grid + `run_switch()` + the random-switch null. |
 | `pair_momentum.py` | The same across every pair and leverage level, with buy-and-hold as a second benchmark. |
 | `pair_funds.py` | The five live switching funds. Searches, opens and steps them. |
@@ -91,7 +88,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `migrate_league.py` | Brought the 21 forward funds in. **Moves no data** — points at the existing tables. |
 | `scoreboard.py` | The persistent leaderboard. Its main job is **refusing to rank** a sample that cannot support a rank. |
 | `degradation.py` | backtest -> forward, in mean per-trade terms. How predictive are our own backtests? |
-| `eligibility.py` | Correlation, and the top-five-ELIGIBLE rule. **Promotes nothing.** |
 
 ### Point-in-time fundamentals (built 2026-09-22)
 | File | Role |
@@ -118,6 +114,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `accounting.py` | **The authoritative P&L.** Liquidation basis for every fund; restated beside the original curves, never over them. |
 | `strategy_objects.py` | §13 metadata, metric snapshots and §37 decisions around the league identity. |
 | `strategy_factory.py` | 40 families as economic hypotheses with fixed small grids. Templates, not search. |
+| `factory_families.py` | The 27 families added since, one section per roadmap stage (Knowledge Library, published signals, short-term, composite and insiders, analogs). |
 | `research_queue.py` / `library_bridge.py` | The research queue; library entries -> linked strategy objects. |
 | `discovery.py` | What to test next: priority, budgets, failure records, recycling as new versions. |
 | `robustness.py` | §28 collapse tests and pre-defined SPY regimes. |
@@ -149,7 +146,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `slots.py` | Pair funds (`pair:`) trade the ETF their fund holds, via `pair_funds.next_leg()`, with a `slots.pair_risk` ATR stop. The Value Fund (`value:`) trades its top-ranked holding with a `slots.value_risk` stop and sells when the fund sells. Five slots filled from ranking.py's top five tradeable strategies; family cap; controlled replacement on score; the leaderboard. Places no order. |
 | `stop_plans.py` | Mandatory stop plans; valid only with a price stop; tightest wins; risk outranks strategy. Carries the genome's take-profit (an exit, never a stop). |
 | `survivorship_backtest.py` | Every ranked strategy backtested with the synthetic dead companies (exclude / as_is / zero); ranking.py scores and gates on as_is. |
-| `exit_sweep.py` | Registered `exit_rules` experiment: take-profit x trailing stop against each slot strategy as it is. |
 | `slot_trader.py` | Trades the slots through ExecutionEngine; `--auto` from cron; emergency policy; restart-safe via the orders ledger. |
 | `quotes.py` | Live 1-minute quotes with a staleness refusal; the historical-intraday interface (not provided). |
 | `market_caps.py` | Sourced market-cap fallback (Robinhood / yfinance, dated, <= 7 days) for names the filings miss. Never an assumed cap. |
@@ -187,18 +183,13 @@ commit in `docs/CODE_REVIEW.md`.
 | `knowledge_factory.py` | Provenance, lineage, reproductions, controlled variants, multiple-testing ledger, the cycle. |
 | `insider.py` / `edgar_form4.py` | SEC Form 4 insider trades: quarterly data sets 2006+ and a daily EDGAR feed. |
 | `minute_bars.py` | 1-minute bars for the same-day universe, collected daily (free history is ~7 days). |
-| `factory_families_s.py` | `multi_signal`, `insider_buying` families. |
 
 ### The daily loop and reporting
 | File | Role |
 |---|---|
 | `train_model.py` | Trains the XGBoost classifier. Owns `FEATURE_COLS`. |
 | `walk_forward.py` | 31 rolling retrains; the out-of-sample prediction series. |
-| `stop_loss.py` | ATR-based stop levels. |
-| `position_tracking.py` | SQLite trade ledger. |
-| `backtest.py` | Portfolio simulation over the scoring strategy. `--fill` switches convention. |
 | `daily_picks.py` | **The daily book** — best candidate from every system, sell signals, the size floor. |
-| `orders.py` | The morning slate, `--record-fills`, and reconciliation. |
 | `claude_fund.py` | The discretionary fund: positions chosen by judgement, not by the screens. |
 | `fund_report.py` | One status line per fund across everything. |
 | `experiments.py` | The experiment ledger CLI. |
@@ -260,8 +251,8 @@ lives here.
 `strategies.id`. That denormalisation is why every forward test survived a
 corruption that cost 5,767 strategy rows. Keep it.
 
-**Trade ledger** — `data/positions.db` (SQLite). Stays separate. The "what did
-the system actually do" record.
+**Trade ledger** — `slot_trades`, `orders`, `fills`, `slot_marks` and `live_equity` in the same database, backed up
+every night (`backup.GROUPS`). The older `data/positions.db` was never written to and its module was retired 2026-12-25.
 
 ---
 
@@ -394,10 +385,6 @@ architecture to *test* formulas, so they are registered in `scoreboard.FORMULAS`
 and every snapshot records which one produced it. `sharpe_only` exists as a
 control: a considered formula that cannot beat ranking on raw Sharpe is not
 adding anything.
-
-**Nothing promotes anything to live.** Item 18 is explicit, and the tests assert
-that `eligibility.py` performs no lifecycle transition and imports neither
-`execution` nor `broker`.
 
 ### A units trap worth remembering — degradation, 2026-09-22
 

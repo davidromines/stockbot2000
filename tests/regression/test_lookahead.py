@@ -51,18 +51,15 @@ check("market cap uses shares from the filing, not a current quote",
       "shares" in inspect.signature(value_metrics._market_cap).parameters)
 
 # --- 2. TIME-ORDERED DATA MUST NOT BE SPLIT RANDOMLY -----------------------
-import backtest
-bt_src = inspect.getsource(backtest)
-check("the backtest scores an out-of-sample window only",
-      "test_start" in bt_src and "test_end" in bt_src)
-
-# The fill convention must be recorded with every result, because it moves the
-# headline number by more than the entire claimed edge.
-check("the backtest records which fill convention produced a result",
-      "fill_convention" in bt_src,
-      "a per-trade return without its fill convention is not interpretable")
-check("the old close-fill convention is reachable only behind an explicit flag",
-      "next_open" in bt_src and "--fill" in bt_src)
+import train_model
+days = [f"2020-{m:02d}-{d:02d}" for m in range(1, 13) for d in range(1, 29)]
+split = train_model.plan_split(days, 0.2, 5)
+check("the model is tested only on days after every day it was trained on",
+      split["train_end"] < split["test_start"] and split["test_end"] == days[-1], split)
+check("the days whose labels reach into the test window are left out of training",
+      days.index(split["test_start"]) - days.index(split["train_end"]) > 5, split)
+check("too little history gives no split instead of a shuffled one",
+      train_model.plan_split(days[:14], 0.2, 5) is None)
 
 # --- 3. THE SIMULATOR MUST NOT SEE ITS OWN SIGNAL BAR ----------------------
 import simulator

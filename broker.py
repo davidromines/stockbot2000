@@ -315,8 +315,7 @@ class RobinhoodBroker(BrokerInterface):
     Reads are live. `place_order` builds and returns the validated order
     specification and marks it APPROVED; transmitting it over the account's
     authorised MCP connection is an operator step, by design rather than by
-    omission. `orders.py --record-fills` then brings the real fill back into the
-    database, which is the same reconciliation path the manual loop already uses.
+    omission.
 
     Constructed with callables so the transport is injected rather than imported.
     That keeps this file free of any particular MCP client and lets the whole

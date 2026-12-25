@@ -19,7 +19,7 @@ WHAT COUNTS AS A TRIAL, AND WHY MORE THAN YOU THINK
                       compounds with every re-ranking. The validation firewall
                       flagged this as a defect: the counter previously could not
                       see it at all.
-  backtest runs       every `backtest.py` invocation is a hypothesis test
+  backtest runs       every recorded backtest is a hypothesis test
   sweeps              a stop sweep of 4 rules x 3 holds x 10 stops is 120 trials
                       even though it produces one table
 

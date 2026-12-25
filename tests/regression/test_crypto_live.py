@@ -1,4 +1,4 @@
-"""Regression tests for crypto_live.CryptoLive. No network, no real orders."""
+"""Regression tests for crypto_broker.CryptoLive. No network, no real orders."""
 import runtime  # noqa: F401
 
 import os
@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import broker as bk
-import crypto_live
+import crypto_broker
 import robinhood_live as rl
 
 FAILED = []
@@ -48,7 +48,7 @@ class Fake:
 def client(responses, **kw):
     kw.setdefault("now", lambda: NOW)
     kw.setdefault("sleep", lambda s: None)
-    return crypto_live.CryptoLive("123456", call=Fake(responses), **kw)
+    return crypto_broker.CryptoLive("123456", call=Fake(responses), **kw)
 
 
 def quote_resp(updated):
@@ -114,7 +114,7 @@ def test_buy_without_order_id():
     c = client({"place_crypto_order": {"state": "queued"}})
     res = c.buy("BTC-USD", 20, "coid-2")
     check("placement without order id returns UNKNOWN",
-          res["state"] == crypto_live.UNKNOWN, repr(res))
+          res["state"] == bk.UNKNOWN, repr(res))
     check("placement without order id does not poll",
           not c._call.args_for("get_crypto_orders"))
 
@@ -194,14 +194,14 @@ def test_cancel():
     def boom(tool, args):
         raise RuntimeError("nope")
 
-    c2 = crypto_live.CryptoLive("123456", call=boom, now=lambda: NOW,
+    c2 = crypto_broker.CryptoLive("123456", call=boom, now=lambda: NOW,
                                 sleep=lambda s: None)
     check("cancel returns False on error", c2.cancel("ord-1") is False)
 
 
 def test_empty_account():
     try:
-        crypto_live.CryptoLive("", call=lambda t, a: {})
+        crypto_broker.CryptoLive("", call=lambda t, a: {})
         check("empty account raises ValueError", False)
     except ValueError:
         check("empty account raises ValueError", True)

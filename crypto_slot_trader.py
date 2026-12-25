@@ -46,14 +46,11 @@ import execution as ex
 import risk_engine
 import signals as sg
 import slots
+from timefmt import utc_now as _now
 
 log = logging.getLogger("crypto_slot_trader")
 PREFIX = "cslot"
 STOP_BUFFER = 0.02           # never buy within 2% of the fund's stop
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def init(conn) -> None:

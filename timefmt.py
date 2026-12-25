@@ -16,6 +16,11 @@ from zoneinfo import ZoneInfo
 PACIFIC = ZoneInfo("America/Los_Angeles")
 
 
+def utc_now() -> str:
+    """The moment to STORE: UTC, ISO format, to the second."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 def to_pacific(value) -> datetime | None:
     """A stored time (ISO string or datetime; naive means UTC) as a Pacific datetime."""
     if value is None or value == "":

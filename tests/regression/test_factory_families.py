@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import strategy_factory as sf
-import factory_families_o as fo
+import factory_families as ff
 
 FAILED = []
 
@@ -31,10 +31,10 @@ def _find_op(genome, op):
 
 
 def main():
-    for name in fo.NEW_FAMILIES:
+    for name in ff.KNOWLEDGE_FAMILIES:
         check(f"registered:{name}", name in sf.F, "missing from strategy_factory.F")
 
-    check("ten_families", len(fo.NEW_FAMILIES) == 10, str(len(fo.NEW_FAMILIES)))
+    check("ten_families", len(ff.KNOWLEDGE_FAMILIES) == 10, str(len(ff.KNOWLEDGE_FAMILIES)))
 
     # turn_of_month: first grid point, entry references the calendar and liquidity
     fam = sf.F["turn_of_month"]
@@ -76,17 +76,17 @@ def main():
         check(f"available:{name}", sf.F[name]["data_available"] is True,
               str(sf.F[name]["data_available"]))
 
-    for name in fo.NEW_FAMILIES:
-        check(f"knowledge:{name}", name in fo.KNOWLEDGE and bool(fo.KNOWLEDGE[name]),
+    for name in ff.KNOWLEDGE_FAMILIES:
+        check(f"knowledge:{name}", name in ff.KNOWLEDGE and bool(ff.KNOWLEDGE[name]),
               "no knowledge entry")
 
-    for name in fo.NEW_FAMILIES:
+    for name in ff.KNOWLEDGE_FAMILIES:
         check(f"grid_points:{name}", len(sf.grid_points(sf.F[name], 8)) >= 1,
               "no grid points")
 
     # freeze boundary: no evolutionary machinery referenced
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))), "factory_families_o.py")).read()
+        os.path.abspath(__file__)))), "factory_families.py")).read()
     check("no_evolve_import", "import evolve" not in src and "from evolve" not in src, "")
     check("no_seeds_import", "import seeds" not in src and "from seeds" not in src, "")
 

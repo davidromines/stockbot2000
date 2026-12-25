@@ -28,7 +28,6 @@ import argparse
 import json
 import logging
 import sqlite3
-from datetime import datetime, timezone
 
 import research_queue as rq
 import storage
@@ -36,6 +35,7 @@ import strategy_factory as sf
 import strategy_library as lib
 import strategy_objects as so
 from universe import load_config
+from timefmt import utc_now as _now
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("library_bridge")
@@ -90,10 +90,6 @@ META = ("economic_rationale", "exact_rules", "holding_period", "entry_conditions
         "exit_conditions", "position_sizing", "risk_management", "url",
         "publication_date", "implementation_notes", "backtest_status",
         "replication_status", "forward_test_status")
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def init(conn) -> None:

@@ -1,0 +1,371 @@
+"""Strategy families added to the factory after its first set, one section per roadmap stage.
+
+Templates, not search: each family is a fixed encoding of a published or proposed effect with a small grid,
+registered through strategy_factory.family like the built-in ones, so the freeze boundary applies unchanged
+(no factory output may enter the evolutionary population). Where an encoding deviates from its source the
+rationale says so in a few words.
+
+Importing this module registers the families; strategy_factory imports it. Registration is idempotent
+(strategy_factory.family overwrites by name), and the order of the sections is the order in the registry.
+"""
+import runtime  # noqa: F401  — must precede numpy/pandas
+import strategy_factory as sf
+
+KNOWLEDGE_FAMILIES = (
+    "turn_of_month", "pre_holiday", "payday", "january_illiquid",
+    "seasonality_12m", "liquidity_premium", "small_cap", "rd_intensity",
+    "short_interest", "capm_alpha",
+)
+PUBLISHED_FAMILIES = (
+    "momentum_12_1", "momentum_9_1", "fcf_to_price", "earnings_surprise",
+)
+SHORT_TERM_FAMILIES = (
+    "st_reversal_1d", "st_reversal_5d", "st_momentum_1d", "st_uptrend_pullback",
+    "st_rsi_oversold", "st_stoch_oversold", "st_bollinger_low", "st_volume_shock",
+)
+COMBINED_FAMILIES = ("multi_signal", "insider_buying", "politician_buying")
+ANALOG_FAMILIES = ("analog_top", "analog_stop")
+
+# The Knowledge Library entries behind each Stage O family.
+KNOWLEDGE = {
+    "turn_of_month": ["qc_library:b2e0400834cd", "pwb_coded:8b0022f2370f"],
+    "pre_holiday": ["qc_library:9eb436f81ad0"],
+    "payday": ["pwb_coded:336bb3426a28"],
+    "january_illiquid": ["qc_library:2ff4bfc415b4"],
+    "seasonality_12m": ["pwb_coded:153777789290"],
+    "liquidity_premium": ["qc_library:6450e56a750e"],
+    "small_cap": ["qc_library:57785be8f6f4", "pwb_coded:4386f6dde875"],
+    "rd_intensity": ["pwb_coded:ff2022843d1f"],
+    "short_interest": ["pwb_coded:e43bdc6be336"],
+    "capm_alpha": ["qc_library:0939e67287ee"],
+}
+
+# The Research Library entries each family encodes. Families registered elsewhere are listed too, so
+# link_library can stamp them.
+PUBLISHED = {
+    "momentum_12_1": ["published:jkp:ret_12_1"],
+    "momentum_9_1": ["published:jkp:ret_9_1"],
+    "fcf_to_price": ["published:jkp:fcf_me"],
+    "earnings_surprise": ["published:jkp:niq_su"],
+    "quality_piotroski": ["published:jkp:f_score"],
+    "earnings_yield": ["published:jkp:ni_me"],
+    "buyback": ["published:jkp:eqnetis_at", "published:jkp:chcsho_12m"],
+    "value_book": ["published:jkp:be_me"],
+    "profitability": ["published:jkp:gp_at"],
+    "low_investment": ["published:jkp:at_gr1"],
+    "low_accruals": ["published:jkp:oaccruals_at"],
+    "liquidity_premium": ["published:jkp:ami_126d"],
+    "seasonality_12m": ["published:jkp:seas_1_1an"],
+}
+
+
+def lag(a, n):
+    return {"op": "lag", "args": [a], "n": int(n)}
+
+
+def LIQ(q):
+    """The most liquid names: the closest this stock universe gets to 'the index', and the only ones a short
+    hold should trade."""
+    return sf.gt(sf.rank(sf.col("log_dollar_volume")), sf.k(q))
+
+
+def ILLIQ(q):
+    return sf.lt(sf.rank(sf.col("log_dollar_volume")), sf.k(q))
+
+
+UPTREND = sf.gt(sf.col("price_above_sma200"), sf.k(0.5))
+
+
+# Stage O: ten published effects from the Knowledge Library. The index-level effects are traded on the
+# most liquid decile of stocks, and the January small-cap effect on the least liquid names, because this
+# universe has no index series.
+def _knowledge():
+    sf.family(
+        "turn_of_month", "tactical",
+        "Turn-of-the-month: returns concentrate around the month boundary "
+        "(Ariel 1987; Lakonishok & Smidt 1988); traded here on the most liquid "
+        "decile of stocks, not the index.",
+        {"last": [1, 2], "stop": [2.0, 3.0]},
+        lambda p: sf.G(
+            sf.and_(sf.lt(sf.col("cal_tdom_rev"), sf.k(p["last"] + 0.5)), LIQ(0.9)),
+            sf.and_(sf.gt(sf.col("cal_tdom"), sf.k(3.5)), sf.lt(sf.col("cal_tdom"), sf.k(10))),
+            p["stop"], 5))
+
+    sf.family(
+        "pre_holiday", "tactical",
+        "Pre-holiday effect: the session before a market holiday earns abnormal "
+        "returns (Ariel 1990); traded on the most liquid decile, not the index.",
+        {"hold": [1, 2], "stop": [2.0, 3.0]},
+        lambda p: sf.G(
+            sf.and_(sf.gt(sf.col("cal_pre_holiday"), sf.k(0.5)), LIQ(0.9)),
+            sf.gt(sf.col("cal_post_holiday"), sf.k(0.5)),
+            p["stop"], p["hold"]))
+
+    sf.family(
+        "payday", "tactical",
+        "Payday anomaly: returns are positive around the 14th-15th of the month "
+        "when wages are paid (Ma & Pratt; Quantpedia payday anomaly); traded on "
+        "the most liquid decile, not the index.",
+        {"hold": [2, 3], "stop": [2.0, 3.0]},
+        lambda p: sf.G(
+            sf.and_(sf.gt(sf.col("cal_dom"), sf.k(13.5)),
+                    sf.lt(sf.col("cal_dom"), sf.k(15.5)), LIQ(0.9)),
+            None, p["stop"], p["hold"]))
+
+    sf.family(
+        "january_illiquid", "tactical",
+        "January effect: small, illiquid names rally in January (Keim 1983; "
+        "Reinganum 1983); traded here on the least liquid names, the closest "
+        "available proxy for small caps.",
+        {"q": [0.2, 0.3], "stop": [3.0, 5.0]},
+        lambda p: sf.G(
+            sf.and_(sf.gt(sf.col("cal_month"), sf.k(11.5)),
+                    sf.lt(sf.col("cal_tdom_rev"), sf.k(1.5)), ILLIQ(p["q"])),
+            sf.and_(sf.gt(sf.col("cal_month"), sf.k(1.5)), sf.lt(sf.col("cal_month"), sf.k(2.5))),
+            p["stop"], 30))
+
+    sf.family(
+        "seasonality_12m", "momentum",
+        "Twelve-month seasonality: the same calendar month's return one year ago "
+        "predicts this month's return (Heston & Sadka 2008).",
+        {"q": [0.9, 0.95], "stop": [3.0, 4.0]},
+        lambda p: sf.G(
+            sf.gt(sf.rank(lag(sf.pct(sf.col("close"), 21), 231)), sf.k(p["q"])),
+            None, p["stop"], 21))
+
+    sf.family(
+        "liquidity_premium", "tactical",
+        "Illiquidity premium: less liquid stocks earn higher expected returns "
+        "(Amihud 2002).",
+        {"q": [0.1, 0.2], "hold": [40, 60], "stop": [3.0, 5.0]},
+        lambda p: sf.G(ILLIQ(p["q"]), None, p["stop"], p["hold"]))
+
+    sf.family(
+        "small_cap", "fundamental",
+        "Size premium: small-capitalisation stocks outperform (Banz 1981).",
+        {"q": [0.2]},
+        lambda p: sf.G(sf.lt(sf.rank(sf.col("market_cap")), sf.k(p["q"])), None, 3.0, 60),
+        data=("features", "daily_fundamentals", "market_cap"))   # projected 2026-09-27 (filing-date cap)
+
+    sf.family(
+        "rd_intensity", "fundamental",
+        "R&D intensity: firms with high R&D to assets earn excess returns "
+        "(Chan, Lakonishok & Sougiannis 2001).",
+        {"q": [0.8]},
+        lambda p: sf.G(sf.gt(sf.rank(sf.col("rd_to_assets")), sf.k(p["q"])), None, 3.0, 60),
+        data=("features", "daily_fundamentals", "R&D expense"))   # rd_to_assets, 2026-09-27
+
+    sf.family(
+        "short_interest", "fundamental",
+        "Short selling: heavily shorted stocks underperform, lightly shorted ones do not "
+        "(Boehmer, Jones & Zhang 2008; Asquith, Pathak & Ritter 2005). Measured with FINRA's "
+        "daily short-sale volume over 20 sessions (short_volume.py) — short selling "
+        "activity, the free daily proxy for short interest.",
+        {"q": [0.1, 0.2]},
+        lambda p: sf.G(sf.lt(sf.rank(sf.col("short_volume_ratio_20")), sf.k(p["q"])), None, 3.0, 20),
+        data=("features", "FINRA Reg SHO daily short volume"))
+
+    sf.family(
+        "capm_alpha", "momentum",
+        "CAPM alpha: realised alpha relative to the market is compensated "
+        "(Jensen 1968).",
+        {"q": [0.8]},
+        lambda p: sf.G(sf.gt(sf.rank(sf.col("alpha_252")), sf.k(p["q"])), None, 3.0, 20),
+        data=("features", "risk_metrics"))   # alpha_252 from risk_metrics.alpha, 2026-09-27
+
+
+# Stage L3: published signals whose post-publication evidence (JKP, dead companies included) still shows a
+# t-statistic above 3.
+def _published():
+    sf.family(
+        "momentum_12_1", "momentum",
+        "Jegadeesh & Titman (1993) 12-1 month momentum; JKP post-publication "
+        "long-tercile excess +0.45%/month (t 3.25, 1994-2025, dead companies "
+        "included).",
+        {"q": [0.8, 0.9], "stop": [3.0, 4.0]},
+        lambda p: sf.G(
+            sf.gt(sf.rank(lag(sf.pct(sf.col("close"), 231), 21)), sf.k(p["q"])),
+            None, p["stop"], 21))
+
+    sf.family(
+        "momentum_9_1", "momentum",
+        "9-1 month momentum; JKP post-publication +0.48%/month (t 3.43).",
+        {"q": [0.8, 0.9], "stop": [3.0, 4.0]},
+        lambda p: sf.G(
+            sf.gt(sf.rank(lag(sf.pct(sf.col("close"), 168), 21)), sf.k(p["q"])),
+            None, p["stop"], 21))
+
+    sf.family(
+        "fcf_to_price", "fundamental",
+        "Free cash flow to price (Lakonishok, Shleifer & Vishny 1994); JKP "
+        "post-publication +0.52%/month (t 4.43).",
+        {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]},
+        lambda p: sf.G(sf.gt(sf.rank(sf.col("fcf_to_price")), sf.k(p["q"])),
+                       sf.lt(sf.rank(sf.col("fcf_to_price")), sf.k(0.5)), p["stop"], p["hold"]),
+        # Available since 2026-09-26: value_metrics.fcf_to_price = (OCF - capex) / market
+        # cap, projected into daily_fundamentals. The same shape as value_book /
+        # earnings_yield (top of the rank in, below the median out).
+        data=("features", "daily_fundamentals"))
+
+    sf.family(
+        "earnings_surprise", "event",
+        "Standardized earnings surprise (Foster, Olsen & Shevlin 1984); JKP "
+        "post-publication +0.35%/month (t 3.43).",
+        {"q": [0.8, 0.9], "age": [5, 10], "hold": [40, 60]},
+        # Available since 2026-09-26 (sue_features.py -> daily_sue, joined by
+        # storage.attach_fundamentals). Bought only within `age` calendar days of the
+        # filing, so an old surprise is never bought as news.
+        lambda p: sf.G(sf.and_(sf.gt(sf.rank(sf.col("sue")), sf.k(p["q"])),
+                               sf.lt(sf.col("sue_age"), sf.k(p["age"] + 0.5))), None, 3.0, p["hold"]),
+        data=("features", "daily_fundamentals"))
+
+
+# Stage Q: holds of one to five sessions (owner, 2026-09-27). Every entry fills at the next open, so a
+# one-day hold is the overnight trade. Same-day round trips are not modelled here: the account allows three in
+# five sessions, so intraday ideas are recorded in SHADOW by intraday.py.
+def _short_term():
+    sf.family(
+        "st_reversal_1d", "mean_reversion",
+        "One-day reversal: the day's biggest losers among liquid names bounce over "
+        "the next sessions (Lehmann 1990).",
+        {"q": [0.05, 0.1], "hold": [1, 2, 3], "stop": [2.0]},
+        lambda p: sf.G(sf.and_(sf.lt(sf.rank(sf.pct(sf.col("close"), 1)), sf.k(p["q"])), LIQ(0.5)),
+                       None, p["stop"], p["hold"]))
+
+    sf.family(
+        "st_reversal_5d", "mean_reversion",
+        "Weekly reversal: last week's biggest losers outperform next week "
+        "(Jegadeesh 1990; Lehmann 1990).",
+        {"q": [0.05, 0.1], "hold": [2, 3, 5], "stop": [2.5]},
+        lambda p: sf.G(sf.and_(sf.lt(sf.rank(sf.pct(sf.col("close"), 5)), sf.k(p["q"])), LIQ(0.5)),
+                       None, p["stop"], p["hold"]))
+
+    sf.family(
+        "st_momentum_1d", "tactical",
+        "One-day momentum: the day's biggest gainers keep going — the opposite bet to "
+        "the reversal families, kept as their control.",
+        {"q": [0.9, 0.95], "hold": [1, 2], "stop": [2.0]},
+        lambda p: sf.G(sf.and_(sf.gt(sf.rank(sf.pct(sf.col("close"), 1)), sf.k(p["q"])), LIQ(0.5)),
+                       None, p["stop"], p["hold"]))
+
+    sf.family(
+        "st_uptrend_pullback", "mean_reversion",
+        "Pullback in an uptrend: a sharp three-day drop in a stock above its 200-day "
+        "average is bought for a few sessions.",
+        {"q": [0.05, 0.1], "hold": [2, 3, 5], "stop": [2.5]},
+        lambda p: sf.G(sf.and_(UPTREND, sf.lt(sf.rank(sf.pct(sf.col("close"), 3)), sf.k(p["q"])), LIQ(0.5)),
+                       None, p["stop"], p["hold"]))
+
+    sf.family(
+        "st_rsi_oversold", "mean_reversion",
+        "RSI oversold above the 200-day: buy RSI(14) below the threshold in an uptrend, "
+        "sell when RSI recovers above 50 or at the holding limit.",
+        {"rsi": [25, 30], "hold": [3, 5], "stop": [2.5]},
+        lambda p: sf.G(sf.and_(UPTREND, sf.lt(sf.col("rsi_14"), sf.k(p["rsi"])), LIQ(0.5)),
+                       sf.gt(sf.col("rsi_14"), sf.k(50)), p["stop"], p["hold"]))
+
+    sf.family(
+        "st_stoch_oversold", "mean_reversion",
+        "Stochastic oversold above the 200-day: %K below the threshold in an uptrend.",
+        {"k": [10, 20], "hold": [2, 3], "stop": [2.5]},
+        lambda p: sf.G(sf.and_(UPTREND, sf.lt(sf.col("stoch_k"), sf.k(p["k"])), LIQ(0.5)),
+                       sf.gt(sf.col("stoch_k"), sf.k(60)), p["stop"], p["hold"]))
+
+    sf.family(
+        "st_bollinger_low", "mean_reversion",
+        "Below the lower Bollinger band in an uptrend: bought for a few sessions.",
+        {"hold": [2, 3, 5], "stop": [2.5]},
+        lambda p: sf.G(sf.and_(UPTREND, sf.lt(sf.col("bb_pct"), sf.k(0.0)), LIQ(0.5)),
+                       sf.gt(sf.col("bb_pct"), sf.k(0.5)), p["stop"], p["hold"]))
+
+    sf.family(
+        "st_volume_shock", "mean_reversion",
+        "Volume-shock reversal: a heavy-volume down day among liquid names reverses "
+        "(Campbell, Grossman & Wang 1993).",
+        {"hold": [1, 2, 3], "stop": [2.5]},
+        lambda p: sf.G(sf.and_(sf.gt(sf.rank(sf.col("vol_ratio")), sf.k(0.95)),
+                               sf.lt(sf.rank(sf.pct(sf.col("close"), 1)), sf.k(0.1)), LIQ(0.5)),
+                       None, p["stop"], p["hold"]))
+
+
+# Stage S3 and O-ins, O-pol: the composite of weak signals (composite.py), insiders and House members.
+def _combined():
+    sf.family(
+        "multi_signal", "fundamental",
+        "Combining weak signals: an IC-weighted, redundancy-corrected composite of "
+        "value, earnings yield, FCF/price, profitability, 9-1 momentum, earnings "
+        "surprise, the analog score and short volume (Kakushadze & Yu 2016, "
+        "'How to Combine a Billion Alphas'). Weights use only ICs whose 20-session "
+        "forward return had closed.",
+        {"q": [0.9, 0.95], "hold": [20, 60], "stop": [3.0, 4.0]},
+        lambda p: sf.G(sf.gt(sf.rank(sf.col("composite")), sf.k(p["q"])), None, p["stop"], p["hold"]),
+        data=("features", "daily_fundamentals", "daily_composite"))
+
+    # O-ins (owner, 2026-09-27): insider buying from SEC Form 4, the free EDGAR data.
+    sf.family(
+        "insider_buying", "fundamental",
+        "Insider purchases: open-market buys by officers and directors predict returns, "
+        "and 'opportunistic' buyers (not trading in the same month every year) carry "
+        "the signal (Cohen, Malloy & Pomorski 2012; Lakonishok & Lee 2001). Usable "
+        "from the first session after the filing date.",
+        {"buyers": [1, 2], "hold": [20, 60], "stop": [3.0, 4.0]},
+        lambda p: sf.G(sf.gt(sf.col("opp_buyers_90"), sf.k(p["buyers"] - 0.5)), None, p["stop"], p["hold"]),
+        data=("features", "SEC Form 4 insider transactions"))
+
+    # O-pol (owner, 2026-09-26, low priority): House members' disclosed purchases,
+    # usable from the first session after the report was made public.
+    sf.family(
+        "politician_buying", "event",
+        "Congressional trading: stocks bought by members of Congress, from STOCK Act "
+        "periodic transaction reports, timed on the public filing date (Ziobrowski et "
+        "al. 2004/2011; post-2012 evidence is weak — Belmont et al. 2022). A hypothesis, "
+        "tested like any other.",
+        {"buyers": [1, 2], "hold": [20, 60], "stop": [3.0]},
+        lambda p: sf.G(sf.gt(sf.col("congress_buyers_90"), sf.k(p["buyers"] - 0.5)), None, p["stop"], p["hold"]),
+        data=("features", "House periodic transaction reports"))
+
+
+# Stage P3 and P4: the analog forecaster (analog.py; each score used only analogs whose outcome was already
+# known). Synthetic dead companies carry no analog score, so that test reads "not measurable" here.
+def _analog():
+    sf.family(
+        "analog_top", "tactical",
+        "Analog forecaster: stocks whose most similar past setups (chart shape and "
+        "fundamentals, percentile-matched) rose most often over the next 20 sessions.",
+        {"q": [0.9, 0.95], "hold": [10, 20], "stop": [2.5]},
+        lambda p: sf.G(sf.gt(sf.rank(sf.col("analog_p_up")), sf.k(p["q"])), None, p["stop"], p["hold"]),
+        data=("features", "daily_fundamentals", "analog scores"))
+
+    # P4: the same entry with each trade's stop at its analogs' 10th-percentile outcome
+    # (analog_q10): the loss that only one in ten similar past setups suffered.
+    def _g(p):
+        g = sf.G(sf.gt(sf.rank(sf.col("analog_p_up")), sf.k(p["q"])), None, p["stop"], p["hold"])
+        g["risk"]["stop_pct_col"] = "analog_q10"
+        return g
+    sf.family(
+        "analog_stop", "tactical",
+        "Analog forecaster with per-trade stops: the stop sits at the 10th-percentile outcome "
+        "of the stock's closest past analogs (Stage P4), tightest of that and the ATR stop.",
+        {"q": [0.9, 0.95], "hold": [20], "stop": [3.0]}, _g,
+        data=("features", "daily_fundamentals", "analog scores"))
+
+
+def link_library(conn):
+    """Stamp strategy_library rows with the family that implements them.
+
+    Only rows that already exist are touched; a missing entry is skipped, never
+    created, so this cannot invent library coverage.
+    """
+    updated = 0
+    for name, entry_ids in PUBLISHED.items():
+        for entry_id in entry_ids:
+            cur = conn.execute(
+                "UPDATE strategy_library SET implementation=? WHERE entry_id=?",
+                ("factory family " + name, entry_id))
+            updated += cur.rowcount
+    conn.commit()
+    return updated
+
+
+for _add in (_knowledge, _published, _short_term, _combined, _analog):
+    _add()

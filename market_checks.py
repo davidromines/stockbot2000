@@ -36,6 +36,7 @@ import sys
 
 import league
 import strategy_objects as so
+from timefmt import utc_now as _now
 
 log = logging.getLogger("market_checks")
 BEAR_WINDOWS = (("gfc_2008", "2007-10-09", "2009-03-09"),
@@ -56,10 +57,6 @@ def init(conn) -> None:
         excess_per_trade REAL, verdict TEXT NOT NULL, detail TEXT, computed_at TEXT NOT NULL,
         PRIMARY KEY (strategy_key, version, check_name, window))""")
     conn.commit()
-
-
-def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
 def verdict(trades: int, excess_per_trade: float | None) -> str:

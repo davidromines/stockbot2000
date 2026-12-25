@@ -78,7 +78,7 @@ MAX_COVERAGE_ROWS = 200
 # --------------------------------------------------------------------------
 
 def init(conn: sqlite3.Connection) -> None:
-    """Create this module's two tables if absent. Safe to call on every run."""
+    """Create this module's table if absent. Safe to call on every run."""
     conn.execute("""
         CREATE TABLE IF NOT EXISTS dataset_comparisons (
             id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,19 +88,6 @@ def init(conn: sqlite3.Connection) -> None:
             start          TEXT,
             end            TEXT,
             report         TEXT
-        )
-    """)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS cross_validations (
-            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-            at                  TEXT,
-            strategy_key        TEXT,
-            version             INTEGER,
-            start               TEXT,
-            end                 TEXT,
-            report              TEXT,
-            survivorship_status TEXT,
-            data_confidence     REAL
         )
     """)
     conn.commit()
@@ -133,20 +120,6 @@ def store_comparison(conn: sqlite3.Connection, report: dict) -> int:
          report.get("date_range", {}).get("start"),
          report.get("date_range", {}).get("end"),
          json.dumps(report, default=_json_default)))
-    conn.commit()
-    return int(cur.lastrowid)
-
-
-def store_cross_validation(conn: sqlite3.Connection, key: str, version: int,
-                           report: dict, status: str) -> int:
-    init(conn)
-    cur = conn.execute(
-        "INSERT INTO cross_validations (at, strategy_key, version, start, end, "
-        "report, survivorship_status, data_confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (_now(), key, int(version) if version is not None else None,
-         report.get("start"), report.get("end"),
-         json.dumps(report, default=_json_default), status,
-         report.get("data_confidence")))
     conn.commit()
     return int(cur.lastrowid)
 

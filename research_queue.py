@@ -10,14 +10,10 @@ moves queued -> taken -> done | blocked, and the reason stays with it.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import json
-from datetime import datetime, timezone
+from timefmt import utc_now as _now
 
 SOURCES = ("library", "template", "human", "recycle", "variant", "ml", "regime")
 STATUSES = ("queued", "taken", "done", "blocked")
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def init(conn) -> None:

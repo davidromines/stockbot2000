@@ -53,8 +53,9 @@ broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the 
   `intraday_runner.stage_of` now normalises it.
 - `features.bb_pct` stored for serial reverse-splitters and old inverse ETFs (adjusted prices up to $850M) is wrong
   in rows older than the incremental window: pandas' rolling std over the full history loses precision (BRTX 0.383 vs
-  the true 0.199). New rows are correct. A one-off `build_features.py --rebuild` with a numerically stable std would fix
-  the history (AE3); most of these tickers are already flagged `data_quality` and excluded from trading.
+  the true 0.199). **Measured 2026-12-25, no rebuild needed:** of 1.05M stored rows on the 314 tickers whose adjusted price
+  ranges over 20,000x, 25,504 are off by more than 0.01, and all but 74 of those (13 tickers) belong to tickers flagged
+  `data_quality`, which nothing trades or tests.
 
 ### Efficiency — the daily run (111 min on 12-09)
 
@@ -89,19 +90,20 @@ engine.
 ### Readability and structure
 
 - **231 flat top-level modules.** Clusters that are one subsystem split across many small files:
-  crypto (12 files, ~3,300 lines), intraday (9), factory (8, of which five `factory_families_*.py` total 448 lines),
+  crypto (12 files, ~3,300 lines), intraday (9), factory (8; its five `factory_families_*.py` are one file since 2026-12-25),
   universe (7), stop (5), strategy (5), knowledge (4), edgar (4), live (4).
 - **Helpers copied between modules:** `_now` in 19 modules, `_rows` 7, `_iso`/`_pct`/`_num`/`_fmt` 5 each — one shared
   home (`timefmt.py` already exists for times).
-- **26 top-level functions are never referenced anywhere** (e.g. the old `position_tracking.py` ledger functions,
-  `stop_loss.check_*`, `killswitch.release_strategy`, `storage.tickers_by_type`). Some are hand-run maintenance
-  (`storage.flag_price_anomalies`); each is checked before removal. AE4.
+- **Top-level functions that nothing referenced.** **Done 2026-12-25:** 15 removed, with `position_tracking.py` (its
+  ledger was empty) and the never-filled `cross_validations` table. Kept on purpose: `killswitch.release_strategy` (the only
+  way to release a strategy switch), `storage.flag_price_anomalies` (hand-run), `knowledge_factory.mark_independent` (the
+  owner's ruling), the small builders in `seeds.py`, and those only a test uses.
 - **CLAUDE.md is ~1,500 lines**, mostly dated session history; the current state is hard to find. Proposal: keep the
   current state and the rules in CLAUDE.md and move the dated history to `docs/HISTORY.md` (owner's call). AE5.
   **Done 2026-12-24:** 222 KB -> 17 KB; text moved word for word to `docs/HISTORY.md`, `docs/REFERENCE.md`, `docs/FINDINGS.md`.
 - **Generated outputs were versioned:** 52 old run logs under `data/` and the daily research-integrity report (dirty tree
   every day) — untracked in wave 1. Still versioned on purpose: `backups/` (the off-VM copy).
-- **95 ADO task specs in `tasks/`**, almost all finished: archive the finished ones into one file. AE4.
+- **95 ADO task files in `tasks/`**, all finished. **Done 2026-12-25:** one table, `tasks/DONE.md`; the texts are in git.
 
 ## Plan
 
@@ -111,7 +113,7 @@ engine.
 | AE1-fix | options paper accounting | research only | **done 2026-12-12**: books check cash; splits priced; funds replayed as `PAPER_V2` beside the original |
 | AE2 | incremental features build, verified equal to a full rebuild on a copy of the database | daily data; every consumer reads `features` | **done 2026-12-12**: newest 80 rows from 680 bars; equal on 32,000 stored rows except bb_pct on extreme-range tickers, where the new value is the correct one |
 | AE3 | profile and speed up the slow stages (table above); `ANALYZE`/`VACUUM` | daily run | open |
-| AE4 | merge clusters into fewer modules (start with `factory_families_*` → one file, then crypto, intraday, stop); shared helpers; remove never-referenced functions; archive finished `tasks/` | imports change; live modules last, one per merge | open |
+| AE4 | merge clusters into fewer modules (start with `factory_families_*` → one file, then crypto, intraday, stop); shared helpers; remove never-referenced functions; archive finished `tasks/` | imports change; live modules last, one per merge | **done 2026-12-25**: 240 -> 219 modules, 73,600 -> 70,000 lines (list at the end). **Left as they are, on purpose:** `intraday_*` (each file has its own job), `stop_conditions` (daily) and `stop_plans` (live), `crypto_benchmark` and `crypto_trend` (two users each), and helpers that share a name but not a meaning (`_rows`, `_pct`, `_num`, `_fmt`). The live modules lost only functions nothing calls |
 | AE5 | CLAUDE.md split: current state + rules vs dated history | docs only | **done 2026-12-24** |
 | AE6 | a linter in `requirements.txt` (pyflakes or ruff) and a test that fails on unused imports and on SQL values not passed as parameters | none | **done 2026-12-25**: pyflakes and `tests/regression/test_code_check.py` (also undefined names: none found). 38 unused imports removed; four query values made parameters. An import kept for its side effect says `# noqa: F401` |
 
@@ -128,3 +130,16 @@ engine.
 | `exit_adopt.py`, `knowledge_translate.py`, `backtest_first_shadow.py`, `fundamental_audit.py`, `data_audit.py`, `llm_report.py` | one-off adoption/translation/audit tools and the unused LLM narrative report |
 | `ops/pipeline_loop.sh` | one-off backlog loop of 2026-09-27 |
 | tests | `test_analog_eval`, `test_audit_phase_d`, `test_crypto_swing_study`, `test_earnings_call_test`, `test_experience_experiment`, `test_external_benchmark`, `test_options_liquid_test`, `test_stop_study` (their modules retired); `test_audit_phase_bc` keeps its capital-gate and funnel checks |
+
+## Retired in wave 2, 2026-12-25 (restore any with `git show 43a08bc:<file>`)
+
+| module | what it was |
+|---|---|
+| `promotion_policy.py`, `roster.py`, `allocation.py`, `live_pipeline.py`, `eligibility.py` | the Phase 10 promotion path, retired by the owner 2026-09-24; `ranking.py` and `slots.py` replaced it. Their tests went with them |
+| `orders.py` | the slate of orders for a person to place, retired 2026-12-07; the slot trader places the orders |
+| `consensus.py`, `conviction_walkforward.py`, `paired_etf.py`, `rescore.py` | finished studies of September: one rule from 455 survivors, the screens' walk-forward, the first ERX/ERY test (closed FAIL), old survivors against the new null. Their tables and findings stay |
+| `stop_sweep.py`, `exit_sweep.py` | registered experiments `stop_width` and `exit_rules`, COMPLETE; the simulator's trailing stop keeps its test (`test_trailing_stop`) |
+| `stop_adopt.py` | opened the paper funds with a 6x stop once, on 10-21; the funds go on |
+| `backtest.py` | the original backtest of the model's score, replaced by `simulator.py`; the look-ahead test now checks the model's own split |
+| `stop_loss.py` | one function, moved into `paper_trading.py`, its only user |
+| `crypto_live.py` | merged into `crypto_broker.py`, its only user (crypto trading is off) |

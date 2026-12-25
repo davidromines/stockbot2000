@@ -295,11 +295,6 @@ def _weekdays(start, end):
     return out
 
 
-def _pending(conn, days):
-    done = {r[0] for r in conn.execute("SELECT day FROM edgar_financials_days")}
-    return [d for d in days if d not in done]
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Daily EDGAR 10-Q / 10-K feed")
     ap.add_argument("--daily", action="store_true")

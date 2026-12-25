@@ -6,6 +6,12 @@ under this line.
 
 ---
 
+## 2026-12-25 — Fewer files: 240 -> 219 modules (Stage AE4)
+
+Retired: the Phase 10 promotion path, the manual order slate, seven finished studies, the original score backtest. Merged: the five
+factory-family files, the crypto client into its broker, `stop_loss.py` into `paper_trading.py`. 90 finished ADO tasks are one table
+(`tasks/DONE.md`). `README.md` describes the system as it runs. List and restore command: end of `docs/CODE_REVIEW.md`.
+
 ## 2026-12-25 — 101 Formulaic Alphas: 0 of 50 pass, closed (Stage AI2)
 
 `alpha101_run.py`, `alpha101_v1`; reports `alpha101_2026-12-25.md` and `alpha101_real_2026-12-25.md`. No formula makes money after costs in

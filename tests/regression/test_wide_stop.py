@@ -6,7 +6,6 @@ import runtime  # noqa: F401
 
 import slot_trader as st
 import stop_plans
-import stop_adopt
 import risk_sweep as rsw
 from universe import load_config
 
@@ -70,7 +69,8 @@ check("live config: the Nasdaq GHM slot's stop is 10x (slot_stops_wide_v1)",
       (load_config()["slots"].get("stop_overrides") or {}) == {"pair:nasdaq_ghm@v1": 10.0})
 
 live = (load_config().get("slots") or {}).get("wide_stop") or {}
-want = sorted(stop_adopt.winners(rsw.rows()))
+want = sorted(r["strategy"] for r in rsw.rows()
+              if (r.get("stops") or {}).get("6.0") and rsw.stop_verdict(r["stops"]["6.0"]))
 check("config lists exactly the strategies whose 6x cell was adoptable", sorted(live.get("tested") or []) == want and len(want) == 17)
 check("config is 6x for every unpinned holder (owner 2026-12-07/08)", live.get("atr_multiple") == 6.0
       and live.get("scope") == "all" and live.get("skip_pinned") is True)

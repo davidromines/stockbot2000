@@ -47,6 +47,7 @@ from datetime import datetime, timezone
 
 import league
 import strategy_objects as so
+from timefmt import utc_now as _now
 
 log = logging.getLogger("knowledge_factory")
 ACTOR = "knowledge_factory"
@@ -69,10 +70,6 @@ VARIANTS = (("holding_period", {"hold_x": 0.5}), ("holding_period", {"hold_x": 2
             ("lookback", {"n_x": 0.5}), ("lookback", {"n_x": 1.5}),
             ("universe", {"filter": "large_cap"}), ("universe", {"filter": "liquid"}),
             ("exit", {"trailing_atr_multiple": 3.0}))
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def init(conn) -> None:
@@ -337,8 +334,8 @@ def backfill(conn) -> int:
         ON p.strategy_key=s.strategy_key AND p.version=s.version WHERE p.strategy_key IS NULL""").fetchall()
     published = set()
     try:
-        import factory_families_l as ffl
-        published = set(ffl.PUBLISHED)
+        import factory_families as ff
+        published = set(ff.PUBLISHED)
     except Exception:                                            # noqa: BLE001
         pass
     for key, ver, kind, ref, parent, fam in rows:

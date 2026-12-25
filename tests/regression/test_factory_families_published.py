@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import strategy_factory  # noqa: E402
-import factory_families_l as L  # noqa: E402
+import factory_families as ff  # noqa: E402
 import strategy_library  # noqa: E402
 
 FAILED = []
@@ -55,7 +55,7 @@ def _find_pct(node):
 
 
 def main():
-    for name in L.NEW_FAMILIES:
+    for name in ff.PUBLISHED_FAMILIES:
         check("registered: " + name, name in strategy_factory.F)
 
     for name, window in (("momentum_12_1", 231), ("momentum_9_1", 168)):
@@ -87,8 +87,8 @@ def main():
         avail = spec.get("data_available") if isinstance(spec, dict) else getattr(spec, "data_available", None)
         check(name + " available", avail is True, repr(avail))
 
-    check("PUBLISHED covers NEW_FAMILIES",
-          all(n in L.PUBLISHED for n in L.NEW_FAMILIES))
+    check("PUBLISHED covers PUBLISHED_FAMILIES",
+          all(n in ff.PUBLISHED for n in ff.PUBLISHED_FAMILIES))
 
     conn = sqlite3.connect(":memory:")
     strategy_library.init(conn)
@@ -97,7 +97,7 @@ def main():
         "validation_status, created_at, implementation) VALUES (?,?,?,?,?,?,?,?,?)",
         ("published:jkp:ret_12_1", "Momentum", "momentum", "h", "b", "l", "HYPOTHESIS", "2026-09-26", None))
     conn.commit()
-    n = L.link_library(conn)
+    n = ff.link_library(conn)
     check("link_library updated >=1", n >= 1, repr(n))
     row = conn.execute(
         "SELECT implementation FROM strategy_library WHERE entry_id=?",
@@ -109,7 +109,7 @@ def main():
                        ("published:jkp:ret_9_1",)).fetchone()[0] == 0)
 
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))), "factory_families_l.py")).read()
+        os.path.abspath(__file__)))), "factory_families.py")).read()
     check("no evolve import", "import evolve" not in src)
     check("no seeds import", "import seeds" not in src)
 

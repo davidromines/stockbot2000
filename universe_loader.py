@@ -121,22 +121,3 @@ def synthetic_share(df: pd.DataFrame) -> dict:
             "tickers": int(df["ticker"].nunique()),
             "synthetic_tickers": int(df.loc[df["is_synthetic"], "ticker"].nunique()),
             "by_year": {int(k): round(v.synthetic / v.rows, 4) for k, v in by.iterrows()}}
-
-
-class UniverseProvider(dp.DataProvider):
-    """A DataProvider over load_backtest_data, so dataset_compare and friends can use any mode."""
-
-    def __init__(self, conn, mode: str = "as_is"):
-        self.conn, self.mode = conn, mode
-
-    def name(self) -> str:
-        return f"universe:{self.mode}"
-
-    def daily_bars(self, tickers, start, end):
-        return load_backtest_data(self.conn, start, end, self.mode, tickers)[dp.BAR_COLUMNS]
-
-    def universe(self, on_date):
-        return sorted(load_backtest_data(self.conn, on_date, on_date, self.mode)["ticker"].unique())
-
-    def coverage(self):
-        return {"mode": self.mode}

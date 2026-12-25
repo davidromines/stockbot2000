@@ -49,7 +49,7 @@ DESCRIPTIONS = {
     "value_fund": "the long-horizon Value Fund",
     "crypto_prices": "crypto OHLCV bars, PK (symbol, interval, open_time)",
     "crypto_fund": "the crypto paper fund",
-    "allocations": "capital allocation runs (allocation.py), one row per scheme per run",
+    "allocations": "capital allocation runs of the Phase 10 path (retired 2026-09-24), one row per scheme per run",
     "claude_fund": "the discretionary paper fund's positions, each with a written thesis",
     "claude_fund_meta": "the discretionary fund's capital and status",
     "compute_log": "per-stage runtime of daily.sh, tagged by compute-priority tier",
