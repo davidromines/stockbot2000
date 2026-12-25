@@ -302,6 +302,8 @@ def render(rows: list) -> str:
         cell = lambda k: "—" if k not in r["tests"] else say[k](r["tests"][k]) if r["tests"][k]["pass"] else \
             f"**{say[k](r['tests'][k])}**"                                                                     # noqa: E731, B023
         L.append(f"| {s['slot']} | {s['key']} | {s['end'][:7]} | " + " | ".join(cell(k) for k in TESTS) + f" | {r['verdict']} |")
+    L += ["", "`net` is the return per trade after costs, with the number of trades. The factor basket (slot 3) is counted per "
+          "company held, months at a time, so its figure is not comparable with the others."]
     return "\n".join(L) + "\n"
 
 

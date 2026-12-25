@@ -6,6 +6,17 @@ under this line.
 
 ---
 
+## 2026-12-25 — Does it work where it was not found? Slot 3 does; slots 1, 2 and 5 do not (Stage AL)
+
+`second_market.py`, `second_market_v1`, rules fixed first in `docs/SECOND_MARKET_PLAN.md` (result there). 18 strategies, 12 hold, 6 fail.
+
+- Slot 1's timing rule beats a shifted calendar on 1 of 6 other indexes (needed 4).
+- Slots 2 and 5 are behind random names on the US list itself; slot 5 in all 200 random halves of it.
+- Slot 3 is ahead in all 200 halves.
+- Of the frozen shortlist, short-term reversal and earnings surprise fail; the other eight hold.
+
+Nightly on newcomers (daily [9k11]). Shadow: no slot changes.
+
 ## 2026-12-25 — 101 Formulaic Alphas: the engine works, and our prices leak into 35 of the 50 formulas (Stage AI1)
 
 `alpha101.py` runs all 50 price-and-volume formulas of the paper; deleting every later day changes no score. Before any test, one
