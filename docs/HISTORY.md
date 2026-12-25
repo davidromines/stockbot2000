@@ -6,6 +6,14 @@ under this line.
 
 ---
 
+## 2026-12-25 — 101 Formulaic Alphas: the engine works, and our prices leak into 35 of the 50 formulas (Stage AI1)
+
+`alpha101.py` runs all 50 price-and-volume formulas of the paper; deleting every later day changes no score. Before any test, one
+check stopped 35 of them: `prices` are adjusted for later splits, so a stock's old price level already knows about its later reverse
+splits, and these 35 rank price levels or dollar changes. Quoting half the stocks in another unit (2016) changes more than 5% of
+their daily top 20. 15 formulas are safe. Next (AI1b): prices as traded. The same leak sits in the $5 price floor of every backtest;
+its size is not measured yet.
+
 ## 2026-12-25 — The daily count beside the live one: neither rotation holder clears the bar (Stage AJ2)
 
 `profit_rotation.daily_record`: the trades the live rule counts, valued every day. Stored in `rotation_honest` (`t_adj`, `p_adj`) and

@@ -1,7 +1,7 @@
 # 101 Formulaic Alphas — plan (Stage AI)
 
 Owner, 2026-12-24: "Add this guy hub to our project plan" (an X post by @helicerat0x, `docs/IDEAS_LOG.md` #25, linking
-`github.com/yli188/WorldQuant_alpha101_code`). **Planned, not built.**
+`github.com/yli188/WorldQuant_alpha101_code`). **AI1 built 2026-12-25; AI2 not run.**
 
 ## What it is
 
@@ -48,9 +48,29 @@ the formula file stays out of git (`data/external/`, ignored) and the repo holds
 | stage | what | done when |
 |---|---|---|
 | AI1 | `alpha101.py`: the paper's operators (rank across stocks, rolling rank, correlation, decay) and the 50 formulas | every formula gives the same value for a day after all later days are deleted; hand-worked examples match |
+| AI1b | prices as traded: each stock's splits and dividends, so the other 35 can be computed in the price people saw that day | the 35 run on it, and the $5 floor is compared on both prices |
 | AI2 | one registered test of the 50, rules below | report written, every trial in `alpha_trials` |
 | AI3 | passers get their single look at 2023+, then the stress battery, then paper trading from that day | recorded |
 | AI4 | the 29 usable VWAP formulas, **only if AI2 finds at least one passer** | registered as its own test |
+
+## AI1, built 2026-12-25: the engine, and what it found before any test
+
+`alpha101.py` reads the paper's own formula language. All 50 formulas run. Deleting every later day changes no score
+(`tests/regression/test_alpha101.py`; the operators also match hand-worked examples and pandas). The formula text is in
+`data/external/alpha101/formulas.txt`, outside git; the repo and the database name a formula by number and hash.
+
+The paper leaves four choices open. They were fixed before any result and are listed at the top of `alpha101.py`. The one that
+departs from its text: `adv20` is the average volume in shares, not dollars. In dollars, #7 is the same number for every stock.
+
+**Our prices leak the future into 35 of the 50 formulas.** `prices` are adjusted for later splits. A stock that will do a 1-for-10
+reverse split next year shows ten times its real price today, so a formula that ranks price changes in dollars picks it because of
+something that has not happened yet. Test (`--units`, 2016): quote half the stocks in another unit and count how much of each day's
+top 20 stays. The bar, 95%, was set before the run.
+
+| | formulas |
+|---|---|
+| at least 95% stays: safe on our prices | 15: #1, 2, 6, 7, 14, 19, 21, 26, 30, 33, 35, 38, 43, 85, 99 |
+| less than 95% stays (23% to 92%): not testable on adjusted prices | the other 35 |
 
 ## The test (AI2), fixed before any run
 
