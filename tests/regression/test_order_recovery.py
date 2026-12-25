@@ -181,5 +181,22 @@ check("a found order takes its broker id and state, and its fill enters the slot
       tuple(row) == ("FILLED", "rh-7") and done == [("LIVE:cdns", "CDNS", "BUY")]
       and st.open_positions(c, "LIVE").get(3, {}).get("symbol") == "CDNS", (tuple(row), done))
 
+# --- a stop whose sale is confirmed late still starts the re-entry cooldown (2026-12-25) -----------------------------------
+s2 = sg.Signal(symbol="CDNS", action="SELL", strategy="slot3:paper:x", quantity=0.01, session="2026-12-04",
+               reason="stop breached: 250.0000 <= 260.0000 (on the 2026-12-03 close)")
+sg.record(c, s2)
+c.execute("INSERT INTO orders (client_order_id, signal_id, created_at, session, symbol, side, quantity, state, broker_order_id, mode) "
+          "VALUES ('LIVE:cdns-sell', ?, ?, '2026-12-04', 'CDNS', 'SELL', 0.01, 'SUBMITTED', 'rh-8', 'LIVE')", (s2.signal_id, T))
+c.execute("CREATE TABLE IF NOT EXISTS prices (ticker TEXT, date TEXT, close REAL)")
+c.commit()
+sold = {"id": "rh-8", "symbol": "CDNS", "side": "sell", "state": "filled", "cumulative_quantity": "0.01", "average_price": "250.00"}
+with mock.patch("notify.notify", lambda *a, **k: []):
+    done = st.resolve_pending(c, {}, rl.LiveBroker(c, "403446024", call=FakeRH(orders=[sold])), "LIVE")
+why = c.execute("SELECT reason FROM slot_trades WHERE action='CLOSE'").fetchone()
+check("a late-confirmed sale keeps the reason it was sold for", why and why[0].startswith("stop breached") and "resolved after" in why[0],
+      (done, why and why[0]))
+check("so a stopped name cannot be bought back the next day",
+      st._cooling(c, {"slots": {"reentry_cooldown_sessions": 5}}, "LIVE") == {"CDNS"})
+
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 sys.exit(1 if FAILS else 0)

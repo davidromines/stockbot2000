@@ -658,11 +658,11 @@ def resolve_pending(conn, cfg, broker, mode: str) -> list:
     done = []
     rows = conn.execute(
         "SELECT o.client_order_id, o.broker_order_id, o.side, o.symbol, o.state, s.strategy, o.created_at, "
-        "o.notional, o.quantity, o.session "
+        "o.notional, o.quantity, o.session, s.reason "
         "FROM orders o JOIN signals s ON s.signal_id = o.signal_id WHERE o.mode=? "
         "AND o.state IN ('SUBMITTING','SUBMITTED','PARTIALLY_FILLED','UNKNOWN') AND s.strategy LIKE 'slot%'",
         (mode,)).fetchall()
-    for cid, boid, side, symbol, state, strategy, created, notional, qty, session in rows:
+    for cid, boid, side, symbol, state, strategy, created, notional, qty, session, asked in rows:
         try:
             if boid:
                 rec = broker.get_order(boid)
@@ -698,9 +698,11 @@ def resolve_pending(conn, cfg, broker, mode: str) -> list:
             o = bk.Order(signal_id=cid, symbol=symbol, side=side)
             o.filled_quantity, o.avg_fill_price = rec["filled_quantity"], rec["avg_fill_price"]
             plan = _entry_plan(conn, slots.genome_for(conn, key, ver), symbol) if side == "BUY" else None
+            # A sale keeps the reason it was sold for: the re-entry cooldown knows a stop by it (2026-12-25; until then a
+            # stop confirmed late started no cooldown, and the name could be bought back the next session).
+            late = "resolved after submission" if side == "BUY" else f"{asked} (resolved after submission)"
             _record_trade(conn, mode, slot, {"strategy_key": key, "version": ver}, symbol,
-                          "OPEN" if side == "BUY" else "CLOSE", {"status": "filled", "order": o, "signal_id": cid},
-                          "resolved after submission", plan=plan, atr=_atr(conn, symbol) if side == "BUY" else None)
+                          "OPEN" if side == "BUY" else "CLOSE", {"status": "filled", "order": o, "signal_id": cid}, late, plan=plan, atr=_atr(conn, symbol) if side == "BUY" else None)
             done.append((cid, symbol, side))
     return done
 
