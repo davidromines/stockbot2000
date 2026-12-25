@@ -22,6 +22,7 @@ data/raw/
 data/symbol_snapshots/
 data/archive_snapshots/
 data/french/
+data/polymarket/
 logs/*.log
 logs/*.log.*
 logs/.logrotate.state
