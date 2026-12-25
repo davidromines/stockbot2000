@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 
 import numpy as np
+import pandas as pd
 import requests
 
 USER_AGENT = "stockbot2000 research davidromines@gmail.com"
@@ -246,31 +247,30 @@ def attach(conn, df):
         idx = _first_session_after(sessions, filed_date)
         if idx is None:
             continue
-        bucket.setdefault(ticker, []).append((idx, member))
+        bucket.setdefault(ticker, {}).setdefault(member, []).append(idx)
 
     tcol = "_t" if "_t" in df.columns else "ticker"
     dcol = "_d" if "_d" in df.columns else "date"
+    # Window is (date - 90 calendar days, date]; the lower bound is exclusive so a trade exactly
+    # 90 days old has already dropped out. Worked out once per date, not per ticker.
+    code, dates = pd.factorize(df[dcol].to_numpy(dtype=object))
+    left = np.searchsorted(sessions, np.array(
+        [(date.fromisoformat(d) - timedelta(days=90)).isoformat() for d in dates], dtype=object), side="right")
+    right = np.searchsorted(sessions, dates, side="right")
+    groups = pd.Series(code).groupby(df[tcol].to_numpy(dtype=object), sort=False).indices
     for col, bucket in zip(cols, (buys, sells)):
-        for ticker, group in df.groupby(tcol, sort=False).groups.items():
-            entries = bucket.get(ticker)
-            if not entries:
+        vals = np.full(len(df), np.nan, dtype=np.float32)
+        for ticker, members in bucket.items():
+            pos = groups.get(ticker)
+            if pos is None:
                 continue
-            arr = np.array([e[0] for e in entries])
-            members = np.array([e[1] for e in entries], dtype=object)
-            pos = df.index.get_indexer(group)
-            dates = df[dcol].to_numpy(dtype=object)[pos]
-            # Window is (date - 90 calendar days, date]; the lower bound is
-            # exclusive so a trade exactly 90 days old has already dropped out.
-            lo = np.array([(date.fromisoformat(d) - timedelta(days=90)).isoformat()
-                           for d in dates], dtype=object)
-            hi = np.array([d for d in dates], dtype=object)
-            left = np.searchsorted(sessions, lo, side="right")
-            right = np.searchsorted(sessions, hi, side="right")
-            vals = np.zeros(len(dates), dtype=np.float32)
-            for k in range(len(dates)):
-                sel = (arr >= left[k]) & (arr < right[k])
-                vals[k] = len(set(members[sel])) if sel.any() else 0.0
-            df.iloc[pos, df.columns.get_loc(col)] = vals
+            lo, hi = left[code[pos]], right[code[pos]]
+            count = np.zeros(len(pos), dtype=np.float32)
+            for idx in members.values():                     # a member counts once, however many trades
+                idx = np.sort(idx)
+                count += np.searchsorted(idx, lo) < np.searchsorted(idx, hi)
+            vals[pos] = count
+        df[col] = vals
     return df
 
 

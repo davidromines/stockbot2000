@@ -251,8 +251,18 @@ def _recent_frame(conn, cfg: dict):
         # columns; without them they would silently never fire.
         df = storage.attach_fundamentals(conn, df)
         df = df.sort_values(["ticker", "date"])
+        newest = (df["date"] == df["date"].max()).to_numpy()
+        _FRAME.update(newest=newest, today=df[newest], memo=gn.Memo(), fires={})
     _FRAME["df"] = df
     return df
+
+
+def _fires(rule: dict):
+    """Where a rule is true on the newest day. Many funds share a rule, so each is worked out once per process."""
+    key = json.dumps(rule, sort_keys=True)
+    if key not in _FRAME["fires"]:
+        _FRAME["fires"][key] = gn._as_bool(gn.evaluate(rule, _FRAME["df"], _FRAME["memo"])).to_numpy()[_FRAME["newest"]]
+    return _FRAME["fires"][key]
 
 
 def _genome_signals(conn, cfg: dict, genome: dict):
@@ -272,18 +282,13 @@ def _genome_signals(conn, cfg: dict, genome: dict):
     df = _recent_frame(conn, cfg)
     if df.empty:
         return df, set()
-    latest = df["date"].max()
-    on_today = (df["date"] == latest).to_numpy()
-
-    entry = gn._as_bool(gn.evaluate(genome["entry"], df)).to_numpy()
-    exit_ = gn._as_bool(gn.evaluate(genome["exit"], df)).to_numpy()
-
-    cands = df[on_today & entry].copy()
+    today = _FRAME["today"]
+    cands = today[_fires(genome["entry"])].copy()
     # No score to rank on, so rank by liquidity: of the names that fired, the
     # most tradeable first. Arbitrary but stated, and stable run to run.
     if "dollar_volume_20" in cands:
         cands = cands.sort_values("dollar_volume_20", ascending=False)
-    exits = set(df.loc[on_today & exit_, "ticker"].astype(str))
+    exits = set(today.loc[_fires(genome["exit"]), "ticker"].astype(str))
     return cands, exits
 
 

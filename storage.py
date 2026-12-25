@@ -21,6 +21,7 @@ Tables:
 """
 import runtime  # noqa: F401  — must precede numpy/pandas. Both modules
                 #   have a __main__ block, so they are entry points too.
+import json
 import logging
 import sqlite3
 from datetime import date
@@ -223,6 +224,7 @@ def _init_features_table(conn: sqlite3.Connection) -> None:
             PRIMARY KEY (ticker, date)
         ) STRICT, WITHOUT ROWID
     """)
+    conn.execute("CREATE INDEX IF NOT EXISTS features_date ON features (date, ticker)")
     # Migrate any column the canonical list has gained since the table was made.
     #
     # This used to cover LIQUIDITY_COLS only, so adding an indicator to
@@ -421,10 +423,11 @@ def tickers_needing_features(conn: sqlite3.Connection, min_bars: int = MIN_BARS_
     # Comparing latest dates instead would miss history added at the *start* —
     # which is exactly what switching the pull from 20y to max does, leaving
     # every already-computed ticker looking current while missing years of bars.
+    # Counted on the small (date, ticker) index: the table itself is 8 GB (80 s against 8, Stage AE3).
     rows = conn.execute(f"""
         SELECT p.ticker
         FROM (SELECT ticker, COUNT(*) AS bars FROM prices GROUP BY ticker) p
-        LEFT JOIN (SELECT ticker, COUNT(*) AS feats FROM features GROUP BY ticker) f
+        LEFT JOIN (SELECT ticker, COUNT(*) AS feats FROM features INDEXED BY features_date GROUP BY ticker) f
           ON p.ticker = f.ticker
         WHERE p.bars >= ?
           {type_clause}
@@ -474,11 +477,10 @@ def prune_features_of_excluded_types(conn: sqlite3.Connection, types: list[str])
     return n
 
 
-def features_last_dates(conn: sqlite3.Connection, tickers: list | None = None) -> dict:
-    """{ticker: newest feature date} for the tickers that have features (all, or those in `tickers`)."""
-    rows = conn.execute("SELECT ticker, MAX(date) FROM features GROUP BY ticker").fetchall()
-    want = set(tickers) if tickers is not None else None
-    return {t: str(d)[:10] for t, d in rows if d and (want is None or t in want)}
+def features_last_dates(conn: sqlite3.Connection, tickers: list) -> dict:
+    """{ticker: newest feature date} for those of `tickers` that have features. One key lookup each."""
+    got = ((t, conn.execute("SELECT MAX(date) FROM features WHERE ticker=?", (t,)).fetchone()[0]) for t in tickers)
+    return {t: str(d)[:10] for t, d in got if d}
 
 
 def feature_stats(conn: sqlite3.Connection) -> dict:
@@ -737,14 +739,12 @@ PANEL_COLS = FUNDAMENTAL_PANEL_COLS + SUE_COLS + ATTACHED_COLS
 
 def needs_panel(genome) -> bool:
     """True when a genome's rules read any column attach_fundamentals provides."""
-    import json
     text = genome if isinstance(genome, str) else json.dumps(genome)
     return any(f'"{c}"' in text for c in PANEL_COLS)
 
 
 def columns_read(genomes) -> set:
     """Every column name a set of genomes' rules read ({"col": NAME} nodes)."""
-    import json
     import re
     out = set()
     for g in genomes:
@@ -882,12 +882,11 @@ def load_exit_prices(conn: sqlite3.Connection, tickers, start_date: str,
     already open has to be priced wherever the stock goes, which is why this
     reads the unfiltered series — the same reason the closes are here.
     """
-    import pandas as pd
-    q = ('SELECT ticker, date, close, "open" AS open FROM prices '
-         "WHERE date BETWEEN ? AND ? AND close > 0")
-    df = pd.read_sql_query(q, conn, params=(start_date, end_date))
-    if tickers is not None:
-        df = df[df["ticker"].isin(set(map(str, tickers)))]
+    where, params = "date BETWEEN ? AND ? AND close > 0", [start_date, end_date]
+    if tickers is not None:                    # by ticker: the date alone reads the whole table (Stage AE3)
+        where = "ticker IN (SELECT value FROM json_each(?)) AND " + where
+        params.insert(0, json.dumps(sorted(set(map(str, tickers)))))
+    df = pd.read_sql_query(f'SELECT ticker, date, close, "open" AS open FROM prices WHERE {where}', conn, params=params)
     return df
 
 
