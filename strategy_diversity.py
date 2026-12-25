@@ -107,11 +107,18 @@ def candidates(conn, cfg, top: int) -> list:
     return out
 
 
+def _load(panel, conn, cfg, todo, *window):
+    """One panel with every column these strategies read. Loading is nearly all of this stage's time, and rules with
+    and without fundamentals used to load the same rows twice (Stage AE3)."""
+    import storage
+    genomes = [g for _, _, g in todo]
+    return panel(conn, cfg, *window, any(map(storage.needs_panel, genomes)), cols=storage.columns_read(genomes))
+
+
 def run(conn, cfg, top: int = 40) -> dict:
     import costs as costs_mod
     import factory_pipeline as fp
     import simulator
-    import storage
     init(conn)
     end = conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
     todo = candidates(conn, cfg, top)
@@ -119,28 +126,23 @@ def run(conn, cfg, top: int = 40) -> dict:
     cap = int((cfg.get("factory") or {}).get("max_entries_per_backtest", 5000))
     cm, now = costs_mod.CostModel(cfg), dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     series = {}
-    for need in (False, True):
-        group = [(k, v, g) for k, v, g in todo if storage.needs_panel(g) == need]
-        if not group:
+    p = _load(fp.panel, conn, cfg, todo, (START, end))
+    for key, ver, g in todo if p is not None else ():
+        try:
+            r = simulator.simulate(g, p, cm, size, max_entries=cap)
+        except Exception as e:                                # noqa: BLE001
+            log.warning(f"{key} v{ver}: {type(e).__name__}: {e}")
             continue
-        p = fp.panel(conn, cfg, (START, end), need, cols=storage.columns_read([g for _, _, g in group]))
-        if p is None:
-            continue
-        for key, ver, g in group:
-            try:
-                r = simulator.simulate(g, p, cm, size, max_entries=cap)
-            except Exception as e:                            # noqa: BLE001
-                log.warning(f"{key} v{ver}: {type(e).__name__}: {e}")
-                continue
-            w = weekly(r, p.dates)
-            series[(key, ver)] = w
-            import hold_period
-            hold_period.record(conn, key, ver, r.get("avg_hold_days"), "2023-today")
-            conn.execute("DELETE FROM strategy_weekly WHERE strategy_key=? AND version=?", (key, ver))
-            conn.executemany("INSERT INTO strategy_weekly VALUES (?,?,?,?,?,?)",
-                             [(key, ver, wk, float(v), 0, now) for wk, v in w.items()])
-            conn.commit()
-        fp._PANELS.clear()
+        w = weekly(r, p.dates)
+        series[(key, ver)] = w
+        import hold_period
+        hold_period.record(conn, key, ver, r.get("avg_hold_days"), "2023-today")
+        conn.execute("DELETE FROM strategy_weekly WHERE strategy_key=? AND version=?", (key, ver))
+        conn.executemany("INSERT INTO strategy_weekly VALUES (?,?,?,?,?,?)",
+                         [(key, ver, wk, float(v), 0, now) for wk, v in w.items()])
+        conn.commit()
+    p = None
+    fp._PANELS.clear()
     bear = bear_series(conn, cfg, todo, cm, size, cap)
     keys = sorted(series)
     pairs = 0
@@ -166,25 +168,19 @@ def bear_series(conn, cfg, todo, cm, size, cap) -> dict:
     import factory_pipeline as fp
     import market_checks as mc
     import simulator
-    import storage
     parts = {}
     for name, start, end in mc.BEAR_WINDOWS:
-        for need in (False, True):
-            group = [(k, v, g) for k, v, g in todo if storage.needs_panel(g) == need]
-            if not group:
+        p = _load(mc._panel, conn, cfg, todo, name, start, end)
+        for key, ver, g in todo if p is not None else ():
+            try:
+                r = simulator.simulate(mc._in_window(g), p, cm, size, max_entries=cap)
+            except Exception:                                # noqa: BLE001
                 continue
-            p = mc._panel(conn, cfg, name, start, end, need, cols=storage.columns_read([g for _, _, g in group]))
-            if p is None:
-                continue
-            for key, ver, g in group:
-                try:
-                    r = simulator.simulate(mc._in_window(g), p, cm, size, max_entries=cap)
-                except Exception:                            # noqa: BLE001
-                    continue
-                w = weekly(r, p.dates)
-                if len(w):
-                    parts.setdefault((key, ver), []).append(w)
-            fp._PANELS.clear()
+            w = weekly(r, p.dates)
+            if len(w):
+                parts.setdefault((key, ver), []).append(w)
+        p = None
+        fp._PANELS.clear()
     return {k: pd.concat(v) for k, v in parts.items()}
 
 

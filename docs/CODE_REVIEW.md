@@ -66,10 +66,10 @@ broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the 
 | [5] Paper step | 11.5 | 3,002 rule-based funds share most of their ranks and look-backs (5,968 asked for, 1,012 different) | **done (AE3)**: `genome.Memo` works each one out once; signals identical on 400 random funds, about 10.5 -> 2.6 min |
 | [3] Features | 11.3 | recomputed and rewrote all history for ~10,100 tickers (~33M rows) to add one day | **done (AE2)**: newest 80 rows from 680 bars, ~3 min expected |
 | [9f2] Survivorship | 8.7 | | AE3 |
-| [9f5] Correlations | 6.2 | | AE3 |
+| [9f5] Correlations | 6.2, 14.0 on 12-24 | nearly all of it was loading prices: `congress_trades.attach` rebuilt the whole date column once per ticker (6 of the 12 minutes), `load_exit_prices` scanned all 36M price rows for any window, and every window was loaded twice | **done (AE3)**: 12 -> 3 min, every weekly series and correlation identical; the first two fixes help every backtest |
 
-Other: the database is ~21 GB (features 8 GB); a periodic `ANALYZE` and a one-off `VACUUM` after the features change
-(AE3). `slots.py` loaded the whole factory pipeline on every trader run (fixed in wave 1).
+Other: the database is ~23 GB (features 8 GB). `ANALYZE` and `VACUUM` were looked at on 2026-12-25 and are not needed: the file has
+no free pages, and the heavy queries already look rows up by (ticker, date). `slots.py` loaded the whole factory pipeline on every trader run (fixed in wave 1).
 
 ### Security — good baseline, three small items
 
