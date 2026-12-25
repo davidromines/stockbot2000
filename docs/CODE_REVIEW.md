@@ -63,7 +63,7 @@ broker imports) also gets a dry `slot_trader.py --status --mode LIVE` after the 
 | [5c] Options paper | 21.6 | slowest stage, for research whose accounting is broken (above) | fix the accounting, then profile; AE3 |
 | [9f] Factory pipeline | 15.0 | budget-bound backtests | measure per-strategy cost; AE3 |
 | [2] Price top-up | 13.0 | network-bound yfinance batches | batch size / concurrency check; AE3 |
-| [5] Paper step | 11.5 | ~1,440 funds | profile; AE3 |
+| [5] Paper step | 11.5 | 3,002 rule-based funds share most of their ranks and look-backs (5,968 asked for, 1,012 different) | **done (AE3)**: `genome.Memo` works each one out once; signals identical on 400 random funds, about 10.5 -> 2.6 min |
 | [3] Features | 11.3 | recomputed and rewrote all history for ~10,100 tickers (~33M rows) to add one day | **done (AE2)**: newest 80 rows from 680 bars, ~3 min expected |
 | [9f2] Survivorship | 8.7 | | AE3 |
 | [9f5] Correlations | 6.2 | | AE3 |

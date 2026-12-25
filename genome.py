@@ -29,7 +29,9 @@ memorises history — the standard failure of genetic programming on noisy data,
 and this data is very noisy.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
+import json
 import random
+from collections import OrderedDict
 
 import numpy as np
 import pandas as pd
@@ -242,15 +244,39 @@ def _calendar_col(df: pd.DataFrame, col: str) -> pd.Series:
     return df["date"].map(dict(zip(u, cc[col].to_numpy()))).astype("float64")
 
 
-def evaluate(node: dict, df: pd.DataFrame) -> pd.Series:
+class Memo:
+    """The newest `size` ranks and look-back transforms worked out on ONE frame. Strategies share most of them
+    (3,019 paper funds, 2026-12-25: 5,968 asked for, 1,012 different). Never carry one over to another frame."""
+
+    def __init__(self, size: int = 64):
+        self.size, self.got = size, OrderedDict()
+
+    def series(self, node: dict, df: pd.DataFrame) -> pd.Series:
+        key = json.dumps(node, sort_keys=True)
+        if key in self.got:
+            self.got.move_to_end(key)
+            return self.got[key]
+        out = self.got[key] = _evaluate(node, df, self)
+        if len(self.got) > self.size:
+            self.got.popitem(last=False)
+        return out
+
+
+def evaluate(node: dict, df: pd.DataFrame, memo: Memo | None = None) -> pd.Series:
     """
-    Turn a tree into a Series aligned to `df`.
+    Turn a tree into a Series aligned to `df`. With a `memo` the result may be shared: never write into it.
 
     `df` must carry `ticker` and `date`. Time-series operators group by ticker so
     one stock's history never leaks into another's; `rank` groups by date so
     stocks are compared only against their same-day peers. Both are required for
     the result to mean anything.
     """
+    if memo is not None and (node.get("op") in TS_TRANSFORMS or node.get("op") == "rank"):
+        return memo.series(node, df)
+    return _evaluate(node, df, memo)
+
+
+def _evaluate(node: dict, df: pd.DataFrame, memo: Memo | None) -> pd.Series:
     if "const" in node:
         return pd.Series(node["const"], index=df.index, dtype="float64")
     if "col" in node:
@@ -265,13 +291,13 @@ def evaluate(node: dict, df: pd.DataFrame) -> pd.Series:
     args = node.get("args", [])
 
     if op == "not":
-        return ~_as_bool(evaluate(args[0], df))
+        return ~_as_bool(evaluate(args[0], df, memo))
     if op in ("and", "or"):
-        a, b = _as_bool(evaluate(args[0], df)), _as_bool(evaluate(args[1], df))
+        a, b = _as_bool(evaluate(args[0], df, memo)), _as_bool(evaluate(args[1], df, memo))
         return (a & b) if op == "and" else (a | b)
 
     if op in TS_TRANSFORMS:
-        s = evaluate(args[0], df)
+        s = evaluate(args[0], df, memo)
         n = int(node.get("n", 5))
         g = s.groupby(df["ticker"], observed=True)
         if op == "lag":
@@ -286,15 +312,15 @@ def evaluate(node: dict, df: pd.DataFrame) -> pd.Series:
         return (s - roll) / std.replace(0, np.nan)
 
     if op == "rank":
-        s = evaluate(args[0], df)
+        s = evaluate(args[0], df, memo)
         return s.groupby(df["date"], observed=True).rank(pct=True)
 
     if op in ("gt", "lt"):
-        a, b = evaluate(args[0], df), evaluate(args[1], df)
+        a, b = evaluate(args[0], df, memo), evaluate(args[1], df, memo)
         return (a > b) if op == "gt" else (a < b)
 
     if op in ("crosses_above", "crosses_below"):
-        a, b = evaluate(args[0], df), evaluate(args[1], df)
+        a, b = evaluate(args[0], df, memo), evaluate(args[1], df, memo)
         diff = a - b
         prev = diff.groupby(df["ticker"], observed=True).shift(1)
         return (diff > 0) & (prev <= 0) if op == "crosses_above" else (diff < 0) & (prev >= 0)
