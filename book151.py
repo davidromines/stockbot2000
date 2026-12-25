@@ -263,7 +263,7 @@ def score(w: np.ndarray, r: np.ndarray, side: np.ndarray) -> dict:
     w, r, side = w[keep], r[keep], side[keep]
     n, avg = len(w), w.mean(axis=0)
     turn = np.abs(np.diff(w, axis=0, prepend=0 * w[:1]))
-    cost = (turn * side).sum(axis=1)
+    cost = np.where(turn > 0, turn * side, 0).sum(axis=1)        # no trade, no cost: a fund's first day has no volume yet
     cost[-1] += (w[-1] * side[-1]).sum()
     grow = lambda x: float(np.exp(np.log1p(x).sum() * YEAR / n) - 1)                                                  # noqa: E731
     ahead = ((w - avg) * r).sum(axis=1)

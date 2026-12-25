@@ -1,7 +1,7 @@
 # "151 Trading Strategies" — plan (Stage AO)
 
 Owner, 2026-12-25: "Add this to the project plan" (an X post by @qwinsi0x, `docs/IDEAS_LOG.md` #29, linking
-`github.com/ThewindMom/151-trading-strategies`). **Rules fixed 2026-12-25, before any run.**
+`github.com/ThewindMom/151-trading-strategies`). **Rules fixed 2026-12-25, before any run. Run once the same day: 0 of 8 pass.**
 
 ## What it is
 
@@ -97,3 +97,38 @@ A passer reaches a slot only through the battery and the owner's decision. No re
 
 Low, a little better than for the 101 formulas: these are slower rules on cheap, liquid funds with no dead companies in the way. Five years holds few
 independent bets for a monthly rule, so "no pass" would mean no large edge, not no edge.
+
+## Result (AO2), 2026-12-25: 0 of 8 pass
+
+A year, after costs. *Ahead* = over the same funds at random dates. Full table: `reports/book151_2026-12-25.md`.
+
+| rule | 2001-2017 net / ahead | 2018-2022 net / ahead | corrected p | why it fails |
+|---|---:|---:|---:|---|
+| #1 closed near the day's low | -26.2% / +8.2% | -7.8% / +14.6% | 0.02 | loses money after costs |
+| #5 pivot | -9.6% / -1.7% | -1.6% / +3.2% | 0.56 | loses money, not ahead before 2018 |
+| #3 sectors, least like the market | +4.1% / -1.7% | +17.1% / +7.0% | 1.00 | no better than random before 2018 |
+| #2 sectors, best beyond the market | +5.4% / -1.6% | +14.7% / +3.5% | 1.00 | the same |
+| #8 short VIX futures | +47.7% / -8.9% | -0.7% / +12.3% | 1.00 | the same, and loses after 2018 |
+| #6 channel | +2.7% / +0.9% | +4.1% / +1.3% | 1.00 | far too little to tell from luck |
+| #7 announcement days | -2.0% / +1.8% | -3.1% / +0.4% | 1.00 | loses money after costs |
+| #4 less of the index when it swings | +4.8% / -0.7% | +4.7% / -2.3% | 1.00 | worse than random |
+
+AO3 has nothing to do, and 2023+ stays sealed.
+
+**The one lead is #1.** It picks better than random in both windows (t 3.3 and 2.8) and fails only on cost, as it trades the whole stake about 200
+times a year:
+
+| a day | 2001-2017 | 2018-2022 |
+|---|---:|---:|
+| gain before costs | 0.070% | 0.103% |
+| all 13 funds held | 0.038% | 0.045% |
+| round trip it can afford | 0.085% | 0.127% |
+| round trip charged | 0.220% | 0.153% |
+
+Our own fills hint that the charge is too high for index funds: 25 live buys and 26 sells of SPY, QQQ and IWM averaged within 0.01% of the quote at the
+decision. Left out: one SPY buy sent a minute after the early close of 11-27, which filled at the next open 0.50% above its quote. The hint is weak. The
+quote is the last trade, the orders were mostly $5, nearly all were QQQ, and most were made between 10:00 and 13:00 ET, not at the open. So the verdict stays FAIL and
+the rule is not run again on past years.
+
+**Correction after the run.** The code multiplied "no trade" by an unknown cost on SVXY's first day, which left #8's 2001-2017 net and random blank. Fixed;
+all other stored figures came out identical, and #8 fails either way. The old row stays in `alpha_trials` and the restated one is added after it.

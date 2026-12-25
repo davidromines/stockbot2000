@@ -6,6 +6,16 @@ under this line.
 
 ---
 
+## 2026-12-25 — Eight rules from "151 Trading Strategies": none passes (Stage AO)
+
+`book151_v1`, run once on index and sector ETFs, 2001-2017 and 2018-2022, against the same funds at random dates: 0 of 8 pass.
+
+- Closest: the two funds that closed nearest their day's low. Ahead by 8.2% and 14.6% a year (t 3.3, 2.8; corrected p 0.02), net -26.2% and -7.8%.
+- Changed before any run: the 0.4% live gap on buys is left to the stress battery, not charged here.
+- Corrected after it: two blank figures for the short-VIX rule. No verdict changed.
+
+`docs/BOOK151_PLAN.md`, `reports/book151_2026-12-25.md`.
+
 ## 2026-12-25 — Offering both sides of a 5-minute Bitcoin round loses money (Stage AK closed)
 
 `pm_maker_v1`, run once on two months of Polymarket US rounds: FAIL. All eight versions lose in both months. The best loses 3.06 cents a

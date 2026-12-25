@@ -104,6 +104,10 @@ w[:, 0] = np.nan_to_num(r[:, 0]) > 0
 m = bk.score(w, r, side)
 check("knowing tomorrow is", m["ahead"] > 0.5 and m["p"] < 1e-6 and 0.4 < m["invested"] < 0.6, m)
 check("amounts traded are counted by hand", near(m["trades"], np.abs(np.diff(w[:-2, 0], prepend=0)).sum() * 252 / 698, 1e-6), m)
+late = side.copy()
+late[0] = np.nan
+w[0] = 0
+check("a day without a trade needs no known cost", near(bk.score(w, r, late)["net"], bk.score(w, r, side)["net"]))
 rng, p = np.random.default_rng(3), []
 for _ in range(400):
     r = rng.normal(0.0004, 0.01, (600, 1))

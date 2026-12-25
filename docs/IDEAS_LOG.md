@@ -799,3 +799,6 @@ Serur) as small Python functions. One reply says most were tried and fail; it sh
 
 **Adopted.** Nine new ones as eight tests on index and sector ETFs, Stage AO (`docs/BOOK151_PLAN.md`). Rules written by us from the book; the
 repository's code is not used.
+
+**Result, 2026-12-25.** 0 of 8 pass. Buying the funds that closed near their day's low beats random dates in both windows and still loses
+money after costs.

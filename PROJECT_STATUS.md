@@ -41,6 +41,7 @@ Newest figures: `reports/live_attribution_<date>.md`, `reports/ledger_check_<dat
 | 101 published formulas | 0 of 50 pass |
 | second market | 12 of 18 hold; slots 1, 2 and 5 do not |
 | offers on both sides of 5-minute Bitcoin rounds | 0 of 8 pass |
+| eight rules from "151 Trading Strategies" | 0 of 8 pass |
 
 ## Tests still running
 
