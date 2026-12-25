@@ -102,7 +102,7 @@ engine.
   **Done 2026-12-24:** 222 KB -> 17 KB; text moved word for word to `docs/HISTORY.md`, `docs/REFERENCE.md`, `docs/FINDINGS.md`.
 - **Generated outputs were versioned:** 52 old run logs under `data/` and the daily research-integrity report (dirty tree
   every day) — untracked in wave 1. Still versioned on purpose: `backups/` (the off-VM copy).
-- **95 ADO task specs in `tasks/`**, almost all finished: archive the finished ones into one file. AE4.
+- **95 ADO task files in `tasks/`**, all finished. **Done 2026-12-25:** one table, `tasks/DONE.md`; the texts are in git.
 
 ## Plan
 

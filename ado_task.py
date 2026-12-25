@@ -208,10 +208,20 @@ def all_tasks() -> list:
     return out
 
 
+def archived_ids() -> set:
+    """Finished tasks whose files were removed (`tasks/DONE.md` lists them; the text is in git)."""
+    p = TASKS / "DONE.md"
+    return set(re.findall(r"^\| (TASK-\d+) \|", p.read_text(), re.M)) if p.exists() else set()
+
+
+def is_complete(task_id: str) -> bool:
+    return task_id in archived_ids() or load(task_id).state == "COMPLETE"
+
+
 def next_id() -> str:
     n = 0
-    for t in all_tasks():
-        m = re.match(r"TASK-(\d+)", t.task_id)
+    for task_id in [t.task_id for t in all_tasks()] + sorted(archived_ids()):
+        m = re.match(r"TASK-(\d+)", task_id)
         if m:
             n = max(n, int(m.group(1)))
     return f"TASK-{n + 1:03d}"

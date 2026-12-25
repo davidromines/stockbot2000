@@ -38,7 +38,7 @@ python orchestrator.py usage
 | `ado_task.py` | Task schema, filesystem state machine, context builder. |
 | `orchestrator.py` | The CLI and the review loop. |
 | `run_tests.sh` | The gate. One command, one exit code. |
-| `tasks/{TODO,IN_PROGRESS,REVIEW,COMPLETE}/` | State is the directory a task lives in. |
+| `tasks/{TODO,IN_PROGRESS,REVIEW,COMPLETE}/` | State is the directory a task lives in. Finished tasks are listed in `tasks/DONE.md`; their text is in git. |
 | `config.yaml` → `ado:` | Provider, model, token cap, rate estimates. |
 
 ## Design decisions that are load-bearing
