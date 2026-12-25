@@ -126,6 +126,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `shortlist.py` | Stage AM: up to ten strategies from published rules, picked by a fixed rule, stress tested once and frozen (tables `shortlist`, `shortlist_nights`; `--register`, `--run`, `--report`). Nightly it records each one's paper trades since the freeze. Shadow: it fills no slot. |
 | `second_market.py` | Stage AL: five tests of whether a strategy works where it was not found (table `second_market`; `--register`, `--run`, `--report`; nightly on what is new). Rules in `docs/SECOND_MARKET_PLAN.md`. Shadow: it changes no slot. |
 | `alpha101.py` | Stage AI: the formula language of Kakushadze's "101 Formulaic Alphas" over a sessions x stocks panel, no look-ahead; `--units` finds formulas that depend on the price unit. The formula text is in `data/external/alpha101/` (not in git, not in the backup: rebuild with `--import` from the paper's text). Research only |
+| `as_traded.py` | Stage AI1b: closes and volumes as traded (`prices` are adjusted for later splits, so an old price level knows the future). Files in `data/as_traded/`, not in git, rebuilt with `--pull`. Research only |
 | `overlap_t.py` | Stage AJ: four ways to count the evidence in overlapping trades, tested on funds with no skill (`--register`, `--run`, `--report`). Pure functions the rotation can use. |
 | `factory_pipeline.py` | DISCOVERED -> ... -> PAPER -> QUALIFIED -> LIVE_CANDIDATE. Backtests admit, only forward evidence qualifies. |
 | `leagues.py` | Nine leagues, tiers per B11, evidence from accounting. |
