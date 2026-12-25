@@ -1,6 +1,5 @@
 """
-Regression test: the exit_rules sweep (exit_sweep.py) and the simulator's
-trailing stop it depends on.
+Regression test: the simulator's trailing stop and take-profit exits.
 
 Pinned:
   - trailing_atr_multiple exits when a close falls k x ATR below the highest
@@ -8,17 +7,11 @@ Pinned:
   - no trailing gene -> the simulator result is unchanged (existing results
     stay comparable)
   - take_profit_pct exits at the target, next open
-  - the grid: as_is first, then every take-profit x trail combination; None
-    REMOVES a gene rather than setting it to null
-  - the pre-registered adoption rule: beat as_is over the window AND in a
-    majority of blocks — winning the total on one block is not enough
-  - registration freezes the slot strategies into the spec, once
 
 Plain script, no pytest — matches the other tests in tests/regression.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import os
-import sqlite3
 import sys
 
 import numpy as np
@@ -29,8 +22,6 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import costs
-import exit_sweep as xs
-import experiment_registry as er
 import simulator
 
 FAILED = []
@@ -81,37 +72,6 @@ def main():
     check("take-profit exits at the target, next open",
           p["exit_reason"][0] == "take_profit" and abs(p["exit_price"][0] - 117.0) < 1e-9,
           (p["exit_reason"], p["exit_price"]))
-
-    c = xs.cells()
-    check("grid: as_is first, then 4 x 3 combinations", c[0][0] == xs.AS_IS and len(c) == 13, [x[0] for x in c])
-    g0 = {"entry": {}, "risk": {"stop_atr_multiple": 2.0, "take_profit_pct": 15.0}}
-    g1 = xs.apply(g0, {"take_profit_pct": None, "trailing_atr_multiple": 3.0})
-    check("None removes the gene; values set; original untouched",
-          "take_profit_pct" not in g1["risk"] and g1["risk"]["trailing_atr_multiple"] == 3.0
-          and g0["risk"]["take_profit_pct"] == 15.0, (g0, g1))
-
-    def rows(block_nets):
-        out = []
-        for cell, nets in block_nets.items():
-            for i, n in enumerate(nets):
-                out.append({"block": f"b{i}", "strategy": "S", "cell": cell, "trades": 10, "gross": n * 10,
-                            "costs": 0.0, "net": n * 10, "excess": 0.0, "win": 0.5, "n_tp": 0,
-                            "n_trail": 0, "n_stop": 0})
-        return out
-    v = xs.verdicts(xs.combine(rows({xs.AS_IS: [0.1, 0.1, 0.1], "A": [0.2, 0.2, 0.0], "B": [0.9, 0.0, 0.0]})))
-    check("wins the window and 2 of 3 blocks -> adoptable", v[("S", "A")]["adoptable"], v[("S", "A")])
-    check("wins the window on ONE block -> not adoptable", not v[("S", "B")]["adoptable"]
-          and v[("S", "B")]["beats_window"], v[("S", "B")])
-
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    xs.slot_strategies = lambda c, cfg: {"fx_a@v1": {"entry": {"op": "gt"}, "risk": {"max_hold_days": 20}}}
-    s1 = xs.ensure_registered(conn, {}, ("2006-01-01", "2019-12-31"))
-    xs.slot_strategies = lambda c, cfg: {"fx_other@v9": {"entry": {"op": "lt"}}}
-    s2 = xs.ensure_registered(conn, {}, ("2006-01-01", "2019-12-31"))
-    e = er.get(conn, xs.EXPERIMENT)
-    check("registered once, RUNNING, strategies frozen in the spec",
-          e["status"] == er.RUNNING and list(s1["entry_rule"]) == ["fx_a@v1"] and s2 == s1, (e["status"], s2))
 
     print(f"\n  {'ALL PASS' if not FAILED else str(len(FAILED)) + ' FAILED'}")
     return 1 if FAILED else 0

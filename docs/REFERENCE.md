@@ -54,7 +54,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `evolve.py` | The population loop. |
 | `ledger.py` | Strategies, evaluations, promotions, lab_runs. |
 | `promote.py` | Six-stage ladder; the sealed holdout is enforced in code. |
-| `rescore.py` | Re-scores past survivors after a benchmark change. |
 | `seeds.py` | 20 published strategies as a sanity baseline. |
 | `paper_trading.py` | Advances open paper runs one day. The only unbiased measurement here. |
 
@@ -62,14 +61,12 @@ commit in `docs/CODE_REVIEW.md`.
 | File | Role |
 |---|---|
 | `conviction.py` | The screens (Piotroski, Magic Formula, ValProf, Buffett, deep value). Ranks **within size buckets**. |
-| `conviction_walkforward.py` | 15 rolling 2-year windows against SPY. |
 | `buffett.py` | QMJ-style quality score, and the Buffett's-Alpha reproduction. |
 | `pead.py` | Post-earnings announcement drift / SUE. |
 
 ### Bull/bear ETF switching
 | File | Role |
 |---|---|
-| `paired_etf.py` | The original pre-registered ERX/ERY test. Run once, **closed FAIL**. |
 | `erx_momentum.py` | Momentum method grid + `run_switch()` + the random-switch null. |
 | `pair_momentum.py` | The same across every pair and leverage level, with buy-and-hold as a second benchmark. |
 | `pair_funds.py` | The five live switching funds. Searches, opens and steps them. |
@@ -149,7 +146,6 @@ commit in `docs/CODE_REVIEW.md`.
 | `slots.py` | Pair funds (`pair:`) trade the ETF their fund holds, via `pair_funds.next_leg()`, with a `slots.pair_risk` ATR stop. The Value Fund (`value:`) trades its top-ranked holding with a `slots.value_risk` stop and sells when the fund sells. Five slots filled from ranking.py's top five tradeable strategies; family cap; controlled replacement on score; the leaderboard. Places no order. |
 | `stop_plans.py` | Mandatory stop plans; valid only with a price stop; tightest wins; risk outranks strategy. Carries the genome's take-profit (an exit, never a stop). |
 | `survivorship_backtest.py` | Every ranked strategy backtested with the synthetic dead companies (exclude / as_is / zero); ranking.py scores and gates on as_is. |
-| `exit_sweep.py` | Registered `exit_rules` experiment: take-profit x trailing stop against each slot strategy as it is. |
 | `slot_trader.py` | Trades the slots through ExecutionEngine; `--auto` from cron; emergency policy; restart-safe via the orders ledger. |
 | `quotes.py` | Live 1-minute quotes with a staleness refusal; the historical-intraday interface (not provided). |
 | `market_caps.py` | Sourced market-cap fallback (Robinhood / yfinance, dated, <= 7 days) for names the filings miss. Never an assumed cap. |

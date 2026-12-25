@@ -136,3 +136,6 @@ engine.
 |---|---|
 | `promotion_policy.py`, `roster.py`, `allocation.py`, `live_pipeline.py`, `eligibility.py` | the Phase 10 promotion path, retired by the owner 2026-09-24; `ranking.py` and `slots.py` replaced it. Their tests went with them |
 | `orders.py` | the slate of orders for a person to place, retired 2026-12-07; the slot trader places the orders |
+| `consensus.py`, `conviction_walkforward.py`, `paired_etf.py`, `rescore.py` | finished studies of September: one rule from 455 survivors, the screens' walk-forward, the first ERX/ERY test (closed FAIL), old survivors against the new null. Their tables and findings stay |
+| `stop_sweep.py`, `exit_sweep.py` | registered experiments `stop_width` and `exit_rules`, COMPLETE; the simulator's trailing stop keeps its test (`test_trailing_stop`) |
+| `stop_adopt.py` | opened the paper funds with a 6x stop once, on 10-21; the funds go on |

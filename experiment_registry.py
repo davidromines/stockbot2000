@@ -10,7 +10,7 @@ as a test.
 
 This project has the pattern in its own history. The momentum+pullback
 "convergence" was derived from survivors and reported as a finding in the same
-breath; only a separate check revealed it came from a seed. `consensus.py` was
+breath; only a separate check revealed it came from a seed. `consensus.py` (retired) was
 written to split those two steps, and this generalises that discipline to every
 experiment.
 

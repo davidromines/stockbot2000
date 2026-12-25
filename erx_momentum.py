@@ -17,7 +17,7 @@ the opposite of the stock universe, where buying at random made money and made
 every naive backtest look brilliant. A bar that is genuinely hard to clear is
 worth more than one that flatters everything.
 
-`paired_etf.py` already tested ONE pre-registered switching rule and it FAILED.
+An earlier test (`paired_etf.py`, retired) ran ONE pre-registered switching rule and it FAILED.
 This is not a re-run of that: it searches a grid of momentum methods and
 parameters, which is a different and broader question. It is also a more
 dangerous one — searching hundreds of variants against fixed history is exactly

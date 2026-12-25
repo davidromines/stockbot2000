@@ -297,8 +297,8 @@ def simulate(genome: dict, panel: Panel, cost_model, position_size_usd: float,
     # Optional trailing stop (`trailing_atr_multiple`): the highest close since
     # entry minus k x ATR at entry — what stop_plans' trailing_atr does live,
     # measured on closes (live also sees intraday highs, so it trails a little
-    # tighter). Absent, nothing below changes. Added 2026-09-24 for the
-    # exit_rules sweep (exit_sweep.py).
+    # tighter). Absent, nothing below changes. Added for the
+    # exit_rules experiment (2026-09-24, COMPLETE).
     trail_mult = risk.get("trailing_atr_multiple")
     if trail_mult:
         peak = np.fmax.accumulate(np.fmax(fwd, entry_px[:, None]), axis=1)

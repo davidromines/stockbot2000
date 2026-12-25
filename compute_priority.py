@@ -40,8 +40,7 @@ TIERS = (
     (4, "independent_validation", ("random_control.py", "control.py",
                                    "multiple_testing.py", "degradation.py",
                                    "research_integrity.py", "stop_conditions.py")),
-    (5, "backtesting", ("backtest.py", "walk_forward.py", "rescore.py",
-                        "conviction_walkforward.py", "pair_momentum.py")),
+    (5, "backtesting", ("backtest.py", "walk_forward.py", "pair_momentum.py")),
     (6, "strategy_search", ("evolve.py", "lab_loop.sh", "factory.py")),
 )
 
