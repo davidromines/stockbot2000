@@ -123,6 +123,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `robustness.py` | §28 collapse tests and pre-defined SPY regimes. |
 | `stress_battery.py` | Stage AG: six stress tests on every sleeve holding real money, one verdict each (`--register`, `--run`, `--report`). Three adapters: genome, timing rule, factor basket. |
 | `stress_gate.py` | Stage AG3/AG4: tests new strategies and records the battery's verdict beside each night's slot decisions (table `stress_gate_shadow`, `--report`). The rotation lets a newcomer in only on a PASS (`stress_gate.block_newcomers`); holders are only recorded. |
+| `shortlist.py` | Stage AM: up to ten strategies from published rules, picked by a fixed rule, stress tested once and frozen (tables `shortlist`, `shortlist_nights`; `--register`, `--run`, `--report`). Nightly it records each one's paper trades since the freeze. Shadow: it fills no slot. |
 | `factory_pipeline.py` | DISCOVERED -> ... -> PAPER -> QUALIFIED -> LIVE_CANDIDATE. Backtests admit, only forward evidence qualifies. |
 | `leagues.py` | Nine leagues, tiers per B11, evidence from accounting. |
 | `data_providers.py` / `finsaber.py` / `dataset_compare.py` | Provider interface, the FINSABER validation store, cross-dataset checks and survivorship tags. |

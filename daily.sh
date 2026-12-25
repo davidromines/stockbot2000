@@ -325,6 +325,8 @@ run "[9k7/10] Ledger check" $PY ledger_check.py --write
 # Stage AG3/AG4: test the strategies the stress battery has not seen (the rotation needs a PASS to let one in, so a new
 # one waits a night) and record its verdict beside tonight's slot decisions. About six minutes with something to test.
 run "[9k9/10] Stress gate" bounded timeout 45m $PY stress_gate.py
+# Owner 2026-12-24: the published shortlist, frozen 2026-12-25. Tonight's paper record of each. Shadow: it changes no slot.
+run "[9k10/10] Shortlist (shadow)" bounded $PY shortlist.py
 # The pre-LIVE acceptance checklist, daily. Informational: it exits 1 until
 # every item passes (including a SHADOW track record), which is not a failure
 # of the capture, so it is not run through run().
