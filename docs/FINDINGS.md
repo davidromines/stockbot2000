@@ -5,6 +5,32 @@ changing fills, exits, the null, fundamentals or the universe.
 
 ---
 
+## The $5 floor of every backtest knows about later splits — 2026-12-25. It makes backtests slightly too pessimistic
+
+`prices` are adjusted for every later split and dividend. NVDA is stored near $0.80 in January 2016 and traded at $32, so the floor
+leaves it out; a stock with a 1-for-20 reverse split years later is stored at 20 times what it cost, so the floor lets it in.
+Later winners split and later losers reverse-split, so this reads the future. `as_traded.py` rebuilds the prices people saw; six known
+closes match (AAPL $645.57 on 2014-06-06, TSLA $2,213.40 on 2020-08-28, ...), and so does the jump on 341 of 344 split days of
+stocks above the floors.
+
+Common stock, $1M a day, the next 20 sessions from the next open (`as_traded.py --floor`):
+
+| window | wrongly let in | their return | wrongly left out | their return | all stocks, as used | all stocks, as traded |
+|---|---:|---:|---:|---:|---:|---:|
+| 2007-2015 | 2.2% | -0.65% | 4.7% | +2.50% | +0.64% | +0.76% |
+| 2016-2019 | 2.3% | -1.43% | 1.4% | +2.09% | +1.17% | +1.24% |
+| 2020-2022 | 4.7% | -0.61% | 1.2% | +4.09% | +0.51% | +0.60% |
+
+(shares of the stock-days inside each floor)
+
+- **Direction:** against us. It adds later losers and drops later winners: about 0.1 points per 20 sessions, on the strategy and on the
+  random names it is compared with. No earlier verdict was flattered by it on average.
+- **Not covered by that average:** a rule that ranks or cuts on a dollar amount (price below $8, a change in dollars) can lean on it
+  heavily in either direction. That is the older price-filter result below, and 35 of the 50 formulas of Stage AI.
+- **Live is not affected:** today's price is always as traded.
+- **Not changed:** the backtest floor. Moving it would re-date every stored result for 0.1 points. New tests that depend on price levels
+  should use `as_traded.py`.
+
 ## 212 large caps were invisible to the fundamental screens — fixed 2026-09-22
 
 **`sec_filings.ticker` pointed at a preferred or warrant series for 212

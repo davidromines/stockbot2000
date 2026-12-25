@@ -72,6 +72,14 @@ top 20 stays. The bar, 95%, was set before the run.
 | at least 95% stays: safe on our prices | 15: #1, 2, 6, 7, 14, 19, 21, 26, 30, 33, 35, 38, 43, 85, 99 |
 | less than 95% stays (23% to 92%): not testable on adjusted prices | the other 35 |
 
+## AI1b, built 2026-12-25: prices as traded
+
+`as_traded.py`: 5,507 stocks, 16.4M days, 2006 to now, from Yahoo's split list. Known closes match, and the price jumps by the split
+ratio on 341 of 344 split days of stocks we could have bought. The other 35 formulas run on it.
+
+The $5 floor was compared on both prices: ours lets in later losers and leaves out later winners, so every backtest here is about 0.1
+points per 20 sessions too **pessimistic** (`docs/FINDINGS.md`, first section). Nothing was changed.
+
 ## The test (AI2), fixed before any run
 
 - **Stocks:** common stock, at least $5 and $1M a day, dead companies included (`survivorship_backtest.py`).
