@@ -24,6 +24,10 @@ c.commit()
 check("a trade takes the regime of the session before its entry (05-01 entry: decided on Friday 04-28, a Bear month)",
       rm.tag(c, pd.DataFrame({"key": ["x"], "entry_date": [pd.Timestamp("2006-05-01")], "ret": [0.0]}))
       .iloc[0]["state"] == "Bear")
+mixed = pd.concat([pd.DataFrame({"entry_date": pd.Series(dtype="datetime64[ns]")}),         # a first chunk with no trades
+                   pd.DataFrame({"entry_date": pd.Series([pd.Timestamp("2006-05-01")]).astype("datetime64[us]")})])
+mixed["entry_date"] = mixed["entry_date"].astype("datetime64[ns]")
+check("entry dates in another unit are tagged the same", rm.tag(c, mixed.assign(key="x", ret=0.0)).iloc[0]["state"] == "Bear")
 rows = []
 for d, s_ in zip(days[::2], st[::2]):
     rows.append(("bad_in_bear", d, (-0.02 if s_ == "Bear" else 0.01) + rng.normal(0, 0.01)))

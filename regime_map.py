@@ -152,7 +152,8 @@ def tag(conn, trades: pd.DataFrame) -> pd.DataFrame:
     reg = pd.read_sql_query("SELECT date, state, label FROM market_regime ORDER BY date", conn)
     reg["date"] = pd.to_datetime(reg["date"])
     t = trades.sort_values("entry_date").copy()
-    t["decide"] = t["entry_date"] - pd.Timedelta(days=1)
+    # one date unit on both sides: a table that starts from an empty chunk arrives in another, and merge_asof refuses it
+    t["decide"] = (t["entry_date"] - pd.Timedelta(days=1)).astype(reg["date"].dtype)
     out = pd.merge_asof(t, reg.rename(columns={"date": "rdate"}), left_on="decide", right_on="rdate",
                         direction="backward")
     return out.dropna(subset=["state", "label"])
