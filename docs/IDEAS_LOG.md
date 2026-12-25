@@ -720,3 +720,63 @@ cap. WorldQuant keeps the rights and our repo is public, so the formulas themsel
 
 **Adopted.** Into the plan as Stage AI (`docs/ALPHA101_PLAN.md`, roadmap row AI), written from the paper, one registered test
 with the pass rule fixed first. Not built.
+
+## 2026-12-25 #26 — "the most expensive mistake in algorithmic trading is trusting a beautiful backtest" (X, @EA_ForexLAB)
+
+**What it is.** Twelve ways a backtest misleads: overfitting, look-ahead, survivorship, selection bias, data snooping, too few
+trades, unrealistic spreads, slippage, coarse data, no out-of-sample test, fragile settings, ignored regimes.
+
+**Assessment.** A fair list, and ten of the twelve are handled: next-bar fills and `first_tradeable` (look-ahead),
+`survivorship_backtest.py`, the append-only trial count and the one-look holdout (selection, snooping, out-of-sample), measured
+costs, and the stress battery (settings, delay, years, regimes). Two are not fully:
+
+- **Too few trades, counted as if independent.** The rotation's t treats every entry date as separate evidence, but trades held for weeks
+  overlap and move together. Measured 2026-12-25 with random stock picks, which have no skill (2 per entry date, 2016-2026):
+
+  | record | held | random picks above t 2.58 | above 4.12 (the rotation's bar) |
+  |---|---|---:|---:|
+  | 60 sessions | 5 / 21 / 60 days | 2.7 / 15.8 / 28.0% | 0.2 / 5.2 / 11.4% |
+  | 120 sessions | 5 / 21 / 60 days | 0.8 / 7.3 / 19.8% | 0.0 / 0.3 / 5.3% |
+  | 250 sessions | 5 / 21 / 60 days | 0.1 / 5.0 / 16.3% | 0.0 / 0.4 / 3.3% |
+
+  So luck clears the bar far more often than the bar says, and worst for long holds on a short record.
+- **Coarse data.** Backtests run on daily bars; minute bars go back only a short way. Known, and no cheap fix.
+
+**Adopted.** The first gap, as Stage AJ in the roadmap: correct the rotation's t for overlapping trades. Not built.
+
+## 2026-12-25 #27 — Polymarket 5-minute Bitcoin market maker (X, @PolyDekos)
+
+**What it is.** A bot said to have made $13,451 in a month on "Bitcoin up or down in 5 minutes". Before each round it turns $1,400 into
+1,400 UP and 1,400 DOWN shares, then offers both sides for sale at a little over cost.
+
+**Assessment.** Market making is a real business, but nothing here shows this one works.
+
+- The proof is a cropped picture of winning rounds only and a shortened wallet link. Not verified.
+- The numbers do not reconcile from the post: 33,831 fills averaging $4.48 is about $152,000 of sales, so $13,451 is 8.9% of it, while
+  winning 54 rounds in 100 against a break-even of 52 is worth about 4%.
+- The risk is left out: when Bitcoin moves, the winning side is bought from you and you keep the losing side.
+- It does not fit us today: $1,400 a round against a $77 account, a venue we have no link to, no order-book history, crypto switched off.
+
+**Adopted.** As research only, low priority (Stage AK): record the public order book for two weeks, with no account and no money, and
+replay the rule on it. No account is opened and nothing is copied from the wallet.
+
+## 2026-12-25 #28 — "Paste this into Claude Opus 5.6 tonight" (X, @eng_khairallah1)
+
+**What it is.** Eight pages of prompts that have Claude build a paper-trading bot: folder setup, a lead agent, a market scanner, a
+strategy lab, backtest gates, a risk wall, a paper engine, scheduled night jobs. The linked article was not read.
+
+**Assessment.** Sensible, and a beginner's version of what already runs here. No strategy and no results are offered.
+
+| page | here |
+|---|---|
+| 1-2 setup, lead agent | `CLAUDE.md`, `.claude/agents/`, roadmap |
+| 3-4 scanner, strategy lab | Knowledge Factory, Strategy Lab, every try logged |
+| 5 backtest gates (last 30% tested once, 100+ trades, doubled costs, a second checker) | sealed holdout, stress battery; `reality-checker` agent, used by hand |
+| 6 risk wall in plain code, stop file | central risk layer, `data/KILL_SWITCH` |
+| 7-8 paper engine, night jobs, compare paper with backtest | paper funds, `daily.sh`, `degradation.py` |
+
+Two things we lack: a rule must also **work on a second market**, and Claude is **blocked by settings from editing the risk limits** (here
+only the written rules stop it).
+
+**Adopted.** The second-market check, as Stage AL (not built). The settings block is offered to the owner, since it is a
+permission setting on the owner's machine. The prompts themselves are not run.
