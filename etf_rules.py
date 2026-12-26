@@ -11,7 +11,7 @@ alone for 5 sessions, as in a live slot), and an exit after 252 sessions. Tests,
     2020-2022           the same
     2023 -> today       one look, stored in holdout_results; then paper (rotation_funds.evaluate)
 
-Daily numbers from FRED count one session late (T-bills two), weekly ones seven days late: that is when they can be read.
+Daily numbers from FRED count one session late (T-bills two), weekly ones six or seven days late: that is when they can be read.
 
     ./venv/bin/python etf_rules.py --run        # every rule not tested yet (the research loop runs this daily)
     ./venv/bin/python etf_rules.py --report
@@ -27,6 +27,7 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
+import cot
 import features
 import trading_calendar as tc
 
@@ -40,7 +41,7 @@ TREND = ["SPY", "EFA", "EEM", "TLT", "GLD", "VNQ", "DBC", "UUP", "USO", "SLV"]
 COUNTRIES = ["EWA", "EWC", "EWD", "EWG", "EWH", "EWI", "EWJ", "EWK", "EWL", "EWM", "EWN", "EWO", "EWP", "EWQ", "EWS", "EWT",
              "EWU", "EWW", "EWY", "EWZ"]
 SERIES = {"VIXCLS": 1, "VXVCLS": 1, "BAA10Y": 1, "T10Y3M": 1, "DGS3MO": 2}       # sessions late
-WEEKLY = {"ICSA": 7, "WALCL": 7}                                                # days late
+WEEKLY = {"ICSA": 7, "WALCL": 7, **cot.SERIES}                                    # days late
 BREADTH = {"rising": 0, "falling": 0, "highs": 0, "lows": 0, "above200": 0}      # shares of our liquid stocks (market_breadth.py)
 RULES = {}
 
@@ -886,6 +887,120 @@ def _(p, t):
 def _(p, t):
     x = pd.DataFrame({"SPY": p.known("above200")})
     return between((x.rolling(10).min() < 0.20) & (x > x.shift(5)), x > 0.70)
+
+
+# --- several rules, several units, several assets -------------------------------------------------------------------------
+# Every holding gets the same money, so a larger weight is several funds that follow the same thing.
+@rule("managed_futures_trend", "trend", 2, ["WTMF", "FMF"], "Hurst, Ooi & Pedersen 2017", "managed-futures funds above their 200-day average")
+def _(p, t):
+    return (p.c[t] > sma(p.c[t], 200)) * 1.0
+
+
+@rule("turtle_pyramid", "trend", 4, ["SPY", "IVV", "VTI", "IWB"], "Faith, Way of the Turtle, 2007",
+      "a 55-day high buys one unit of four, every half ATR up one more; all sold at the 20-day low or 2 ATR under the last unit")
+def _(p, t):
+    c, a = p.c["SPY"], p.atr()["SPY"]
+    hi, lo = p.h["SPY"].shift(1).rolling(55).max(), p.l["SPY"].shift(1).rolling(20).min()
+    units, last, w = 0, 0.0, np.zeros((len(c), len(t)))
+    for i, (x, r, top, low) in enumerate(zip(c, a, hi, lo)):
+        if units and (x < low or x < last - 2 * r):
+            units = 0
+        elif (not units and x > top) or (0 < units < len(t) and x >= last + r / 2):
+            units, last = units + 1, x
+        w[i, :units] = range(len(t), len(t) - units, -1)
+    return pd.DataFrame(w, index=c.index, columns=t)
+
+
+R3 = {"stocks": ["SPY", "VTI", "IVV"], "bonds": ["IEF", "AGG", "IEI", "BND"], "gold": ["GLD", "IAU"]}
+
+
+@rule("risk_parity", "rotation", 6, [t for x in R3.values() for t in x], "Qian 2005; Maillard, Roncalli & Teiletche 2010",
+      "six parts shared among stocks, bonds and gold so that each carries the same risk, set monthly from 60 days")
+def _(p, t):
+    v = p.c[[x[0] for x in R3.values()]].pct_change(fill_method=None).rolling(60).std()[p.month_end]
+    part = 6 * (1 / v).div((1 / v).sum(axis=1, min_count=3), axis=0)
+    n = np.floor(part)
+    n = n.add((part - n).rank(axis=1, ascending=False, method="first").le(6 - n.sum(axis=1), axis=0) * 1.0)
+    w = pd.DataFrame({f: (n[x[0]] > i) * 1.0 for x in R3.values() for i, f in enumerate(x)})
+    return carry(p, w)
+
+
+@rule("minimum_variance", "rotation", 4, ["SPY", "QQQ", "IWM", "EFA", "EEM", "VNQ", "IEF", "TLT", "LQD", "GLD", "DBC"], "Markowitz 1952; Clarke, de Silva & Thorley 2006",
+      "the four of eleven funds whose equal mix moved least in the last half year, chosen monthly")
+def _(p, t):
+    from itertools import combinations
+    r = p.c[t].pct_change(fill_method=None)
+    sets = np.array([[j in s for j in range(len(t))] for s in combinations(range(len(t)), 4)], dtype=float)
+    w = pd.DataFrame(0.0, index=p.m.index, columns=t)
+    for i in np.flatnonzero(p.month_end):
+        x = r.iloc[max(i - 125, 0):i + 1]
+        if len(x) == 126 and x.notna().all(axis=None):
+            v = np.cov(x.to_numpy().T)
+            w.loc[p.dates[i]] = sets[np.einsum("sj,jk,sk->s", sets, v, sets).argmin()]
+    return carry(p, w)
+
+
+@rule("shannons_demon", "rotation", 2, ["SPY", "GLD"], "Shannon; Poundstone, Fortune's Formula, 2005",
+      "half stocks, half gold, made even again each month (both sold on the tenth session and bought back the next)")
+def _(p, t):
+    return pd.DataFrame({x: (p.first != 10) * 1.0 for x in t}, index=p.c.index)
+
+
+VOTERS = ["price_above_200_day", "golden_cross", "time_series_momentum", "turtle_55_20", "donchian_20_10", "macd_12_26_9", "adx_directional",
+          "parabolic_sar", "ichimoku_cloud", "supertrend_10_3", "aroon_25", "bollinger_breakout", "keltner_breakout",
+          "kaufman_adaptive_average", "heikin_ashi"]                        # written out: a rule added later does not change the vote
+ROTATORS = ["global_equities_momentum", "accelerating_dual_momentum", "vigilant_allocation", "defensive_allocation", "bold_allocation",
+            "hybrid_allocation", "protective_allocation", "adaptive_allocation"]
+ROTATED = sorted({t for r in ROTATORS for t in RULES[r]["tickers"]})
+
+
+@rule("vote_of_trend_rules", "trend", 4, BROAD, "Wolpert 1992 (stacking); our choice of rules", "funds more than half of 15 trend rules want, the most wanted first")
+def _(p, t):
+    one = [pd.DataFrame({x: above200(p, x) for x in t})] + [RULES[v]["fn"](p, t) > 0 for v in VOTERS[1:]]
+    votes = sum(x.reindex(columns=t, fill_value=False).fillna(False).astype(float) for x in one)
+    return votes.where(votes > len(VOTERS) / 2, 0.0)
+
+
+def _shares(p, name):
+    """What a rule holds, as shares of its money."""
+    w, k = RULES[name]["fn"](p, RULES[name]["tickers"]), RULES[name]["k"]
+    r = w.where(w > 0).rank(axis=1, ascending=False, method="first")
+    return (r <= k).reindex(columns=ROTATED, fill_value=False) / k
+
+
+@rule("most_held_fund", "rotation", 3, ROTATED, "Wolpert 1992 (stacking); our choice of rules", "the three funds eight allocation rules together hold most of", warm=290)
+def _(p, t):
+    return pick(sum(_shares(p, r) for r in ROTATORS).replace(0, np.nan), 3)
+
+
+@rule("learning_among_rules", "rotation", 3, ROTATED, "Freund & Schapire 1997 (Hedge)",
+      "the same eight rules, each weighing exp(4 x its last year's return); the three funds with the most weight, monthly", warm=560)
+def _(p, t):
+    r, total = p.c[ROTATED].pct_change(fill_method=None).fillna(0.0), 0.0
+    for name in ROTATORS:
+        s = _shares(p, name)
+        total = total + s.mul(np.exp(4 * (s.shift(2) * r).sum(axis=1).rolling(252).sum()), axis=0)
+    return monthly(p, pick(total.where(total > 0), 3))
+
+
+# --- what hedgers and speculators hold (cot.py) ---------------------------------------------------------------------------
+def _cot(p, tickers, who, fn):
+    at = {fund: m for m, fund in cot.MARKETS.values()}
+    return pd.DataFrame({t: p.known(f"COT_{at[t]}_{who}", fn) for t in tickers})
+
+
+@rule("hedgers_at_an_extreme", "macro", 3, ["SPY", "QQQ", "GLD", "SLV", "USO", "UNG", "TLT", "IEF", "FXE", "FXY", "UUP"], "Briese 2008; Williams 2005",
+      "futures hedgers' net position in the top tenth of its three-year range, held until it is back at the middle")
+def _(p, t):
+    x = _cot(p, t, "COMM", lambda s: (s - s.rolling(156).min()) / (s.rolling(156).max() - s.rolling(156).min()))
+    return ranked(between(x >= 0.9, x < 0.5), x)
+
+
+@rule("hedging_pressure", "macro", 3, ["GLD", "SLV", "USO", "UNG", "CORN", "CPER"], "De Roon, Nijman & Veld 2000; Basu & Miffre 2013",
+      "the commodities speculators were most net long in over a year: hedgers pay them to carry the risk; monthly")
+def _(p, t):
+    x = _cot(p, t, "SPEC", lambda s: s.rolling(52).mean())
+    return monthly(p, pick(x.where(x > 0), 3))
 
 
 # --- one engine for tests, paper and slots --------------------------------------------------------------------------------

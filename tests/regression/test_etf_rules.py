@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 import contenders
+import cot
 import etf_rules as er
 import holdout
 import league
@@ -64,6 +65,7 @@ def market(conn, seed=1):
     while d <= end:
         conn.execute("INSERT INTO rates VALUES ('ICSA', ?, ?)", (d.isoformat(), float(300 + rng.normal(0, 20))))
         conn.execute("INSERT INTO rates VALUES ('WALCL', ?, ?)", (d.isoformat(), float(4000 + rng.normal(0, 200))))
+        conn.executemany("INSERT INTO rates VALUES (?,?,?)", [(x, d.isoformat(), float(rng.normal(0.05, 0.1))) for x in cot.SERIES])
         d += dt.timedelta(days=7)
 
 

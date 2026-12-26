@@ -101,7 +101,7 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 | `how_it_earns.py [--run \| --write]` | How each contender makes its money: win rate, size of wins and losses, time held, how trades end, years, kind of market, what each condition adds |
 | `catalogue.py [--check \| --write]` | Every known kind of trading strategy, what covers it here and what is still to be built |
 | `combine.py --run \| --report` | New strategies made from the parts of old ones and random ideas |
-| `etf_rules.py --run \| --report` | 91 published rules on exchange-traded funds |
+| `etf_rules.py --run \| --report` | 101 published rules on exchange-traded funds |
 | `market_breadth.py --build [--all]` | stocks rising, falling, at new highs and lows each day; nightly, read by five of those rules |
 | `industry_cols.py --build [--all]` | each industry's return, breadth of its large stocks and the gap between cheap and dear stocks; nightly |
 | `event_cols.py --load \| --daily --days N` | 13D filings and spin-off registrations from EDGAR, and split days; nightly |

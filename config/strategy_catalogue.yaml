@@ -42,7 +42,7 @@ Trend following:
   Trailing stop as the only exit (chandelier): fx:pat_ind_chandelier_reentry
   Kalman filter trend: kf:kf_trend
   Trend following on futures in every market (managed futures): "cannot: no futures; the ETF version is time-series momentum above"
-  Managed-futures funds held by trend (DBMF, KMLM, CTA): "todo: ETF rule once the funds have the years"
+  Managed-futures funds held by trend (DBMF, KMLM, CTA): etf:managed_futures_trend
   Linear-regression slope as trend: fx:clenow_slope
 
 Breakout:
@@ -199,7 +199,7 @@ Size, risk and liquidity:
   Low beta (betting against beta): kf:kf_low_volatility
   Lottery stocks, skewness, idiosyncratic risk: kf:kf_volatility
   Volatility-managed exposure: etf:volatility_managed
-  Risk parity, minimum variance, hierarchical risk parity: "todo: ETF rule holding stocks, bonds and gold by equal risk"
+  Risk parity, minimum variance, hierarchical risk parity: etf:risk_parity,minimum_variance
   Kelly sizing: "cannot: a slot is a fixed share of the account; the sizes are the owner's"
 
 Events:
@@ -246,7 +246,7 @@ Economy and markets between them:
   Currency and commodity carry: "cannot: no futures or currency pairs"
   Dollar, oil and copper as signals for stocks: etf:weak_dollar,oil_last_month,copper_gold
   Money supply, central-bank balance sheets: etf:fed_balance_sheet
-  Commitments of traders: "todo: the CFTC's weekly file, large speculators at an extreme"
+  Commitments of traders: etf:hedgers_at_an_extreme,hedging_pressure
   Put-call ratio, breadth, new highs and lows (McClellan, Zweig thrust): etf:breadth_thrust,mcclellan_oscillator,new_highs_lows,breadth_majority,breadth_washout
   Investor surveys (AAII, NAAIM): "needs: the survey history"
 
@@ -300,12 +300,12 @@ Machine-made:
   Many signals in one score: fx:multi_signal,five_part_score
   A language model choosing stocks: paper:claude_fund
   Deep learning on prices (LSTM, transformers): "todo: one small network on the same columns the trees read"
-  Reinforcement learning: "todo: an agent that chooses which contender to hold; needs years of daily contender returns first"
-  Self-adjusting averages of many rules (stacking): "todo: average the votes of all contenders of a family"
+  Reinforcement learning: etf:learning_among_rules
+  Self-adjusting averages of many rules (stacking): etf:vote_of_trend_rules,most_held_fund
 
 Money rules:
   Averaging down, martingale: "cannot: it removes the stop, which the owner requires"
-  Adding to winners (pyramiding): "todo: a second buy half an ATR up, inside the slot's size"
+  Adding to winners (pyramiding): etf:turtle_pyramid
   Dollar-cost averaging, value averaging: "cannot: a deposit plan, not a rule for when to buy and sell"
-  Rebalancing between two assets (Shannon's demon): "todo: ETF rule, half stocks and half cash or gold, evened each month"
+  Rebalancing between two assets (Shannon's demon): etf:shannons_demon
   Buying and holding: paper:baselines
