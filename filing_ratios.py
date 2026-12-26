@@ -40,11 +40,13 @@ TAGS = {k: CHAINS[k] for k in ("revenue", "op_income", "net_income", "gross_prof
 TAGS |= {"eps": ["EarningsPerShareDiluted", "EarningsPerShareBasic"],
          "dividends": ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends"],
          "buybacks": ["PaymentsForRepurchaseOfCommonStock"],
-         "st_debt": ["DebtCurrent", "LongTermDebtCurrent", "ShortTermBorrowings"]}
+         "st_debt": ["DebtCurrent", "LongTermDebtCurrent", "ShortTermBorrowings"],
+         "receivables": ["AccountsReceivableNetCurrent"], "property": ["PropertyPlantAndEquipmentNet"],
+         "sga": ["SellingGeneralAndAdministrativeExpense"], "cogs": CHAINS["cogs"], "depreciation": CHAINS["dep_amort"]}
 ALL_TAGS = sorted({t for v in TAGS.values() for t in v})
 
 GROWTH = ["rev_growth", "eps_growth", "ni_growth", "op_growth", "div_growth", "margin_change", "rev_accel", "eps_accel"]
-RATIOS = ["margin", "fcf_margin", "roic", "current"]
+RATIOS = ["margin", "fcf_margin", "roic", "current", "mscore"]
 DOLLARS = ["y_revenue", "y_op_income", "y_net_income", "y_fcf", "y_dividends", "y_buybacks", "net_debt", "ncav"]
 STORED = GROWTH + RATIOS + DOLLARS
 # Worked out on the panel from the dollars above and the market value.
@@ -57,7 +59,7 @@ WHAT = {"rev_growth": "revenue against the same period a year earlier", "eps_gro
         "margin_change": "operating margin less its value a year earlier", "rev_accel": "revenue growth less the last filing's",
         "eps_accel": "earnings growth less the last filing's", "margin": "trailing operating income / revenue",
         "fcf_margin": "trailing free cash flow / revenue", "roic": "trailing operating income / (equity + net debt)",
-        "current": "current assets / current liabilities", "ebit_ev": "trailing operating income / (market value + net debt)",
+        "current": "current assets / current liabilities", "mscore": "Beneish's earnings-manipulation score of the last 10-K, below -1.78 is clean", "ebit_ev": "trailing operating income / (market value + net debt)",
         "sales_yield": "trailing revenue / market value", "div_yield": "trailing dividends / market value",
         "payout_yield": "trailing dividends and buybacks / market value", "ncav_yield": "(current assets - all liabilities) / market value",
         "peg": "price/earnings over earnings growth in percent", "rule40": "revenue growth + free cash flow margin",
@@ -68,6 +70,10 @@ COLS = [PREFIX + c for c in GROWTH + RATIOS + list(PRICED)]
 def init(conn) -> None:
     conn.execute(f"CREATE TABLE IF NOT EXISTS filing_ratios (adsh TEXT PRIMARY KEY, cik INTEGER NOT NULL, period TEXT, "
                  f"{', '.join(c + ' REAL' for c in STORED)}) WITHOUT ROWID")
+    have = {r[1] for r in conn.execute("PRAGMA table_info(filing_ratios)")}
+    for c in STORED:                              # a ratio added later
+        if c not in have:
+            conn.execute(f"ALTER TABLE filing_ratios ADD COLUMN {c} REAL")
     conn.commit()
 
 
@@ -114,6 +120,31 @@ def grew(now, was):
 
 def over(a, b):
     return a / b if a is not None and b is not None and b > 0 else None
+
+
+def mscore(facts: dict, end: int):
+    """Beneish (1999): eight changes between this 10-K's year and the last one, all in the same filing. Receivables, gross margin, sales
+    and accruals must be there; he sets the four side ratios to 1, no change, where a company does not report them."""
+    flow = lambda k: pair(facts, k, 4, end)                                                 # noqa: E731
+    stock = lambda k: pair(facts, k, 0, end)                                                # noqa: E731
+    ratio = lambda a, b: a / b if a is not None and b is not None and b > 0 else None       # noqa: E731
+    sales, rec, assets, cost, gross = flow("revenue"), stock("receivables"), stock("assets"), flow("cogs"), flow("gross_profit")
+    profit, cash = flow("net_income")[0], flow("ocf")[0]
+    if None in (*sales, *rec, *assets, profit, cash) or min(*sales, *assets, rec[1]) <= 0:
+        return None
+    margin = [g if g is not None else s - c if c is not None else None for g, s, c in zip(gross, sales, cost)]
+    if None in margin or min(margin) <= 0:
+        return None
+    cur, prop, dep, sga, liab, debt = (f(k) for f, k in ((stock, "assets_cur"), (stock, "property"), (flow, "depreciation"), (flow, "sga"),
+                                                         (stock, "liab_cur"), (stock, "lt_debt")))
+    side = lambda f: [f(i) for i in (0, 1)]                                                 # noqa: E731
+    change = lambda v: v[0] / v[1] if None not in v and v[1] > 0 else 1.0                    # noqa: E731
+    soft = side(lambda i: 1 - (cur[i] + prop[i]) / assets[i] if None not in (cur[i], prop[i]) else None)
+    wear = side(lambda i: ratio(dep[i], dep[i] + prop[i]) if None not in (dep[i], prop[i]) else None)
+    owed = side(lambda i: (liab[i] + debt[i]) / assets[i] if None not in (liab[i], debt[i]) else None)
+    return (-4.84 + 0.920 * (rec[0] / sales[0]) / (rec[1] / sales[1]) + 0.528 * (margin[1] / sales[1]) / (margin[0] / sales[0])
+            + 0.404 * change(soft) + 0.892 * sales[0] / sales[1] + 0.115 * change(wear[::-1])
+            - 0.172 * change(side(lambda i: ratio(sga[i], sales[i]))) + 4.679 * (profit - cash) / assets[0] - 0.327 * change(owed))
 
 
 def ratios(facts: dict, form: str, period: str, years: dict) -> dict:
@@ -165,6 +196,10 @@ def ratios(facts: dict, form: str, period: str, years: dict) -> dict:
         out["net_debt"] = sum(debts) - cash
         out["roic"] = over(out["y_op_income"], equity + out["net_debt"] if equity is not None else None)
     out["current"] = over(cur, balance("liab_cur"))
+    if annual:                                    # a 10-Q compares with the last year end, not with a year ago: the 10-K's score stands
+        years["mscore"] = (mscore(facts, end), end)
+    said, day = years.get("mscore", (None, 0))
+    out["mscore"] = said if end - day <= 300 else None
     out["ncav"] = cur - liab if cur is not None and liab is not None else None
     return {k: v if v is None or np.isfinite(v) else None for k, v in out.items()}
 

@@ -409,6 +409,9 @@ def _filings():
     add("graham_defensive", "Graham's defensive investor: strong balance sheet, growing earnings, a dividend, a modest price (Graham 1949).",
         lambda p: and_(gt(c("fil_current"), k(p["current"])), gt(c("fil_eps_growth"), k(0)), gt(c("fil_div_yield"), k(0)),
                        gt(c("earnings_yield"), k(1 / 15)), gt(c("book_to_market"), k(1 / 1.5))), {"current": [1.5, 2.0], **long_hold})
+    add("low_manipulation", "Beneish's M-score: earnings built on receivables and accruals come back; the companies least like past manipulators "
+        "do better (Beneish 1999; Beneish, Lee and Nichols 2013).",
+        lambda p: and_(lt(rank("fil_mscore"), k(p["q"])), gt(c("earnings_yield"), k(0))), {"q": [0.1, 0.2], **long_hold})
     top("revenue_growth", "Accelerating sales: growth that is faster than in the last report.", "fil_rev_growth", also=gt(c("fil_rev_accel"), k(0)),
         league="momentum")
     add("eps_growth", "Accelerating earnings per share: investors expect growth to fade sooner than it does.",
@@ -435,7 +438,8 @@ def _filings():
 
 
 def _anomalies():
-    # Stage AQ11: published anomalies on prices alone that rank stocks (the numbers are helpers in pattern_rules.py).
+    # Stage AQ11: published anomalies the catalogue still listed as not built. Their numbers are helpers in pattern_rules.py, and
+    # columns about the industry (industry_cols.py) and special events (event_cols.py).
     c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
     rank = lambda name: sf.rank(c(name))                                                    # noqa: E731
     PX = ("features", "prices")
@@ -450,6 +454,29 @@ def _anomalies():
         "(Da, Gurun and Warachka 2014).",
         lambda p: and_(gt(rank("pat_ret12_1"), k(p["q"])), lt(rank("pat_steps"), k(0.2))),
         {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]}, lt(rank("pat_ret12_1"), k(0.5)))
+    IND, EVT = ("features", "prices", "industry_daily"), ("features", "prices", "edgar_forms")
+    calm = {"op": "or", "args": [gt(c("ind_mkt24"), k(0)), lt(c("ind_mktvol"), k(0.2))]}
+    add("momentum_crash_switch", "momentum", "Momentum crashes come when a wild market turns up after a long fall; the rule stands aside then "
+        "(Daniel and Moskowitz 2016).",
+        lambda p: and_(gt(rank("pat_ret12_1"), k(p["q"])), calm), {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]},
+        lt(rank("pat_ret12_1"), k(0.5)), IND)
+    add("industry_momentum", "momentum", "News reaches an industry's stocks one after the other, so strong industries stay strong "
+        "(Moskowitz and Grinblatt 1999).",
+        lambda p: gt(rank("ind_mom6"), k(p["q"])), {"q": [0.85, 0.95], "hold": [20, 60], "stop": [3.0, 5.0]}, lt(rank("ind_mom6"), k(0.5)), IND)
+    add("industry_lead_lag", "tactical", "Large stocks move first; the small ones of the same industry follow within days (Lo and MacKinlay 1990; Hou 2007).",
+        lambda p: and_(gt(rank("ind_big5"), k(p["q"])), lt(c("dollar_volume_20"), c("ind_dvmed")), lt(c("pat_ret5"), c("ind_big5"))),
+        {"q": [0.8, 0.9], "hold": [5, 10], "stop": [3.0]}, None, IND)
+    add("value_spread_timing", "fundamental", "Cheap stocks pay most after the gap between cheap and dear has become unusually wide (Asness et al. 2000).",
+        lambda p: and_(gt(rank("book_to_market"), k(p["q"])), gt(c("ind_value_gap"), k(0))), {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]},
+        None, ("features", "daily_fundamentals", "industry_daily"))
+    add("split_drift", "tactical", "A company splits its shares when it expects the higher price to last; buyers take months to believe it "
+        "(Ikenberry, Rankine and Stice 1996).",
+        lambda p: lt(c("evt_split"), k(p["d"])), {"d": [6], "hold": [20, 60], "stop": [3.0, 5.0]}, None, ("features", "splits"))
+    add("activist_stake", "tactical", "An investor who reports over 5% and means to press for change tends to get some (Brav, Jiang, Partnoy and Thomas 2008).",
+        lambda p: lt(c("evt_13d"), k(p["d"])), {"d": [4], "hold": [20, 60], "stop": [3.0, 5.0]}, None, EVT)
+    add("spin_off", "momentum", "Parents' holders sell a spin-off unread, and its own managers then have a reason to do well "
+        "(Cusatis, Miles and Woolridge 1993; Greenblatt 1997). Bought once it has 200 days of prices.",
+        lambda p: and_(lt(c("evt_spin"), k(p["d"])), gt(c("close"), c("sma_50"))), {"d": [730, 1100], "hold": [60], "stop": [3.0, 5.0]}, None, EVT)
     add("overnight_winners", "tactical", "The buyers who trade at the open come back: stocks that gained overnight for a month keep doing so "
         "(Lou, Polk and Skouras 2019).",
         lambda p: gt(rank("pat_overnight21"), k(p["q"])), {"q": [0.9, 0.95], "hold": [10, 20], "stop": [3.0]})

@@ -64,8 +64,8 @@ FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A"}
 # because XBRL lets companies choose among synonyms — revenue alone is reported
 # under at least four different tags depending on company and era.
 WANTED = {
-    # balance sheet
-    "Assets", "AssetsCurrent", "Liabilities", "LiabilitiesCurrent",
+    # balance sheet (receivables and property since 2026-12-26, for Beneish's M-score)
+    "AccountsReceivableNetCurrent", "PropertyPlantAndEquipmentNet", "Assets", "AssetsCurrent", "Liabilities", "LiabilitiesCurrent",
     "StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     "LongTermDebtNoncurrent", "LongTermDebt", "CashAndCashEquivalentsAtCarryingValue",
     "RetainedEarningsAccumulatedDeficit", "InventoryNet",
@@ -343,6 +343,28 @@ def load(conn, limit: int | None = None, files: list | None = None) -> None:
     log.info("Load complete")
 
 
+def add_tags(conn, tags, files: list | None = None) -> int:
+    """Read facts of newly WANTED tags out of the archives on disk, for filings already stored. Resumable: a rerun writes the same rows."""
+    known, n = {r[0] for r in conn.execute("SELECT adsh FROM sec_filings")}, 0
+    marks = [f"\t{t}\t".encode() for t in tags]
+    for path in sorted(files if files is not None else CACHE.glob("*.zip")):
+        keep = []
+        with zipfile.ZipFile(path) as z, z.open("num.txt") as f:
+            head = f.readline().decode("latin-1").rstrip("\r\n").split("\t")
+            for line in f:
+                if not any(m in line for m in marks):        # millions of lines: look before splitting
+                    continue
+                row = dict(zip(head, line.decode("latin-1").rstrip("\r\n").split("\t")))
+                if row["tag"] not in tags or row["adsh"] not in known or row.get("segments") or row.get("coreg") or not row.get("value"):
+                    continue
+                keep.append((row["adsh"], row["tag"], row["ddate"], int(row["qtrs"] or 0), float(row["value"])))
+        with conn:
+            conn.executemany("INSERT OR REPLACE INTO sec_facts (adsh,tag,ddate,qtrs,value) VALUES (?,?,?,?,?)", keep)
+        n += len(keep)
+        log.info(f"  {path.name}: {len(keep):,} facts")
+    return n
+
+
 def status(conn) -> None:
     init(conn)
     nf = conn.execute("SELECT COUNT(*) FROM sec_filings").fetchone()[0]
@@ -375,6 +397,7 @@ def main():
     ap.add_argument("--update", action="store_true",
                     help="daily: download any newly published quarter and parse only those "
                          "(owner 2026-09-29: filings after 30 June were never loaded)")
+    ap.add_argument("--add-tags", help="comma-separated tags newly in WANTED: read them from the archives already on disk")
     a = ap.parse_args()
     cfg = load_config()
     runtime.be_nice()
@@ -387,6 +410,11 @@ def main():
             load(conn, files=new)
         else:
             log.info("no new quarterly archive published")
+    if a.add_tags:
+        tags = set(a.add_tags.split(","))
+        if tags - WANTED:
+            raise SystemExit(f"not in WANTED: {sorted(tags - WANTED)}")
+        log.info(f"{add_tags(conn, tags):,} facts added")
     if a.fetch:
         fetch()
     if a.load:

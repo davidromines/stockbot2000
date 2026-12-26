@@ -242,6 +242,11 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, e
         if "market_cap" not in rows.columns:
             rows["market_cap"] = np.nan
         rows = filing_ratios.attach(conn, rows, filed, cik=dead_ciks())
+    for prefix, module in (("ind_", "industry_cols"), ("evt_", "event_cols")):
+        mine = [c for c in extras or () if c.startswith(prefix)]
+        if mine:
+            import importlib
+            rows = importlib.import_module(module).attach(conn, rows, mine, cik=dead_ciks())
     for c in FEATURE_COLS + ["close", "open"]:
         rows[c] = rows[c].astype("float32")
     return rows, exits

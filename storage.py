@@ -727,7 +727,7 @@ ATTACHED_COLS = ("alpha_252", "short_volume_ratio_20", "analog_p_up", "analog_me
                  "congress_buyers_90", "congress_sellers_90")
 PANEL_COLS = FUNDAMENTAL_PANEL_COLS + SUE_COLS + ATTACHED_COLS
 # Columns with a module of their own, worked out only when a rule names them (there are about 190).
-OWN = {"pat_": "patterns", "fil_": "filing_ratios"}
+OWN = {"pat_": "patterns", "fil_": "filing_ratios", "ind_": "industry_cols", "evt_": "event_cols"}
 
 
 def own_columns(names) -> list:

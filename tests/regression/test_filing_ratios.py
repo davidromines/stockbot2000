@@ -73,6 +73,43 @@ check("return on capital counts debt and leaves out cash", near(k["roic"], 200 /
 check("current ratio and net current asset value", near(k["current"], 2.0) and near(k["ncav"], 100))
 check("a dividend that is not reported is unknown, not zero", q["y_dividends"] is None and d["y_dividends"] is None)
 check("building again does nothing", fr.build(conn) == 0)
+
+# Beneish's score, worked by hand: receivables 10% then 15% of sales, gross margin 40% then 30%, soft assets 20% then 30%, sales up a quarter,
+# depreciation 10% then 8%, overhead unreported, debts 40% then 50% of assets, accruals 5% of assets.
+A, B = "20231231", "20221231"
+conn2 = sqlite3.connect(":memory:")
+conn2.execute("CREATE TABLE sec_filings (adsh TEXT PRIMARY KEY, cik INT, form TEXT, period TEXT, filed TEXT, ticker TEXT, first_tradeable TEXT)")
+conn2.execute("CREATE TABLE sec_facts (adsh TEXT, tag TEXT, ddate TEXT, qtrs INT, value REAL, PRIMARY KEY (adsh, tag, ddate, qtrs)) WITHOUT ROWID")
+FULL = [(REV, A, 4, 1000), (REV, B, 4, 800), ("AccountsReceivableNetCurrent", A, 0, 150), ("AccountsReceivableNetCurrent", B, 0, 80), ("CostOfRevenue", A, 4, 700),
+        ("CostOfRevenue", B, 4, 480), ("Assets", A, 0, 2000), ("Assets", B, 0, 1500), ("AssetsCurrent", A, 0, 480), ("AssetsCurrent", B, 0, 300),
+        ("PropertyPlantAndEquipmentNet", A, 0, 920), ("PropertyPlantAndEquipmentNet", B, 0, 900), ("Depreciation", A, 4, 80), ("Depreciation", B, 4, 100),
+        ("LiabilitiesCurrent", A, 0, 400), ("LiabilitiesCurrent", B, 0, 200), ("LongTermDebtNoncurrent", A, 0, 600), ("LongTermDebtNoncurrent", B, 0, 400),
+        (NI, A, 4, 160), (OCF, A, 4, 60)]
+conn2.executemany("INSERT INTO sec_facts VALUES (?,?,?,?,?)", [("m1", *f) for f in FULL] + [("m3", *f) for f in FULL if f[0] != "AccountsReceivableNetCurrent"]
+                  + [("m2", REV, "20240331", 1, 300)])
+conn2.executemany("INSERT INTO sec_filings VALUES (?,?,?,?,?,?,?)", [("m1", 1, "10-K", A, "20240220", "M", "2024-02-21"), ("m2", 1, "10-Q", "20240331", "20240501", "M", "2024-05-02"),
+                  ("m3", 2, "10-K", A, "20240220", "N", "2024-02-21")])
+fr.build(conn2)
+m = dict(conn2.execute("SELECT adsh, mscore FROM filing_ratios"))
+hand = -4.84 + 0.920 * 1.5 + 0.528 * (0.4 / 0.3) + 0.404 * (0.3 / 0.2) + 0.892 * 1.25 + 0.115 * (0.1 / 0.08) - 0.172 + 4.679 * 0.05 - 0.327 * (0.5 / 0.4)
+check("Beneish's score", near(m["m1"], hand), (m["m1"], hand))
+check("the 10-K's score stands in the next 10-Q", near(m["m2"], hand), m["m2"])
+check("no receivables: no score", m["m3"] is None, m["m3"])
+
+print("a tag added later")
+import tempfile  # noqa: E402
+import zipfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+import sec_fundamentals  # noqa: E402
+Z = Path(tempfile.mkdtemp()) / "2024q1.zip"
+with zipfile.ZipFile(Z, "w") as z:
+    z.writestr("num.txt", "adsh\ttag\tversion\tddate\tqtrs\tuom\tsegments\tcoreg\tvalue\tfootnote\n" + "".join(
+        "\t".join(r) + "\n" for r in (("m3", "AccountsReceivableNetCurrent", "us", A, "0", "USD", "", "", "150", ""), ("m3", "AccountsReceivableNetCurrent", "us", B, "0", "USD", "", "", "80", ""),
+                                      ("m3", "AccountsReceivableNetCurrent", "us", "20211231", "0", "USD", "Seg=A;", "", "7", ""), ("zz", "AccountsReceivableNetCurrent", "us", A, "0", "USD", "", "", "9", ""),
+                                      ("m3", "Goodwill", "us", A, "0", "USD", "", "", "5", ""), ("m3", "AccountsReceivableNetCurrent", "us", "20201231", "0", "USD", "", "", "", ""))))
+check("only that tag, of filings we hold, for the whole company", sec_fundamentals.add_tags(conn2, {"AccountsReceivableNetCurrent"}, [Z]) == 2)
+fr.build(conn2, since="2024-01-01")
+check("and the score follows", near(dict(conn2.execute("SELECT adsh, mscore FROM filing_ratios"))["m3"], hand))
 conn.execute("UPDATE sec_facts SET value=440 WHERE adsh='q1' AND tag=? AND ddate='20240331'", (REV,))
 check("--since works a filing out again after its facts were corrected",
       fr.build(conn, "2024-05-01") == 4 and near(conn.execute("SELECT rev_growth FROM filing_ratios WHERE adsh='q1'").fetchone()[0], 1.0))

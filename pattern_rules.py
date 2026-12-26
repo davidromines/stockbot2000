@@ -1264,6 +1264,11 @@ def _(b):
     return s(b.c, 21) / s(b.c, 252) - 1
 
 
+@helper("ret5", 20, flag=False)
+def _(b):
+    return b.c / s(b.c, 5) - 1
+
+
 @helper("steps", 280, flag=False)
 def _(b):
     """Share of falling days less share of rising days over the same eleven months: low = a rise in many small steps."""
