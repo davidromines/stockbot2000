@@ -1,5 +1,8 @@
 # Addendum D — Live Growth & Continuous Improvement
 
+> **Newer rule, 2026-12-26:** where this differs from `docs/ADDENDUM_I_OWNER_DIRECTIVE.md`, that one wins: no slot stays in cash, any strategy that made
+> money may trade, and nothing is compared with an index.
+
 **Entered 2026-09-25 by the owner** ("add the following items to the roadmap.
 do not change them just add them in and integrate them faithfully").
 

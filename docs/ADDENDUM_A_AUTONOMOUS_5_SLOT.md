@@ -1,5 +1,8 @@
 # Addendum A — Autonomous 5-Slot Profitability & Trading System
 
+> **Newer rule, 2026-12-26:** where this differs from `docs/ADDENDUM_I_OWNER_DIRECTIVE.md`, that one wins: no slot stays in cash, any strategy that made
+> money may trade, and nothing is compared with an index.
+
 Supplied by the user on 2026-09-24 and reproduced verbatim below. It defines
 the end product and overrides any ambiguity about it elsewhere in the plan.
 Integration against the existing system — which existing rules it supersedes,

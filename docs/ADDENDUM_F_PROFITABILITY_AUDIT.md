@@ -1,5 +1,8 @@
 # Addendum F — Independent Profitability Audit and Edge Discovery Improvement
 
+> **Newer rule, 2026-12-26:** where this differs from `docs/ADDENDUM_I_OWNER_DIRECTIVE.md`, that one wins: no slot stays in cash, any strategy that made
+> money may trade, and nothing is compared with an index.
+
 > **Context.** Received from the owner 2026-10-13, in direct response to the reviewer
 > dossier published 2026-10-12 (`claude.ai/artifact/3YFiMwNxvpXk3ycNVi2PKt`), which
 > reported seven forward-trading families clearing t > 2 for the first time

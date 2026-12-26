@@ -1,5 +1,8 @@
 # Addendum B — Final Build Directive
 
+> **Newer rule, 2026-12-26:** where this differs from `docs/ADDENDUM_I_OWNER_DIRECTIVE.md`, that one wins: no slot stays in cash, any strategy that made
+> money may trade, and nothing is compared with an index.
+
 Supplied by the user on 2026-09-24 and reproduced verbatim below. It resolves
 the open decisions in Phase 13 and Addendum A and authorizes construction.
 Stage status is tracked in `ROADMAP_INTEGRATION.md`, Stages H and I.

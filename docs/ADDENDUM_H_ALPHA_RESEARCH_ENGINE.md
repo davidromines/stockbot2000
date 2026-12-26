@@ -1,5 +1,8 @@
 # Addendum H — Alpha Research and Validation Engine
 
+> **Newer rule, 2026-12-26:** where this differs from `docs/ADDENDUM_I_OWNER_DIRECTIVE.md`, that one wins: no slot stays in cash, any strategy that made
+> money may trade, and nothing is compared with an index.
+
 **Source:** the independent reviewer, via the owner, 2026-10-19, responding to the 2026-10-19 review dossier
 (https://claude.ai/artifact/3YFiMwNxvpXk3ycNVi2PKt, source `docs/artifacts/review_report.html`).
 **Status:** entered 2026-10-19, **PLAN ONLY, nothing built, nothing changed live** (owner: "Do not action yet. Just add to

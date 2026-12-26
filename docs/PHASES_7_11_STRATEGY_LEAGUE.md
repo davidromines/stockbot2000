@@ -1,6 +1,9 @@
 # STOCKBOT2000 — PHASES 7–11
 # Continuous Strategy Laboratory, Strategy League & Fundamental Value
 
+> **Newer rule, 2026-12-26:** where this differs from `docs/ADDENDUM_I_OWNER_DIRECTIVE.md`, that one wins: no slot stays in cash, any strategy that made
+> money may trade, and nothing is compared with an index.
+
 > **STATUS: ROADMAP ONLY — NOT IMPLEMENTED.** Added 2026-09-22 at the user's
 > direction. **This is the new direction of the project and a full revamp of its
 > planning.** All existing systems integrate into it. No code has been written,
