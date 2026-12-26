@@ -195,6 +195,8 @@ run "[4a6/10] Big-run scores" bounded $PY run_model.py --score
 run "[4a6b/10] Neural network scores" bounded $PY deep_model.py --score
 # Stage AQ11: what the famous investors on the list hold, from their newest 13F filings.
 run "[4a7/10] Famous investors (13F)" $PY guru_cols.py --daily --days 7
+# The same for every large investor, from the SEC's quarterly data set; it downloads one only when the next is due (4 times a year).
+run "[4a7b/10] Large investors (13F data sets)" bounded $PY inst_cols.py --daily
 # How much the newest annual reports changed their wording.
 run "[4a8/10] Annual report wording" $PY wording_cols.py --daily --days 7
 run "[4b/10] Capital books" $PY books.py

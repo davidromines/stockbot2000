@@ -48,6 +48,7 @@ QUARTERS, LEAST, BEST = 12, 8, 50         # a record: the last 12 quarters, at l
 NAMES, BOOK = (5, 100), 1e8               # the best have 5 to 100 holdings and a book of $100M: stock pickers, not index funds
 SEEN = 3                                  # managers who must hold a stock before its price judges the units of a filing
 SAME = 5                                  # managers who must hold a stock in both quarters before their share counts show a split
+JUMP = 10                                 # a larger change of breadth is a new CUSIP or a new listing, not a change of mind
 ENDS = ("03-31", "06-30", "09-30", "12-31")
 
 
@@ -182,19 +183,32 @@ def load(conn, folder: Path = DIR, get=_get, newest: int | None = None) -> int:
     return len(todo)
 
 
+def listed(conn) -> dict:
+    """{cik: {name words: [first, last report]}} of the common stocks in `symbols`, whose names carry the kind of share after them."""
+    out = {}
+    for name, cik, a, b in conn.execute("SELECT s.name, f.cik, MIN(f.first_tradeable), MAX(f.first_tradeable) FROM symbols s JOIN sec_filings f "
+                                        "USING (ticker) WHERE s.security_type='common_stock' AND f.first_tradeable IS NOT NULL GROUP BY 1, 2"):
+        w = guru_cols.words(re.split(r" - | Common S| Ordinary S| American Dep| Class [A-Z]\b", name or "")[0])
+        if w:
+            out.setdefault(cik, {})[w] = [a[:10], b[:10]]
+    return out
+
+
 def name_issuers(conn, folder="data/edgar") -> tuple:
-    """Fill inst_issuers.cik: from the CUSIPs guru_cols has named, then by name among the companies that filed annual reports."""
+    """Fill inst_issuers.cik: from the CUSIPs guru_cols has named, then by name among the companies that filed annual reports, then among
+    the listed ones (two companies of one name, and new listings without an annual report)."""
     guru_cols.init(conn)
     conn.execute("UPDATE inst_issuers SET cik=(SELECT MAX(cik) FROM cusips WHERE substr(cusip, 1, 6)=issuer) WHERE cik IS NULL")
-    exact, by_letter = {}, {}
-    for cik, names in guru_cols.companies(folder).items():
-        for w, span in names.items():
-            exact.setdefault(w, []).append((cik, span))
-            by_letter.setdefault(w[0][0] if w else "", []).append((w, cik, span))
-    rows = [(guru_cols.match(n, a, b, exact, by_letter), i) for i, n, a, b in
-            conn.execute("SELECT issuer, name, first, last FROM inst_issuers WHERE cik IS NULL").fetchall()]
-    conn.executemany("UPDATE inst_issuers SET cik=? WHERE issuer=?", [r for r in rows if r[0]])
-    conn.commit()
+    for source in (guru_cols.companies(folder), listed(conn)):
+        exact, by_letter = {}, {}
+        for cik, names in source.items():
+            for w, span in names.items():
+                exact.setdefault(w, []).append((cik, span))
+                by_letter.setdefault(w[0][0] if w else "", []).append((w, cik, span))
+        rows = [(guru_cols.match(n, a, b, exact, by_letter), i) for i, n, a, b in
+                conn.execute("SELECT issuer, name, first, last FROM inst_issuers WHERE cik IS NULL").fetchall()]
+        conn.executemany("UPDATE inst_issuers SET cik=? WHERE issuer=?", [r for r in rows if r[0]])
+        conn.commit()
     return tuple(conn.execute("SELECT COUNT(cik), COUNT(*) FROM inst_issuers").fetchone())
 
 
@@ -245,6 +259,7 @@ def stocks(before: pd.DataFrame | None, now: pd.DataFrame, rec: pd.DataFrame | N
         k1 = h[h["manager"].isin(follows)].groupby("cik").size()
         every = k0.index.union(k1.index)
         out["breadth"] = (100.0 * (k1.reindex(every, fill_value=0) - k0.reindex(every, fill_value=0)) / max(len(follows), 1)).reindex(out.index)
+        out.loc[out["breadth"].abs() > JUMP, "breadth"] = np.nan
     best = []
     if rec is not None and len(rec):
         g = now.groupby("manager").agg(names=("issuer", "nunique"), book=("value", "sum"))
@@ -263,13 +278,18 @@ def stocks(before: pd.DataFrame | None, now: pd.DataFrame, rec: pd.DataFrame | N
     return out, best
 
 
-def build(conn, folder: Path = DIR) -> int:
+def build(conn, folder: Path = DIR, least: int = 1000) -> int:
     """Records and stock columns of every quarter on file, oldest first. Returns the quarters written."""
     init(conn)
     cik = dict(conn.execute("SELECT issuer, cik FROM inst_issuers WHERE cik IS NOT NULL"))
     past, before, last, n = pd.DataFrame(), None, None, 0
     for path in sorted(folder.glob("????-??-??.parquet")):
         period, now = path.stem, pd.read_parquet(path)
+        if now["manager"].nunique() < least:                                       # the first file holds a few late filings only
+            conn.execute("DELETE FROM inst_stocks WHERE period=?", (period,))
+            conn.execute("DELETE FROM inst_records WHERE period=?", (period,))
+            conn.commit()
+            continue
         gap = last is not None and (pd.Timestamp(period) - pd.Timestamp(last)).days > 100
         if before is not None and not gap:
             past = past.join(book_returns(before, moves(before, now)).rename(period), how="outer")

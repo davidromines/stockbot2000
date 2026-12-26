@@ -71,6 +71,28 @@ past.loc[4, :7] = np.nan
 rec = ic.records(past)
 check("the best record is found, a short one is not judged", rec["record"].idxmax() == 3 and 4 not in rec.index and rec["quarters"].max() == 12, rec.to_string())
 
+# --- a change of breadth
+own = lambda who: pd.DataFrame({"manager": list(who), "issuer": "x", "line": "10", "weight": .5, "value": 1.0})  # noqa: E731
+rest = lambda n: pd.DataFrame({"manager": range(n), "issuer": "r", "line": "10", "weight": .5, "value": 1.0})  # noqa: E731
+step = lambda n: ic.stocks(pd.concat([own(range(20)), rest(100)]), pd.concat([own(range(n)), rest(100)]), None, {"x": 1, "r": 2})[0].loc[1, "breadth"]  # noqa: E731
+check("five more holders in a hundred are five points", step(25) == 5, step(25))
+check("everybody arriving at once is a new number for the share, not a change of mind", np.isnan(step(60)), step(60))
+
+# --- names
+nm = sqlite3.connect(":memory:")
+ic.init(nm)
+nm.execute("CREATE TABLE sec_filings (ticker TEXT, cik INTEGER, first_tradeable TEXT)")
+nm.execute("CREATE TABLE symbols (ticker TEXT, name TEXT, security_type TEXT)")
+nm.executemany("INSERT INTO symbols VALUES (?,?,?)", [("NEWX", "Newport Rockets Corp. - Class A Common Stock", "common_stock"),
+                                                      ("NEWW", "Zeta Mines Inc. - Warrant", "warrant")])
+nm.executemany("INSERT INTO sec_filings VALUES (?,?,?)", [("NEWX", 77, "2016-02-01"), ("NEWW", 78, "2016-02-01")])
+nm.executemany("INSERT INTO inst_issuers VALUES (?,?,?,?,NULL)", [("000001", "NEWPORT ROCKETS CORP", "2016-03-31", "2016-06-30"),
+                                                                   ("000002", "ZETA MINES INC", "2016-03-31", "2016-06-30")])
+with tempfile.TemporaryDirectory() as t:
+    ic.name_issuers(nm, t)
+check("a new listing is named from the list of stocks, a warrant is not", dict(nm.execute("SELECT issuer, cik FROM inst_issuers")) == {"000001": 77, "000002": None},
+      nm.execute("SELECT * FROM inst_issuers").fetchall())
+
 # --- the whole way, with one good manager
 with tempfile.TemporaryDirectory() as t:
     t = Path(t)
@@ -90,7 +112,7 @@ with tempfile.TemporaryDirectory() as t:
         g.to_parquet(t / f"{d.date()}.parquet")
     conn.executemany("INSERT INTO inst_issuers VALUES (?,?,?,?,?)", [(f"{s:06d}", "N", "2013-06-30", "2016-03-31", 100 + s) for s in range(12)])
     keep, ic.BEST = ic.BEST, 1
-    n = ic.build(conn, t)
+    n = ic.build(conn, t, least=1)
     first = conn.execute("SELECT MIN(period), COUNT(DISTINCT period) FROM inst_records").fetchone()
     best = conn.execute("SELECT manager, COUNT(*) FROM inst_records WHERE best=1 GROUP BY 1").fetchall()
     check("records start after eight quarters that ended", n == 12 and first == (str(ends[8].date()), 4), (n, first))
@@ -102,10 +124,16 @@ with tempfile.TemporaryDirectory() as t:
     b1 = conn.execute("SELECT SUM(breadth) FROM inst_stocks WHERE period=?", (str(ends[0].date()),)).fetchone()[0]
     check("no change known for the first quarter", b1 is None, b1)
     again = conn.execute("SELECT COUNT(*) FROM inst_stocks").fetchone()
-    ic.build(conn, t)
+    ic.build(conn, t, least=1)
     check("a second run changes nothing", conn.execute("SELECT COUNT(*) FROM inst_stocks").fetchone() == again)
     ic.BEST = keep
     check("the next data set is asked for when it is due", not ic.due(conn, pd.Timestamp("2016-08-20").date()) and ic.due(conn, pd.Timestamp("2016-08-31").date()))
+
+    ic.build(conn, t, least=9)
+    check("a quarter with few managers is left out, and what it wrote before", conn.execute("SELECT COUNT(*) FROM inst_stocks").fetchone()[0] == 0)
+    ic.BEST = 1
+    ic.build(conn, t, least=1)
+    ic.BEST = keep
 
     # --- on a panel: known 65 days after the quarter, for 110 days
     conn.execute("CREATE TABLE sec_filings (ticker TEXT, cik INTEGER, first_tradeable TEXT)")
