@@ -74,7 +74,7 @@ def side(entry: np.ndarray, last: np.ndarray) -> np.ndarray:
 def panel(conn, cfg, start: str, end: str) -> pd.DataFrame:
     df = storage.load_training_frame(conn, FEATURE_COLS, types=cfg["universe"]["tradeable_types"], start_date=start, end_date=end,
                                      min_price=cfg["risk"].get("min_price"), min_dollar_volume=cfg["risk"].get("min_dollar_volume"))
-    return df if df.empty else storage.attach_fundamentals(conn, df, cols=tuple(PANEL), extras=set(OWN))
+    return df if df.empty else storage.attach_fundamentals(conn, df, cols=tuple(PANEL), extras=set(NEEDS))
 
 
 def ends(conn, df: pd.DataFrame, hi: str) -> np.ndarray:
