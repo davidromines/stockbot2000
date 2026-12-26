@@ -55,6 +55,10 @@ check("a failure leaves the rest of that company for later", w.load(C, found, ge
 asked.clear()
 asked.append("a12")
 check("resumed: reads the one before again, and nothing it has", w.load(C, found, get) == 2 and asked[1:] == ["a12", "a11", "a14"], asked)
+asked[:] = ["a12"]
+D = sqlite3.connect(":memory:")
+check("several threads store the same, the dead companies last", w.load(D, found, get, last={int(found[0][0])}, threads=4) == 5
+      and D.execute("SELECT * FROM filing_wording").fetchall() == C.execute("SELECT * FROM filing_wording").fetchall())
 asked.clear()
 check("nothing left", w.load(C, found, get) == 0 and not asked)
 r = dict((x[0], x[1:]) for x in C.execute("SELECT path, same, words FROM filing_wording"))

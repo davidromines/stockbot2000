@@ -12,7 +12,7 @@ Cohen, Malloy and Nguyen (2020, "Lazy Prices"): companies that change the wordin
 We only buy, so the rules look for the ones that repeat it. A report counts from the day AFTER its filing date, for KEEP days.
 Only the counts are stored, never the text. Exhibits are not read, so a report that points to its annual report by exhibit is short.
 
-    ./venv/bin/python wording_cols.py --load              # every 10-K of our companies, dead ones too; resumable, hours
+    ./venv/bin/python wording_cols.py --load              # every 10-K of our companies, the dead ones last; resumable, hours
     ./venv/bin/python wording_cols.py --daily --days 7    # nightly
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
@@ -22,6 +22,7 @@ import html
 import logging
 import re
 import sys
+import threading
 import time
 from collections import Counter
 from math import sqrt
@@ -36,6 +37,7 @@ log = logging.getLogger("wording_cols")
 PREFIX = "txt_"
 COLS = ["txt_same", "txt_overlap", "txt_risk_same", "txt_words", "txt_growth", "txt_since"]
 KEEP, FROM, REST = 400, "2003-01-01", 0.15       # days a report stands; the first filings read; seconds between requests
+THREADS = 6                                         # reports read at the same time while loading
 YEAR = (250, 500)                                # days between two reports that are a year apart
 
 
@@ -91,20 +93,21 @@ def compare(new: tuple, old: tuple | None) -> tuple:
     return n, cosine(new[0], old[0]), both, float(np.log(n / sum(old[0].values()))), risk, None if far else cosine(new[1], old[1])
 
 
-_SESSION = None
+_OWN, _TURN, _NEXT = threading.local(), threading.Lock(), [0.0]
 
 
 def fetch(path: str) -> str:
     """The submission up to the end of its first document: the exhibits after it are most of the file."""
-    global _SESSION
     import edgar_registry
     import requests
-    if _SESSION is None:
-        _SESSION = requests.Session()
-        _SESSION.headers.update({"User-Agent": edgar_registry.UA, "Accept-Encoding": "gzip, deflate"})
-    time.sleep(REST)
+    if not hasattr(_OWN, "session"):
+        _OWN.session = requests.Session()
+        _OWN.session.headers.update({"User-Agent": edgar_registry.UA, "Accept-Encoding": "gzip, deflate"})
+    with _TURN:                                                     # one request every REST seconds, however many threads ask
+        time.sleep(max(0.0, _NEXT[0] - time.monotonic()))
+        _NEXT[0] = time.monotonic() + REST
     got = b""
-    with _SESSION.get("https://www.sec.gov/Archives/" + path, stream=True, timeout=60) as r:
+    with _OWN.session.get("https://www.sec.gov/Archives/" + path, stream=True, timeout=60) as r:
         r.raise_for_status()
         for part in r.iter_content(1 << 17):
             at = max(0, len(got) - 20)
@@ -127,9 +130,13 @@ def listed(text: str, ciks) -> list:
     return out
 
 
+def listed_now(conn) -> set:
+    return {r[0] for r in conn.execute("SELECT DISTINCT cik FROM sec_filings WHERE ticker IS NOT NULL")}
+
+
 def ours(conn) -> set:
     import survivorship_backtest as sbt
-    out = {r[0] for r in conn.execute("SELECT DISTINCT cik FROM sec_filings WHERE ticker IS NOT NULL")}
+    out = listed_now(conn)
     try:
         out |= set(sbt.dead_ciks().values())
     except OSError:
@@ -137,8 +144,32 @@ def ours(conn) -> set:
     return out
 
 
-def load(conn, entries, get=None, stop=None) -> int:
-    """Read the reports not read yet, a company at a time and oldest first. Returns how many."""
+def company(todo, have: set, get) -> list:
+    """The rows of one company's reports; `todo` holds its (day, path), `have` the ones already stored."""
+    rows, past = [], []                                             # past: [day, path, words] of the reports before, words read when needed
+    for d, path in sorted(set(todo) | have):
+        day = dt.date.fromisoformat(d)
+        if (d, path) in have:
+            past.append([day, path, None])
+            continue
+        try:
+            new, old = measure(get(path)), None
+            for p in reversed(past):
+                if YEAR[0] <= (day - p[0]).days <= YEAR[1]:
+                    p[2] = p[2] or measure(get(p[1]))
+                    old = p[2]
+                    break
+        except OSError as e:
+            log.info(f"{path}: {type(e).__name__}")
+            break                                                   # the rest of this company waits for the next run
+        past = past[-3:] + [[day, path, new]]
+        rows.append((d, path, *compare(new, old)))
+    return rows
+
+
+def load(conn, entries, get=None, last=(), threads: int = 1) -> int:
+    """Read the reports not read yet, a company at a time and oldest first; the companies in `last` after all others. Returns how many."""
+    from concurrent.futures import ThreadPoolExecutor
     init(conn)
     get, by, n = get or fetch, {}, 0
     for cik, d, path in entries:
@@ -148,33 +179,15 @@ def load(conn, entries, get=None, stop=None) -> int:
     for cik, d, path in conn.execute("SELECT cik, filed_date, path FROM filing_wording"):
         if cik in by:
             done.setdefault(cik, set()).add((d, path))
-    todo = sorted(c for c in by if by[c] - done.get(c, set()))
-    for i, cik in enumerate(todo, 1):
-        have, rows, past = done.get(cik, set()), [], []                 # past: (day, path, words) of the reports before, words read when needed
-        for d, path in sorted(by[cik] | have):
-            day = dt.date.fromisoformat(d)
-            if (d, path) in have:
-                past.append([day, path, None])
-                continue
-            try:
-                new, old = measure(get(path)), None
-                for p in reversed(past):
-                    if YEAR[0] <= (day - p[0]).days <= YEAR[1]:
-                        p[2] = p[2] or measure(get(p[1]))
-                        old = p[2]
-                        break
-            except OSError as e:
-                log.info(f"{path}: {type(e).__name__}")
-                break                                                   # the rest of this company waits for the next run
-            past = past[-3:] + [[day, path, new]]
-            rows.append((cik, d, path, *compare(new, old)))
-        conn.executemany("INSERT OR REPLACE INTO filing_wording VALUES (?,?,?,?,?,?,?,?,?)", rows)
-        conn.commit()
-        n += len(rows)
-        if i % 100 == 0:
-            log.info(f"{i:,} of {len(todo):,} companies, {n:,} reports")
-        if stop and stop():
-            break
+    todo = sorted((c for c in by if by[c] - done.get(c, set())), key=lambda c: (c in last, c))
+    with ThreadPoolExecutor(threads) as pool:
+        for a in range(0, len(todo), 100):
+            part = todo[a:a + 100]
+            for cik, rows in zip(part, pool.map(lambda c: company(by[c], done.get(c, set()), get), part)):
+                conn.executemany("INSERT OR REPLACE INTO filing_wording VALUES (?,?,?,?,?,?,?,?,?)", [(cik, *r) for r in rows])
+                conn.commit()
+                n += len(rows)
+            log.info(f"{a + len(part):,} of {len(todo):,} companies, {n:,} reports")
     return n
 
 
@@ -240,7 +253,7 @@ def main(argv=None) -> int:
             if f.name[5:9] >= FROM[:4]:
                 found += listed(f.read_text(encoding="latin-1"), ciks)
         log.info(f"{len(found):,} annual reports of {len({x[0] for x in found}):,} companies in the indexes")
-        log.info(f"{load(conn, found):,} read")
+        log.info(f"{load(conn, found, last=ciks - listed_now(conn), threads=THREADS):,} read")
     if a.daily:
         log.info(f"{daily(conn, a.days):,} new annual reports")
     print("{:,} annual reports of {:,} companies, {} to {}; {:,} compared with the year before".format(*conn.execute(
