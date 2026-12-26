@@ -334,6 +334,7 @@ research:
     - {step: contenders, minutes: 15, run: "contenders.py --write"}
     - {step: battery, minutes: 90, run: "stress_gate.py --queue 15"}
     - {step: second_market, minutes: 60, run: "second_market.py --limit 15"}
+    - {step: how, minutes: 60, run: "how_it_earns.py --run --limit 15"}
 
 # Phase 6 section 8. A run whose data is staler than this FAILS rather than
 # reporting success. One session is the correct limit for a pre-market job: it
