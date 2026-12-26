@@ -51,6 +51,7 @@ log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started 
 **Research never stops:** `research_loop.py` (cron, every 15 minutes, outside market hours and the nightly job) reads new papers
 (DeepSeek, at most $0.25 a day), makes new combinations, tests, and refreshes the contender list. `touch data/STOP_LAB` stops it.
 What is known, covered and still to build: `catalogue.py`. How each contender earns: `how_it_earns.py`.
+Claude's own daily research: app task `daily-strategy-research` (11:00 UTC, only while the app is open; `claude_research.py`, `ai_calls.py`).
 
 **The owner's controls:** `touch data/KILL_SWITCH` stops everything and flattens (delete it to resume);
 `execution_mode: SIMULATION` stops new trades and keeps positions; Telegram `/status /positions /health /report /kill
