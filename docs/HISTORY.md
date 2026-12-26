@@ -73,6 +73,26 @@ Addendum I holds the owner's words, answers and the list of rules removed.
 
   The four that failed bought new holdings and sold after 20 sessions. **These read too high: the 37 are famous because their stocks did well**, and part of
   that fame was earned in the years tested.
+- **What every large investor holds, tested on every period** (`inst_cols.py`: 54 quarters of the SEC's 13F data sets, every manager above $100M,
+  about 8,700 in the newest; 32 variants). The 50 managers with the best record **so far** are picked anew each quarter, so nobody is on the
+  list because of what happened later. A quarter counts from 65 days after its end. 26 made money on every period, dead companies taken to zero included:
+
+  | family | made money on every period | per trade 2016-2019, dead companies at zero | 2020-2022 | 2023 on |
+  |---|---|---|---|---|
+  | `best_record_on_sale` (held by 2 or more of the 50, and fallen) | 4 of 4 | +1.66% to +4.77% | +1.58% to +4.04% | +1.32% to +3.79% |
+  | `best_record_holds` | 4 of 4 | +1.12% to +2.82% | +0.96% to +2.84% | +0.95% to +2.79% |
+  | `best_record_trend` (and rising) | 4 of 4 | +0.56% to +2.02% | +1.14% to +3.31% | +0.94% to +2.58% |
+  | `best_record_buys` (new in one of the 50 books) | 4 of 4 | +0.67% to +2.20% | +0.60% to +2.50% | +0.60% to +2.09% |
+  | `breadth_rising` (more managers hold it than a quarter ago) | 4 of 4 | +0.65% to +2.14% | +0.34% to +1.84% | +0.77% to +4.21% |
+  | `breadth_and_trend` | 4 of 4 | +0.22% to +1.79% | +0.53% to +2.01% | +0.81% to +4.32% |
+  | `quality_of_holders` | 2 of 4 | +0.02% to +1.40% | +0.57% to +2.83% | -0.86% to +0.75% |
+  | `neglected` (few hold it) | 0 of 4 | -2.76% to -0.64% | +0.45% to +0.77% | -3.48% to -0.74% |
+
+  The families that follow the best records hold up without the hindsight that flatters the 37 famous names above. Measured before the
+  ticker repair below, so without its companies.
+- **193 tradeable companies had no reports on file** (Alphabet, Bristol-Myers, Duke Energy, T-Mobile among them): their filings stood under a preferred share, a
+  note or a warrant. Repaired: 14,331 filings of 689 tickers moved, 826 companies worked out again; 2,448 of 2,800 tradeable common stocks have
+  report data now, 2,295 before. Detail in FINDINGS.
 - **Exit limits:** every strategy on paper now has a stop and an exit limit; the last two without one were given theirs.
 - **Claude's part:** `claude_research.py` and the app task `daily-strategy-research` (11:00 UTC, only while the app is open); `ai_calls.py` stores the
   "buy or wait" calls on paper, 13 cases after the 12-24 close, first look at 100 closed trades.
