@@ -114,6 +114,17 @@ Addendum I holds the owner's words, answers and the list of rules removed.
 - **One pace for the SEC:** the 10-K reader and a trial of the foreign reports together asked for more than ten pages a second, and the SEC refused
   this address (about 1,300 requests, all asked again later; no data lost). Every reader now takes its turn through `sec_gate.py`, one file for all
   processes, and a refusal rests them all for 11 minutes.
+- **Closed-end funds bought below the value of what they own** (`fund_navs.py`: 1.3 million daily values of 254 funds, 1998-10 to 2026-12, 150 of them
+  trading $1M a day). All three rules made money on every period and went to paper; ten places each, per trade:
+
+  | rule | 2006-2019 | 2020-2022 | 2023 on | 2002-2026 | years above zero | deepest fall |
+  |---|---|---|---|---|---|---|
+  | `widest_fund_discounts` | +3.10% | +4.24% | +2.74% | +3.27% (908 trades) | 20 of 24 | 58% (2008) |
+  | `unusual_fund_discount` | +3.11% | +3.27% | +5.38% | +3.51% (621) | 21 of 25 | 49% |
+  | `fund_discount_in_uptrend` | +3.18% | +3.04% | +1.85% | +2.88% (969) | 20 of 25 | 27% |
+
+  Any fund on any day made +1.72% to +2.19% over the same holding times, so about +1 to +1.4 points came from the choice. Funds that closed or merged
+  before now are missing (Yahoo has no values for them); the best and worst trades were read and are real moves.
 - **Built, data still loading when this was written:** how much each annual report changed (`wording_cols.py`).
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
