@@ -5,6 +5,40 @@ changing fills, exits, the null, fundamentals or the universe.
 
 ---
 
+## Past market values were wrong, and flattered every value strategy — 2026-12-26. Fixed
+
+`value_metrics` multiplied the shares a company reported by its close from `prices`. Those closes are adjusted for every later split
+and dividend, and the `splits` table that was meant to undo it was almost empty. So a company that later split looked tiny and cheap
+**before** it split, and companies split after they rise: the ratio knew the future.
+
+| 2017-06-20 | stored | corrected | book to market, stored | corrected |
+|---|---:|---:|---:|---:|
+| NVDA | $2.0B | $81.1B | 3.07 | 0.08 |
+| AMZN | $22.1B | $442.1B | 0.98 | 0.05 |
+| AAPL | $176.7B | $765.6B | 0.76 | 0.18 |
+| WMT | $69.6B | $241.6B | 1.06 | 0.31 |
+
+- **Size of it.** In 2016, 18% of filings were stored at less than two thirds of their true value and 14% at more than one and a half
+  times (reverse splits); in 2024, 1% and 7%; in 2026, under half a percent. What the system buys today was read correctly.
+- **What it did to results.** Mean return over 40 sessions of the cheapest fifth of common stocks:
+
+  | ratio | 2016-19 | 2020-22 | 2023-26 |
+  |---|---|---|---|
+  | book to market | 2.59% -> 2.17% | 2.28% -> 1.67% | 1.92% -> 1.50% |
+  | earnings yield | 2.45% -> 2.21% | 1.84% -> 1.69% | 2.61% -> 2.50% |
+  | free cash flow to price | 2.49% -> 2.35% | 2.32% -> 2.12% | 2.51% -> 2.44% |
+
+  Cheap stocks still made money in every period, just less than was recorded.
+- **A second flaw, this one live.** About 1,195 of 155,000 filings (433 companies) state their share count in thousands, in millions or
+  for one class of share only. Garmin came out at $15 million, first in every "cheapest" list.
+- **The fix.** `filing_prices` keeps the close and the dollar volume as they were traded on the day of each filing (`as_traded.py`, 95.5%
+  of filings); a filing from 2026 on is priced once and kept. A market value is used only if the day's trading fits it (between a
+  hundredth of a percent and a quarter of the company changing hands in a day); if none of the reported counts fits, it is unknown. Share-count changes no longer count a split as an issue of shares.
+- **Columns affected:** `market_cap`, `book_to_market`, `earnings_yield`, `fcf_to_price`, `sales_to_price`, `fcf_yield`, `altman_z`,
+  `chs_distress`, `net_share_issuance`, `piotroski_f`, the `fil_*` yields and `daily_composite`.
+- **Before trusting an older result** of a strategy that reads one of them (value, buyback, size, quality with cheapness): look for a
+  result recorded after 2026-12-26. Results of rules on prices alone are not affected.
+
 ## The growth columns compare a filing with the one before it, not with a year earlier — 2026-12-26. Not changed; correct ones added
 
 `value_metrics.build` keeps each company's previous filing and measures change against that one, although its comments say "prior year".

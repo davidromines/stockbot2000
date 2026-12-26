@@ -108,6 +108,7 @@ def company_metrics(conn, cik: int, px: pd.Series, spy: pd.Series, filings: list
         mkt = market_context_from(px, spy, d) if mcap else None
         if mkt and mcap:
             mkt["rel_size"] = float(np.log(max(mcap, 1.0) / 1e13))
+            mkt["price"] = level
         m = vm.compute(cur, prev, mcap, mkt)
         prev = cur
         rows.append({"filed": str(filed), "price_source": "filed" if rp else "synthetic",

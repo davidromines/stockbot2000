@@ -136,6 +136,7 @@ GROUPS = {
         "market_cap_quotes", "freshness_log",
         "price_restatements",       # P1.4: every ticker whose history was replaced after a split or dividend
         "splits",                   # P1.4: split events seen by the top-up (market caps use them)
+        "filing_prices",            # the traded close behind every market cap (prices are re-adjusted, so it cannot be rebuilt)
         "rotation_honest",          # P2.1: the nightly marked-to-market shadow verdicts beside the profit rotation
         "market_regime", "regime_shadow",   # Stage AF: the daily regime reading and the shadow decisions
     ],

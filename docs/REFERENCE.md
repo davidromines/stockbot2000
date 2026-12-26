@@ -30,7 +30,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `build_features.py` | Computes the 20 indicators across all history into `features`. |
 | `features.py` | The 20 indicators per (ticker, date). No third-party TA lib. |
 | `sec_fundamentals.py` | Pulls SEC company facts into `sec_filings` / `sec_facts`. |
-| `value_metrics.py` | Derives ~40 value/quality metrics per filing, including point-in-time `market_cap`. |
+| `value_metrics.py` | Derives ~40 value/quality metrics per filing, including point-in-time `market_cap` = shares reported x the close as traded that day (`filing_prices`; `--traded` fills it from `as_traded.py`), unknown when the day's trading does not fit it. |
 | `fundamental_features.py` | Lags filings into `daily_fundamentals` so screens never see a filing before it existed. |
 | `edgar_registry.py` | Point-in-time registry of every SEC annual filer, 1993-now. The only source reaching before 2008. |
 | `edgar_events.py` | 8-K item codes as an event taxonomy. |
@@ -229,6 +229,7 @@ lives here.
 | Table | What it holds |
 |---|---|
 | `sec_filings` / `sec_facts` | Raw SEC company facts. |
+| `filing_prices` | The close and dollar volume as traded on each filing's day, kept because `prices` are re-adjusted later. |
 | `fundamentals` | ~40 derived metrics per filing, including point-in-time `market_cap`. |
 | `daily_fundamentals` | Those metrics lagged to the day they became public. Screens read this, never `fundamentals`. |
 | `edgar_filers` / `edgar_companies` / `edgar_events` | Point-in-time filer registry and 8-K events. |

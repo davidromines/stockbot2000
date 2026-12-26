@@ -33,7 +33,7 @@ c.execute("CREATE TABLE sec_filings (adsh TEXT, cik INTEGER, name TEXT, sic TEXT
           "fp TEXT, filed TEXT, ticker TEXT, accepted TEXT, prevrpt INTEGER, detail TEXT, first_tradeable TEXT, "
           "ticker_raw TEXT)")
 c.execute("CREATE TABLE sec_facts (adsh TEXT, tag TEXT, ddate TEXT, qtrs INTEGER, value REAL)")
-c.execute("CREATE TABLE prices (ticker TEXT, date TEXT, close REAL)")
+c.execute("CREATE TABLE prices (ticker TEXT, date TEXT, close REAL, volume REAL)")
 for adsh, filed, ni in (("A1", "20260430", 150.0), ("A2", "20260729", 200.0)):
     c.execute("INSERT INTO sec_filings (adsh, cik, form, period, filed, ticker) VALUES (?, 7, '10-Q', ?, ?, 'KO')",
               (adsh, filed, filed))

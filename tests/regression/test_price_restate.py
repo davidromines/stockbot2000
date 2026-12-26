@@ -98,6 +98,7 @@ try:
     check("the split event is recorded with its ratio",
           conn.execute("SELECT ratio FROM splits WHERE ticker='AAA' AND date='2026-10-01'").fetchone()[0] == 10.0)
     import value_metrics as vm
+    vm.init(conn)
     adj = conn.execute("SELECT close FROM prices WHERE ticker='AAA' AND date='2026-09-15'").fetchone()[0]
     cap = vm._market_cap(conn, "AAA", "20260915", 1_000_000)
     check("a filing before the split: cap = the price as traded (adjusted x 10) x the filing's shares",

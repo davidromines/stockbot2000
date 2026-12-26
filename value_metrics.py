@@ -62,6 +62,7 @@ import logging
 import sqlite3
 
 import numpy as np
+import pandas as pd
 
 import storage
 from universe import load_config
@@ -153,6 +154,11 @@ def init(conn) -> None:
             conn.execute(f"ALTER TABLE fundamentals ADD COLUMN {m} REAL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_fund_filed ON fundamentals(filed)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_fund_ticker ON fundamentals(ticker)")
+    # The price people paid on the filing date, and the 20-day median of dollars traded: facts that never change again.
+    # `prices` cannot give them later, since every new split and dividend rewrites its past.
+    conn.execute("""CREATE TABLE IF NOT EXISTS filing_prices (
+        ticker TEXT NOT NULL, filed TEXT NOT NULL, close REAL NOT NULL, dollar_volume REAL, source TEXT,
+        PRIMARY KEY (ticker, filed)) WITHOUT ROWID""")
     conn.commit()
 
 
@@ -200,9 +206,23 @@ def _safe(num, den, cap=1e6):
         return None
 
 
-def compute(cur, prev, market_cap=None, mkt: dict | None = None) -> dict:
+def share_change(shares, before, split: float = 1.0) -> float | None:
+    """Shares now over shares in the filing before, with `split` (the product of the splits in between) taken out when
+    the raw counts still show it: a 1-for-20 reverse split is not a 95% buyback. Companies often restate the older
+    count themselves, so the split is only removed when that brings the ratio nearer to 1. A tenfold change either way
+    is a unit error (thousands against ones) far more often than an issue: unknown."""
+    if not shares or not before or shares <= 0 or before <= 0:
+        return None
+    r = shares / before
+    if split and split > 0 and split != 1.0 and abs(np.log(r / split)) < abs(np.log(r)):
+        r /= split
+    return float(r) if 0.1 <= r <= 10 else None
+
+
+def compute(cur, prev, market_cap=None, mkt: dict | None = None, split: float = 1.0) -> dict:
     """
     All constructed indicators for one filing, given the prior year's for deltas.
+    `split`: the product of the split ratios between the two filings (split_between).
 
     `cur` and `prev` are {tag: {qtrs: value}} maps. `prev` may be None, in which
     case every change-based metric — the growth rates, most of the F-Score — is
@@ -303,8 +323,9 @@ def compute(cur, prev, market_cap=None, mkt: dict | None = None) -> dict:
         m["earnings_growth"] = _safe(ni - pni, abs(pni)) if ni is not None else None
     if peq:
         m["book_growth"] = _safe(equity - peq, abs(peq)) if equity is not None else None
-    if psh:
-        m["net_share_issuance"] = _safe(shares - psh, psh) if shares is not None else None
+    change = share_change(shares, psh, split)
+    if change is not None:
+        m["net_share_issuance"] = change - 1.0
 
     # -- valuation, which needs a market capitalisation ---------------------
     if market_cap and market_cap > 0:
@@ -327,7 +348,7 @@ def compute(cur, prev, market_cap=None, mkt: dict | None = None) -> dict:
         m["ev_to_ebitda"] = _safe(ev, ebitda_a)
         m["ev_to_sales"] = _safe(ev, rev_a)
 
-    m["piotroski_f"] = _piotroski(cur, prev, m)
+    m["piotroski_f"] = _piotroski(cur, prev, m, split)
     m["altman_z"] = _altman(assets, liab, liab_cur, assets_cur, retained, op_a,
                             rev_a, market_cap)
     m["ohlson_o"] = _ohlson(assets, liab, liab_cur, assets_cur, ni_a, ocf_a)
@@ -338,7 +359,7 @@ def compute(cur, prev, market_cap=None, mkt: dict | None = None) -> dict:
     return m
 
 
-def _piotroski(cur, prev, m) -> float | None:
+def _piotroski(cur, prev, m, split: float = 1.0) -> float | None:
     """
     Piotroski's F-Score: nine binary tests, one point each.
 
@@ -378,7 +399,8 @@ def _piotroski(cur, prev, m) -> float | None:
     pcr = _safe(p("assets_cur", {0}), p("liab_cur", {0}))
     if cr is not None and pcr is not None and cr > pcr:   score += 1
     sh, psh = g("shares", {0, 1, 4}), p("shares", {0, 1, 4})
-    if sh is not None and psh is not None and sh <= psh * 1.001: score += 1
+    change = share_change(sh, psh, split)
+    if change is not None and change <= 1.001: score += 1
     # operating efficiency
     gm = m.get("gross_margin")
     pgm = _safe(_pick(prev, "gross_profit", {1, 4}), _pick(prev, "revenue", {1, 4}))
@@ -546,35 +568,121 @@ def _facts_for(conn, adsh: str) -> dict:
     return out
 
 
+PRICE_AGE_DAYS = 10             # a filing's price is the last close at most this old
+SPLITS_SINCE = "20260101"       # `splits` lists every split from here on; earlier it holds what a re-fetch happened to show
+MAX_TURNOVER = 0.25             # a company whose typical day trades over a quarter of its whole value has a wrong share count
+MIN_TURNOVER, ACTIVE = 1e-4, 1e6    # and so has one trading $1M+ a day that is under 1/10,000 of its value
+MAX_CAP = 1e13
+
+
+def _iso(d: str) -> str:
+    return f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) == 8 else d
+
+
+def filing_price(conn, ticker: str, filed: str) -> tuple | None:
+    """(close as traded on the filing date, median dollars traded a day). From filing_prices; a new filing is priced
+    from `prices` once and kept. None for an older filing without a kept price: `prices` is adjusted for every later
+    split and dividend, so the level it shows for 2017 already knows what came after (NVDA read $2B then, not $80B)."""
+    r = conn.execute("SELECT close, dollar_volume FROM filing_prices WHERE ticker=? AND filed=?", (ticker, filed)).fetchone()
+    if r:
+        return float(r[0]), r[1]
+    if filed.replace("-", "") < SPLITS_SINCE:
+        return None
+    d = _iso(filed)
+    rows = conn.execute("SELECT close, date, volume FROM prices WHERE ticker=? AND date<=? AND date>=date(?, ?) AND close>0 "
+                        "ORDER BY date DESC LIMIT 20", (ticker, d, d, "-40 days")).fetchall()
+    if not rows or (pd.Timestamp(d) - pd.Timestamp(str(rows[0][1])[:10])).days > PRICE_AGE_DAYS:
+        return None
+    close = float(rows[0][0]) * _split_factor(conn, ticker, str(rows[0][1])[:10])
+    traded = [float(x[0]) * float(x[2]) for x in rows if x[2] is not None]
+    dv = float(np.median(traded)) if len(traded) >= 5 else None
+    conn.execute("INSERT OR IGNORE INTO filing_prices VALUES (?,?,?,?,'prices')", (ticker, filed, close, dv))
+    return close, dv
+
+
+def _believable(cap: float, dollar_volume) -> bool:
+    """Share counts are often filed in thousands or millions, or for one class only: such a market value is off by
+    1,000x and ranks first in every "cheapest" list (Garmin read $15M). What trades in a day gives it away."""
+    if not cap or cap <= 0 or cap > MAX_CAP:
+        return False
+    if dollar_volume is None or dollar_volume != dollar_volume:
+        return True
+    if dollar_volume > MAX_TURNOVER * cap:
+        return False
+    return not (dollar_volume >= ACTIVE and dollar_volume < MIN_TURNOVER * cap)
+
+
 def _market_cap(conn, ticker: str, filed: str, shares) -> float | None:
     """
-    Market cap from point-in-time shares and the price on the filing date.
+    Market cap from point-in-time shares and the price as traded on the filing date.
 
     Shares come from the filing itself, never from a current quote API: a quote
     API reports today's share count, and using it for a 2012 balance sheet is
     look-ahead of the worst kind, because dilution is exactly what distressed
     companies do between then and now.
+
+    `shares` is one count or several in order of preference: the first believable one is used.
     """
-    if not shares or shares <= 0:
+    p = filing_price(conn, ticker, filed)
+    if not p:
         return None
-    d = f"{filed[:4]}-{filed[4:6]}-{filed[6:8]}" if len(filed) == 8 else filed
-    r = conn.execute("SELECT close, date FROM prices WHERE ticker=? AND date<=? AND close>0 "
-                     "ORDER BY date DESC LIMIT 1", (ticker, d)).fetchone()
-    return float(r[0]) * _split_factor(conn, ticker, str(r[1])[:10]) * float(shares) if r else None
+    for sh in (shares if isinstance(shares, (list, tuple)) else [shares]):
+        if sh and sh > 0 and _believable(p[0] * float(sh), p[1]):
+            return p[0] * float(sh)
+    return None
 
 
-def _split_factor(conn, ticker: str, after: str) -> float:
+def share_counts(facts: dict) -> list:
+    """Every share count a filing gives, in the order _pick prefers them."""
+    return [v for tag in CHAINS["shares"] for q, v in facts.get(tag, {}).items() if q in (0, 1, 4)]
+
+
+def _split_factor(conn, ticker: str, after: str, upto: str = "9999") -> float:
     """Our prices are back-adjusted for every later split; the filing's share count is not. The product of the ratios
     of the splits after `after` (backfill.record_splits) turns the stored price back into the price as traded on that
     day (team review 2026-12-16, P1.4: a reverse split after a filing had inflated its market cap by the split ratio)."""
     try:
-        rows = conn.execute("SELECT ratio FROM splits WHERE ticker=? AND date>? AND ratio>0", (ticker, after)).fetchall()
+        rows = conn.execute("SELECT ratio FROM splits WHERE ticker=? AND date>? AND date<=? AND ratio>0",
+                            (ticker, after, upto)).fetchall()
     except sqlite3.OperationalError:          # no split recorded yet
         return 1.0
     f = 1.0
     for (x,) in rows:
         f *= float(x)
     return f
+
+
+def load_traded(conn, folder=None) -> tuple:
+    """Fill filing_prices for every past filing, and `splits` for every past split, from the prices as traded that
+    as_traded.py keeps. Once, and again after a wider --pull; safe to repeat. Returns (filings priced, splits added)."""
+    import as_traded
+    init(conn)
+    from backfill import _init_restatements
+    _init_restatements(conn)
+    f = pd.read_sql_query("SELECT DISTINCT ticker, filed FROM sec_filings WHERE ticker IS NOT NULL AND filed IS NOT NULL", conn)
+    f["d"] = pd.to_datetime(f["filed"], format="%Y%m%d", errors="coerce")
+    f = f.dropna(subset=["d"]).sort_values("d")
+    before, now = conn.total_changes, pd.Timestamp.now("UTC").isoformat(timespec="seconds")
+    n = 0
+    for part in sorted((folder or as_traded.DIR).glob("part_*.parquet")):
+        x = pd.read_parquet(part).sort_values(["ticker", "date"])
+        ev = x[x["split"] > 0]
+        conn.executemany("INSERT OR IGNORE INTO splits VALUES (?,?,?,?)",
+                         [(t, d, round(float(r), 6), now) for t, d, r in zip(ev["ticker"], ev["date"], ev["split"])])
+        n += conn.total_changes - before
+        x["dv"] = (x["close"].astype("float64") * x["volume"]).groupby(x["ticker"]).transform(
+            lambda s: s.rolling(20, min_periods=5).median())
+        x["dt"] = pd.to_datetime(x["date"])
+        g = pd.merge_asof(f[f["ticker"].isin(x["ticker"].unique())], x[["ticker", "dt", "close", "dv"]].sort_values("dt"),
+                          left_on="d", right_on="dt", by="ticker", tolerance=pd.Timedelta(days=PRICE_AGE_DAYS)).dropna(subset=["close"])
+        conn.executemany("INSERT INTO filing_prices VALUES (?,?,?,?,'as_traded') ON CONFLICT (ticker, filed) DO UPDATE SET "
+                         "close=excluded.close, dollar_volume=excluded.dollar_volume, source=excluded.source",
+                         [(t, d, float(c), None if v != v else float(v)) for t, d, c, v in zip(g["ticker"], g["filed"], g["close"], g["dv"])])
+        conn.commit()
+        before = conn.total_changes
+    priced = conn.execute("SELECT COUNT(*) FROM filing_prices WHERE source='as_traded'").fetchone()[0]
+    log.info(f"{priced:,} filings priced as traded, {n:,} past splits added")
+    return priced, n
 
 
 def build(conn, limit: int | None = None, since: str | None = None) -> None:
@@ -599,28 +707,29 @@ def build(conn, limit: int | None = None, since: str | None = None) -> None:
         # filing in the window had no prior one, and since 2026-09 every daily run blanked the F-score of ~95% of recent
         # filings (found 2026-12-23).
         for cik in {r["cik"] for r in rows if r["cik"] is not None}:
-            pr = conn.execute("SELECT adsh FROM sec_filings WHERE cik=? AND ticker IS NOT NULL AND filed < ? "
+            pr = conn.execute("SELECT adsh, period, filed FROM sec_filings WHERE cik=? AND ticker IS NOT NULL AND filed < ? "
                               "ORDER BY filed DESC LIMIT 1", (cik, since)).fetchone()
             if pr:
                 f = _facts_for(conn, pr[0])
                 if f:
-                    prev_by_cik[cik] = f
+                    prev_by_cik[cik] = (f, pr[1] or pr[2])
     out, n, ok = [], 0, 0
     for r in rows:
         cur = _facts_for(conn, r["adsh"])
         if not cur:
             continue
-        prev = prev_by_cik.get(r["cik"])
-        shares = _pick(cur, "shares", {0, 1, 4})
-        mcap = _market_cap(conn, r["ticker"], r["filed"], shares)
+        prev, since_day = prev_by_cik.get(r["cik"], (None, None))
+        mcap = _market_cap(conn, r["ticker"], r["filed"], share_counts(cur))
         mkt = _market_context(conn, r["ticker"], r["filed"]) if mcap else None
         if mkt and mcap:
             # Relative size: log of market equity against a fixed large-cap scale.
             # The paper uses total S&P 500 valuation; a constant scale preserves
             # the cross-sectional ordering, which is all this is used for.
             mkt["rel_size"] = float(np.log(max(mcap, 1.0) / 1e13))
-        m = compute(cur, prev, mcap, mkt)
-        prev_by_cik[r["cik"]] = cur
+            mkt["price"] = filing_price(conn, r["ticker"], r["filed"])[0]       # the level people saw, not the adjusted one
+        split = _split_factor(conn, r["ticker"], _iso(str(since_day)), _iso(r["filed"])) if since_day else 1.0
+        m = compute(cur, prev, mcap, mkt, split)
+        prev_by_cik[r["cik"]] = (cur, r["period"] or r["filed"])
 
         vals = [r["ticker"], r["adsh"], r["filed"], r["period"], r["form"], mcap]
         vals += [m.get(k) for k in METRICS]
@@ -670,14 +779,17 @@ def main():
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--since", default=None)
     ap.add_argument("--coverage", action="store_true")
+    ap.add_argument("--traded", action="store_true", help="price every past filing as traded (as_traded.py's files), first")
     a = ap.parse_args()
     cfg = load_config()
     runtime.be_nice()
     conn = storage.connect(cfg["database"]["market_data_path"])
     storage.init_db(conn); init(conn)
+    if a.traded:
+        load_traded(conn)
     if a.build:
         build(conn, a.limit, a.since)
-    if a.coverage or not a.build:
+    if a.coverage or not (a.build or a.traded):
         coverage(conn)
     conn.close()
 
