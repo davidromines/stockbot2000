@@ -110,7 +110,8 @@ rows = [("sp500", D, "out", "OLD", "Old", "Market cap change.", "2018-06-08", "O
         ("sp400", D, "in", "DOWN", "Down", "Market cap change.", "2018-06-08", "DOWN"), ("sp400", D, "out", "UP", "Up", "Market cap change.", "2018-06-08", "UP"),
         ("sp500", D, "in", "UP", "Up", "Market cap change.", "2018-06-08", "UP"), ("sp500", "2018-07-02", "out", "BUYME", "Buyme", "Acquired by Big Corp", None, "BUYME"),
         ("sp500", D, "out", "PENNY", "Penny", "Market cap change.", "2018-06-08", "PENNY"), ("sp500", "2018-08-01", "out", "NOPE", "Nope", "Market cap change.", None, None),
-        ("ndx", "2018-09-04", "out", "FIVE", "Five", "Annual change", "2018-08-24", "FIVE"), ("sp600", "2018-09-04", "in", "NEW", "New", "", "2018-08-24", "NEW")]
+        ("ndx", "2018-09-04", "out", "FIVE", "Five", "Annual change", "2018-08-24", "FIVE"), ("sp600", "2018-09-04", "in", "NEW", "New", "", "2018-08-24", "NEW"),
+        ("sp500", "2018-10-01", "in", "LATER", "Gone Inc", None, None, "LATER")]
 C.executemany("INSERT INTO index_changes VALUES (?,?,?,?,?,?,?,?)", rows)
 C.commit()
 q = im.moves(C, "2018-01-01", "2018-12-31")
@@ -151,6 +152,7 @@ _, w = held("nasdaq100_deletions_year")
 check("the Nasdaq-100 has its own list", w.columns[(w > 0).any()].tolist() == ["FIVE"])
 _, w = held("sp500_additions_before")
 last = DAYS[DAYS.index(D) - 2]
+check("an addition whose announcement day is unknown is not bought", span(w, "LATER") is None and "LATER" in w)
 check("an addition: from the close of the announcement to the last session before it joins", span(w, "UP") == ("2018-06-08", last, DAYS.index(last) - DAYS.index("2018-06-08") + 1),
       (span(w, "UP"), last))
 _, w = held("small_index_additions_before")

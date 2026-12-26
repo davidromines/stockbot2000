@@ -260,7 +260,7 @@ def changed(conn, dates, names) -> pd.DataFrame:
     q = q[q["held"].isin(set(names))].reset_index(drop=True)
     price = []
     for r in q.itertuples():
-        upto = min(dates[-1] + "~", r.announced + "~" if r.side == "in" and r.announced else r.effective)
+        upto = min(dates[-1] + "~", r.announced + "~" if r.side == "in" and isinstance(r.announced, str) else r.effective)
         x = conn.execute("SELECT date, close FROM prices WHERE ticker=? AND date<? ORDER BY date DESC LIMIT 1", (r.held, upto)).fetchone()
         price.append(x[1] * value_metrics._split_factor(conn, r.held, x[0]) if x else np.nan)
     return q.assign(price=price)
