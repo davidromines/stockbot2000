@@ -190,13 +190,24 @@ def build_prompt(entry):
     return _system_prompt(), user
 
 
+def _own_column(col):
+    """A column with a module of its own (storage.OWN) that the module really makes."""
+    import importlib
+    import storage
+    module = next((m for p, m in storage.OWN.items() if isinstance(col, str) and col.startswith(p)), None)
+    if module is None:
+        return False
+    m = importlib.import_module(module)
+    return col in m.COLS if hasattr(m, "COLS") else col.split("_", 1)[1] in {**m.P, **m.HELP}
+
+
 def _validate_node(node, path, errors):
     if not isinstance(node, dict):
         errors.append("%s: node is not an object" % path)
         return
     if "col" in node:
         col = node["col"]
-        if col not in ALLOWED_COLS:
+        if col not in ALLOWED_COLS and not _own_column(col):
             errors.append("%s: unknown column %r" % (path, col))
         return
     if "const" in node:

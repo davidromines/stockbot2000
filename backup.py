@@ -115,6 +115,8 @@ GROUPS = {
         "minute_bars", "minute_bars_log",
         # Stage O rev 2: model translations (paid calls), lineage rulings (a person's
         # independence rulings among them), reproductions, provenance, the ledger.
+        # The library entries themselves: those from the owner and from Claude's searches exist nowhere else.
+        "knowledge_entries", "claude_research_log",
         "knowledge_translations", "knowledge_lineage", "knowledge_reproductions",
         "strategy_provenance", "knowledge_lineage_stats",
         "strategy_failures",        # Stage T: why each strategy failed, day by day
