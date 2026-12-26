@@ -103,7 +103,7 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 | `claude_research.py [--brief \| --add FILE \| --log TOPIC]` | The daily Claude research job's brief, and the checked way its new strategies come in |
 | `catalogue.py [--check \| --write]` | Every known kind of trading strategy, what covers it here and what is still to be built |
 | `combine.py --run \| --report` | New strategies made from the parts of old ones and random ideas |
-| `etf_rules.py --run \| --report` | 104 published rules on exchange-traded funds, 2 on new listings, 3 on closed-end funds below the value of what they own, 6 on index changes, 4 on the Dow |
+| `etf_rules.py --run \| --report` | 104 published rules on exchange-traded funds, 2 on new listings, 3 on closed-end funds below the value of what they own, 6 on index changes, 4 on the Dow, 9 on what funds pay out |
 | `fund_navs.py --pull \| --daily` | what closed-end funds own per share, from Yahoo since 1999; pulled once, then nightly |
 | `index_members.py --daily` | who joined and left the S&P 500, 400 and 600 and the Nasdaq-100, from Wikipedia; nightly, read by six of the rules |
 | `market_breadth.py --build [--all]` | stocks rising, falling, at new highs and lows each day; nightly, read by five of those rules |
@@ -112,7 +112,7 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 | `filing_events.py --load ZIP \| --daily --days N` | 8-K items, late notices, share sales, tender offers, takeovers and proxy contests of every company, from the SEC; nightly |
 | `run_model.py --build \| --score \| --report` | big runs: every stock's odds of a 20% rise and of a 20% fall in 20 sessions, one model a year; nightly |
 | `deep_model.py --build \| --score \| --report` | deep learning on prices: neural networks that read only a stock's own past returns, trained a year at a time; nightly |
-| `dividend_cols.py --pull` | cash dividends since 1995 from Yahoo, once and resumable; the nightly price top-up adds the new ones |
+| `dividend_cols.py --pull [--funds]` | cash dividends since 1995 from Yahoo, of stocks or of the funds the rules read, once and resumable; the nightly price top-up adds the new ones |
 | `guru_cols.py --load \| --daily --days N` | what famous investors hold, from their quarterly 13F filings; nightly |
 | `inst_cols.py --load \| --build \| --daily` | what every large investor holds and which of them have the best record so far, from the SEC's 13F data sets; nightly when a new one is due |
 | `wording_cols.py --load \| --daily --days N` | how much each annual report changed its wording from the year before; the load takes hours and resumes; nightly |

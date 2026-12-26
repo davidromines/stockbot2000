@@ -13,7 +13,7 @@ alone for 5 sessions, as in a live slot), and an exit after 252 sessions. Tests,
 
 Two rules buy companies new to the market (`new_listings`), three buy closed-end funds below the value of what they own (fund_navs.py),
 ten trade around changes of the stock indexes or pick from the Dow once a year (index_members.py); the same engine, but the list of names
-changes from day to day.
+changes from day to day. Nine compare what funds pay out against their price (dividend_cols.payout).
 
 Daily numbers from FRED count one session late (T-bills two), weekly ones six or seven days late: that is when they can be read.
 
@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 import cot
+import dividend_cols
 import features
 import fund_navs
 import index_members
@@ -1136,6 +1137,88 @@ def _(p, t):
 def _(p, t):
     d = p.more[t]
     return monthly(p, pick(-d.where((d <= -0.05) & (p.c[t] > sma(p.c[t], 200))), 10))
+
+
+# --- what funds pay out, against their price (dividend_cols.payout) --------------------------------------------------------
+ASSETS = ["SPY", "EFA", "EEM", "VNQ", "IEF", "TLT", "TIP", "LQD", "HYG", "EMB", "PFF"]
+
+
+def _income_rule(name, k, tickers, source, says, warm=400, **kw):
+    return rule(name, "income", k, tickers, source, says, warm=warm, more=dividend_cols.payout, **kw)
+
+
+def payers() -> list:
+    """Every fund whose payments a rule reads."""
+    return sorted({t for r in RULES.values() if r["group"] == "income" for t in r["tickers"]})
+
+
+def _own_past(y):
+    """Today's yield against the fund's own average of the last five years (three at least)."""
+    return y / y.rolling(1260, min_periods=756).mean()
+
+
+@_income_rule("country_high_yield", 4, COUNTRIES, "Keppler 1991, The Importance of Dividend Yields in Country Selection",
+              "the 4 of 20 countries that paid out most over the last year against their price, chosen each quarter")
+def _(p, t):
+    return carry(p, pick(p.more[t], 4)[p.month_end & np.isin(p.month, (1, 4, 7, 10))])
+
+
+@_income_rule("country_high_yield_rising", 4, COUNTRIES, "our combination: Keppler 1991 with Faber 2007",
+              "the 4 countries with the highest yields among those above their 200-session average, monthly")
+def _(p, t):
+    return monthly(p, pick(p.more[t].where(p.c[t] > sma(p.c[t], 200)), 4))
+
+
+@_income_rule("country_yield_against_its_past", 4, COUNTRIES, "Weiss & Lowe 1988, Dividends Don't Lie, here on countries",
+              "the 4 countries whose yield is furthest above their own five-year average, monthly", warm=1160, years=8)
+def _(p, t):
+    x = _own_past(p.more[t])
+    return monthly(p, pick(x.where(x > 1), 4))
+
+
+@_income_rule("sector_yield_against_its_past", 3, SECTORS, "Weiss & Lowe 1988, Dividends Don't Lie, here on sectors",
+              "the 3 sectors whose yield is furthest above their own five-year average, monthly", warm=1160, years=8)
+def _(p, t):
+    x = _own_past(p.more[t])
+    return monthly(p, pick(x.where(x > 1), 3))
+
+
+@_income_rule("highest_yield_assets", 3, ASSETS, "Koijen, Moskowitz, Pedersen & Vrugt 2018, Carry",
+              "the 3 of 11 kinds of asset that pay most, if more than three-month T-bills, monthly")
+def _(p, t):
+    y = p.more[t]
+    return monthly(p, pick(y.where(y.gt(p.known("DGS3MO") / 100, axis=0)), 3))
+
+
+@_income_rule("highest_yield_assets_rising", 3, ASSETS, "our combination: Koijen, Moskowitz, Pedersen & Vrugt 2018 with Faber 2007",
+              "the same among those above their 200-session average")
+def _(p, t):
+    y = p.more[t]
+    return monthly(p, pick(y.where(y.gt(p.known("DGS3MO") / 100, axis=0) & (p.c[t] > sma(p.c[t], 200))), 3))
+
+
+def _wider(p, a, b):
+    """The extra yield of `a` over `b` above its own average of the last five years."""
+    x = p.more[a] - p.more[b]
+    return x > x.rolling(1260, min_periods=756).mean()
+
+
+@_income_rule("property_yield_spread", 1, ["VNQ", "IEF"], "the usual yield gap of property funds over Treasuries; our reading",
+              "VNQ while its yield over ten-year Treasuries is above its five-year average, else IEF, monthly", warm=1160, years=8)
+def _(p, t):
+    return monthly(p, either(_wider(p, "VNQ", "IEF"), all_in(p, "VNQ"), all_in(p, "IEF")))
+
+
+@_income_rule("stocks_or_bonds_by_yield", 1, ["SPY", "IEF"], "the Fed model (Yardeni 1997), here with dividends in place of earnings",
+              "SPY while its yield less that of Treasuries is above its five-year average, else IEF, monthly", warm=1160, years=8)
+def _(p, t):
+    return monthly(p, either(_wider(p, "SPY", "IEF"), all_in(p, "SPY"), all_in(p, "IEF")))
+
+
+@_income_rule("junk_bond_spread", 1, ["HYG", "IEF"], "the usual reading of the junk-bond spread; our rule",
+              "HYG while it pays more over Treasuries than its five-year average and is above its 100-session average, else IEF, monthly", warm=1160, years=8)
+def _(p, t):
+    return monthly(p, either(_wider(p, "HYG", "IEF") & (p.c["HYG"] > sma(p.c["HYG"], 100)), all_in(p, "HYG"), all_in(p, "IEF")))
 
 
 # --- companies that join or leave an index, and the Dow once a year (index_members.py) ------------------------------------

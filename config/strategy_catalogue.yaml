@@ -174,7 +174,9 @@ Value:
   Intrinsic value, discounted cash flow: paper:value_fund
   Buffett's alpha: run:buffett
   Dogs of the Dow, small dogs, Foolish Four, the Dow's losers of the year: etf:dogs_of_the_dow,small_dogs_of_the_dow,foolish_four,dow_losers_of_the_year
-  Country value (cheap markets by CAPE): "needs: past CAPE by country"
+  Country value (cheap markets by what they pay out, Keppler): etf:country_high_yield,country_high_yield_rising,country_yield_against_its_past
+  Country value by CAPE: "needs: past CAPE by country (sold by Siblis and Global Financial Data)"
+  Yield against its own past (Weiss, Dividends Don't Lie), on sectors: etf:sector_yield_against_its_past
   Value spread timing: fx:value_spread_timing
 
 Quality and accounting:
@@ -259,11 +261,13 @@ Economy and markets between them:
   Permanent portfolio (Browne): etf:permanent_portfolio
   Market regime (hidden states): paper:regimes
   Currency and commodity carry: "cannot: no futures or currency pairs"
+  Carry across kinds of asset (Koijen and others): etf:highest_yield_assets,highest_yield_assets_rising
+  Yield gaps, property, stocks and junk bonds against Treasuries (Fed model): etf:property_yield_spread,stocks_or_bonds_by_yield,junk_bond_spread
   Dollar, oil and copper as signals for stocks: etf:weak_dollar,oil_last_month,copper_gold
   Money supply, central-bank balance sheets: etf:fed_balance_sheet
   Commitments of traders: etf:hedgers_at_an_extreme,hedging_pressure
   Put-call ratio, breadth, new highs and lows (McClellan, Zweig thrust): etf:breadth_thrust,mcclellan_oscillator,new_highs_lows,breadth_majority,breadth_washout
-  Investor surveys (AAII, NAAIM): "needs: the survey history"
+  Investor surveys (AAII, NAAIM): "needs: the survey history (AAII sells it to members, NAAIM by subscription since August 2026)"
 
 Pairs and arbitrage:
   Pairs trading (distance, cointegration, Kalman): etf:kalman_pair_cheap_side,kalman_six_pairs,distance_six_pairs

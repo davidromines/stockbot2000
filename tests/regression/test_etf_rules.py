@@ -40,7 +40,7 @@ def check(name, ok, detail=""):
 
 
 NEW = [n for n, r in er.RULES.items() if r["tickers"] is er.new_listings]  # the rules on companies new to the market
-FIXED = [n for n, r in er.RULES.items() if not callable(r["tickers"])]     # test_fund_navs.py has the rest
+FIXED = [n for n, r in er.RULES.items() if not callable(r["tickers"]) and not r["more"]]     # test_fund_navs, _index_members, _fund_payout have the rest
 TICKERS = sorted({t for n in FIXED for t in er.RULES[n]["tickers"]})
 DAYS = [str(d)[:10] for d in tc.sessions(dt.date(2015, 1, 2), dt.date(2019, 12, 31))]
 

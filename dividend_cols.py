@@ -12,8 +12,10 @@ Cash dividends, as columns a rule can read (Stage AQ11). Names start with `div_`
 
 Ex-days and amounts come from Yahoo, in shares of today's size, which cancels in every ratio here. History: --pull. New ones:
 the nightly price top-up (backfill.record_dividends). A stock without dividends reads as unknown. Dead companies have none on file.
+`payout` is the last year's payments of exchange-traded funds against their price, for the rules in etf_rules.py that compare them.
 
     ./run_bounded.sh ./venv/bin/python dividend_cols.py --pull     # once; resumable, stops when Yahoo throttles
+    ./venv/bin/python dividend_cols.py --pull --funds              # the funds those rules read
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
@@ -54,16 +56,17 @@ def store(conn, rows, replace: bool = False) -> int:
     return max(n, 0)
 
 
-def pull(conn, cfg) -> int:
+def pull(conn, cfg, funds=None) -> int:
     import time
 
     import yfinance as yf
     from yfinance.exceptions import YFRateLimitError
     init(conn)
     types = cfg["universe"]["tradeable_types"]
-    todo = [r[0] for r in conn.execute(f"SELECT ticker FROM symbols WHERE security_type IN ({','.join('?' * len(types))}) AND ticker NOT IN "
-                                       "(SELECT ticker FROM dividends_pulled) ORDER BY ticker", types)]
-    log.info(f"{len(todo):,} stocks to fetch")
+    have = {r[0] for r in conn.execute("SELECT ticker FROM dividends_pulled")}
+    names = funds or [r[0] for r in conn.execute(f"SELECT ticker FROM symbols WHERE security_type IN ({','.join('?' * len(types))})", types)]
+    todo = sorted(set(names) - have)
+    log.info(f"{len(todo):,} {'funds' if funds else 'stocks'} to fetch")
     for i in range(0, len(todo), BATCH):
         b = todo[i:i + BATCH]
         try:
@@ -88,6 +91,39 @@ def pull(conn, cfg) -> int:
         log.info(f"{i + len(b):,} of {len(todo):,}: {sum(v > 0 for v in count.values())} payers, {len(rows):,} dividends")
         time.sleep(PAUSE)
     return 0
+
+
+# --- funds ----------------------------------------------------------------------------------------------------------------
+def payout(conn, dates, names) -> pd.DataFrame:
+    """What each fund paid out over the last year against its price at each close, sessions x funds. `prices` are marked down for later
+    payments; that is taken back first, so the level is the one a reader saw that day. A year is as many payments as the fund usually
+    makes in one, none much older than a year: an ex-day that moves by two weeks does not count twice. Unknown in the first year on
+    file, before a second payment, and after a year without any."""
+    marks = ",".join("?" * len(names))
+    c = pd.read_sql_query(f"SELECT ticker, date, close FROM prices WHERE date>=? AND date<=? AND ticker IN ({marks})", conn,
+                          params=[dates[0], dates[-1], *names]).pivot(index="date", columns="ticker", values="close")
+    c = c.reindex(index=dates, columns=names).astype(float).ffill(limit=5)
+    day = np.array([dt.date.fromisoformat(str(d)[:10]).toordinal() for d in dates])
+    out = c * np.nan
+    for t in names:
+        kept, close = np.ones(len(dates)), c[t].to_numpy()
+        paid = [(int(np.searchsorted(dates, d)), y) for d, y in
+                conn.execute("SELECT date, yield FROM dividends WHERE ticker=? AND date>? AND date<=? AND yield>0 ORDER BY date", (t, dates[0], dates[-1]))]
+        for i, y in paid:
+            kept[:i] *= 1 - y
+        price = close / kept
+        at, cash = np.array([i for i, _ in paid], dtype=int), np.array([y * price[i - 1] for i, y in paid])
+        year = np.full(len(dates), np.nan)
+        for j in range(1, len(paid)):
+            gap = float(np.median(np.diff(day[at[max(0, j - 8):j + 1]])))
+            most, old = max(1, round(YEAR / gap)), YEAR + 0.35 * min(gap, YEAR)
+            k = np.arange(max(0, j - most + 1), j + 1)
+            s = np.arange(at[j], at[j + 1] if j + 1 < len(paid) else len(dates))
+            young = day[s][:, None] - day[at[k]][None, :] < old
+            year[s] = np.where(young.any(axis=1), (young * np.nan_to_num(cash[k])).sum(axis=1), np.nan)
+        year[day < day[0] + YEAR] = np.nan
+        out[t] = year / price
+    return out
 
 
 # --- on a panel -----------------------------------------------------------------------------------------------------------
@@ -162,13 +198,15 @@ def main(argv=None) -> int:
     from universe import load_config
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pull", action="store_true")
+    ap.add_argument("--funds", action="store_true", help="with --pull: the funds of the rules in etf_rules.py")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("yfinance").setLevel(logging.CRITICAL)
     cfg = load_config()
     conn = storage.connect(cfg["database"]["market_data_path"])
     if a.pull:
-        return pull(conn, cfg)
+        import etf_rules
+        return pull(conn, cfg, etf_rules.payers() if a.funds else None)
     init(conn)
     print("{:,} dividends of {:,} stocks, {} to {}".format(*conn.execute("SELECT COUNT(*), COUNT(DISTINCT ticker), MIN(date), MAX(date) FROM dividends").fetchone()))
     return 0
