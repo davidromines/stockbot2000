@@ -832,3 +832,6 @@ Only the strongest 12-month winners had more big rises than falls (8.5% against 
 **Adopted, as Stage AQ12.** Score every stock on both sides at once: its chance of +20% in the next 20 sessions, less its chance of -20%. Buy the
 highest, with a wide stop and no profit target, so that a big run is held to its time limit. Trained each year on earlier years only, then the same tests
 as every other strategy.
+
+**Result, 12-26.** 17 of 24 variants made money on every period, all 17 also with dead companies taken to zero. The highest 1% of scores rose 20% within 20
+sessions two to almost five times as often as all stocks. Held 60 sessions beat 20. Table in HISTORY.
