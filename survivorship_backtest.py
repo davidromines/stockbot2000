@@ -342,6 +342,32 @@ def _combine(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values(["ticker", "date"], ignore_index=True)
 
 
+def batches(items: list, most: int) -> list:
+    """
+    `items` in groups whose rules together read at most `most` columns, those that read the same ones together.
+
+    One panel for all of them carries every column any of them reads. With 595 strategies waiting that was 223
+    columns, and the job was killed at its 6 GB cap each time it ran (2026-12-26). A rule that alone reads more
+    than `most` gets a group of its own.
+    """
+    import storage
+    left = [(s, storage.columns_read([s[2]])) for s in items]
+    out = []
+    while left:
+        first = max(range(len(left)), key=lambda i: len(left[i][1]))
+        s, cols = left.pop(first)
+        group, cols = [s], set(cols)
+        while left:
+            i = min(range(len(left)), key=lambda j: len(left[j][1] - cols))
+            if len(left[i][1] | cols) > most:
+                break
+            s, more = left.pop(i)
+            group.append(s)
+            cols |= more
+        out.append(group)
+    return out
+
+
 def run(conn, cfg, only: list | None = None, refill: bool = False, since: str | None = None) -> dict:
     """Compute every missing (strategy, mode) for the current generator and window. Resumable."""
     import bias_exposure as bias
@@ -358,12 +384,12 @@ def run(conn, cfg, only: list | None = None, refill: bool = False, since: str | 
     size = float(cfg["risk"]["position_size_usd"])
     cap = int((cfg.get("factory") or {}).get("max_entries_per_backtest", 5000))
     cm = costs_mod.CostModel(cfg)
+    most = int((cfg.get("factory") or {}).get("max_columns_per_panel", 40))
     wrote = 0
-    for fund in (False, True):                       # one real panel at a time keeps memory bounded
-        group = [s for s in todo if s[3] == fund]
-        if not any((k, v, m) not in done for k, v, _, _ in group for m in MODES):
-            continue
-        import storage
+    import storage
+    pending = [s for s in todo if any((s[0], s[1], m) not in done for m in MODES)]
+    groups = [(fund, g) for fund in (False, True) for g in batches([s for s in pending if s[3] == fund], most)]
+    for fund, group in groups:                       # one real panel at a time keeps memory bounded
         # Only the attached columns this group's rules read (OOM at 6 GB with all of them).
         need_cols = storage.columns_read([g for _, _, g, _ in group]) if fund else None
         # ...and only the columns the simulator needs plus what the group's rules read: the
@@ -374,8 +400,8 @@ def run(conn, cfg, only: list | None = None, refill: bool = False, since: str | 
             log.warning(f"empty real panel for {window}")
             continue
         for mode in MODES:
-            pending = [s for s in group if (s[0], s[1], mode) not in done]
-            if not pending:
+            waiting = [s for s in group if (s[0], s[1], mode) not in done]
+            if not waiting:
                 continue
             if mode == "exclude":
                 df, ex = real, real_ex
@@ -389,7 +415,7 @@ def run(conn, cfg, only: list | None = None, refill: bool = False, since: str | 
             del df, ex                                  # the panel holds its own sorted copy
             dd = bias.drawdown_column(panel.df)
             is_syn = panel.df["ticker"].astype(str).str.startswith(PREFIX).to_numpy()
-            for key, ver, g, _ in pending:
+            for key, ver, g, _ in waiting:
                 try:
                     r = simulator.simulate(g, panel, cm, size, max_entries=cap)
                 except Exception as e:                           # noqa: BLE001

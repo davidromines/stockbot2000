@@ -391,6 +391,7 @@ factory:
   validation_window: ["2020-01-01", "2022-12-31"]  # the Lab's validation window; the seal stays sealed
   min_backtest_trades: 30          # fewer is INSUFFICIENT_SAMPLE, not a verdict
   max_entries_per_backtest: 5000
+  max_columns_per_panel: 40        # the dead-company test loads its strategies in groups that read at most this many columns (memory)
 
 # Phase 13 §16 / Addendum B §B11. Nine leagues, each judged on its own horizon.
 # min_forward_sessions + min_closed_trades + positive net + drawdown under the

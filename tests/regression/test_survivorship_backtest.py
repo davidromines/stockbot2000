@@ -144,6 +144,18 @@ def main():
     check("exposure gate: >= limit of entries in deep drawdowns is out", not ok and "200-day high" in why, why)
     check("under the limit and profitable passes", ranking.gate(0.01, 0.10, 0.35)[0])
 
+    def reads(name, *cols):
+        return (name, 1, {"entry": {"op": "and", "args": [{"col": c} for c in cols]}}, True)
+    many = [reads(f"s{i}", *[f"c{(i * 7 + j) % 60}" for j in range(5)]) for i in range(60)] + [reads("wide", *[f"w{j}" for j in range(30)])]
+    import storage
+    groups = sb.batches(many, 20)
+    check("every strategy is in exactly one group", sorted(s[0] for g in groups for s in g) == sorted(s[0] for s in many))
+    check("no group reads more columns than allowed, except a rule that alone reads more",
+          all(len(g) == 1 or len(storage.columns_read([s[2] for s in g])) <= 20 for g in groups))
+    twice = [reads("a", "x", "y"), reads("b", "p", "q"), reads("c", "x", "y")]
+    check("strategies that read the same columns share a group", [sorted(s[0] for s in g) for g in sb.batches(twice, 2)] == [["a", "c"], ["b"]],
+          [[s[0] for s in g] for g in sb.batches(twice, 2)])
+
     print(f"\n  {'ALL PASS' if not FAILED else str(len(FAILED)) + ' FAILED'}")
     return 1 if FAILED else 0
 
