@@ -21,7 +21,8 @@ Addendum I holds the owner's words, answers and the list of rules removed.
   122 rejected ones. FINDINGS has the detail.
 - **The 15 rules from papers, tested once:** 8 made money on every period (least net new shares and debt, most debt for its equity, trading dollars far
   below usual, cheapest on free cash flow, biggest rise in return on assets, best 3 and best 6 months skipping the last, unusually bad day). Six lost money
-  on a period; "volume growth far below usual" made no trades and is still to be explained. `reports/jkp_rules_2026-12-26.md`.
+  on a period; "volume growth far below usual" was not tested: the history
+  panel has no column of shares traded (`storage.load_training_frame`). Two translated rules read it; the column is to be added, then both run. `reports/jkp_rules_2026-12-26.md`.
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
 
