@@ -47,10 +47,23 @@ Addendum I holds the owner's words, answers and the list of rules removed.
   commodity seasons, the breadth thrust, managed futures, minimum variance, two hedging rules, three pair rules.
 - **New listings:** 25 sessions after listing (+1.24% per trade to 2019, +0.04% in 2020-2022) and the first new high (+0.79%, then -2.02%): both rejected.
   Only companies still listed today are in that test, so it reads too high.
+- **Big runs, tested on every period** (`run_model.py`, 24 variants; owner's question: "why can't our system find the big runs"). A model scores each
+  stock's chance of rising 20% within 20 sessions less its chance of falling 20%, trained each year on earlier years only. The highest 1% of scores rose
+  20% two to almost five times as often as all stocks (13.7% against 5.2% in 2024, 14.3% against 6.7% in 2026) and rose more often than they fell in 9 of 11 years;
+  2021 and 2022 were the exceptions. 17 of 24 variants made money on every period, all 17 also with dead companies taken to zero:
+
+  | family | made money on every period | per trade 2016-2019, dead companies in | 2020-2022 | 2023 on |
+  |---|---|---|---|---|
+  | `big_run` (the score) | 5 of 8 | +0.61% to +2.60% | +0.04% to +1.50% | +1.48% to +4.38% |
+  | `big_run_trend` (and above the 200-day average) | 4 of 8 | +1.05% to +1.62% | +0.59% to +1.11% | +1.42% to +2.48% |
+  | `big_run_likely` (chance of the rise alone) | 8 of 8 | +0.93% to +2.68% | +0.41% to +1.78% | +0.34% to +1.66% |
+
+  Held 60 sessions beat 20: of the eight `big_run` and `big_run_trend` variants held 20, seven lost money in 2020-2022. Best: the highest 0.5% of scores, 60
+  sessions, 10 ATR stop.
 - **Exit limits:** every strategy on paper now has a stop and an exit limit; the last two without one were given theirs.
 - **Claude's part:** `claude_research.py` and the app task `daily-strategy-research` (11:00 UTC, only while the app is open); `ai_calls.py` stores the
   "buy or wait" calls on paper, 13 cases after the 12-24 close, first look at 100 closed trades.
-- **Built, data or models still loading when this was written:** big runs (`run_model.py`), neural networks on past returns (`deep_model.py`), what 37 famous
+- **Built, data or models still loading when this was written:** neural networks on past returns (`deep_model.py`), what 37 famous
   investors held (`guru_cols.py`), how much each annual report changed (`wording_cols.py`).
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
