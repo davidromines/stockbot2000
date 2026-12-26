@@ -106,10 +106,10 @@ Momentum and rotation:
   Nasdaq, gold, silver, platinum, energy timing: pair:nasdaq_ghm,gold_ghm,gold_mom12,silver_mom12,platinum_mom12,energy_2x
   CAN SLIM (O'Neil): fx:canslim
   Growth with momentum: fx:growth_momentum
-  Industry momentum (Moskowitz and Grinblatt): "todo: stocks of the strongest of 49 industries (industry.py has the groups)"
-  Momentum with a crash switch (Daniel and Moskowitz): "todo: 12-1 momentum off when the market is down over 2 years and swinging"
+  Industry momentum (Moskowitz and Grinblatt): fx:industry_momentum
+  Momentum with a crash switch (Daniel and Moskowitz): fx:momentum_crash_switch
   Frog in the pan (smooth momentum, Da, Gurun, Warachka): fx:smooth_momentum
-  Lead and lag between large and small stocks (Lo and MacKinlay): "todo: small stocks of an industry after its large ones rose this week"
+  Lead and lag between large and small stocks (Lo and MacKinlay): fx:industry_lead_lag
   Connected firms and shared analysts: "needs: customer and supplier links, analyst coverage"
 
 Chart patterns:
@@ -172,7 +172,7 @@ Value:
   Buffett's alpha: run:buffett
   Dogs of the Dow: "needs: the Dow's members on each past date"
   Country value (cheap markets by CAPE): "needs: past CAPE by country"
-  Value spread timing: "todo: hold value only while the gap between cheap and dear is wide"
+  Value spread timing: fx:value_spread_timing
 
 Quality and accounting:
   Gross profitability (Novy-Marx): fx:profitability
@@ -187,7 +187,7 @@ Quality and accounting:
   Fundamental momentum: fx:fundamental_momentum,fundamental_price_momentum,quality_momentum
   Sales and earnings growth: fx:revenue_growth,eps_growth
   Distress risk (Altman, Campbell and others): kf:kf_quality
-  Earnings manipulation (Beneish M-score): "todo: eight ratios from two yearly filings; hold the clean ones"
+  Earnings manipulation (Beneish M-score): fx:low_manipulation
   Text of filings (changed 10-K wording, Lazy Prices): "todo: compare each 10-K's text with the year before; EDGAR has the text"
   Tone of earnings calls: "needs: call transcripts"
 
@@ -211,10 +211,10 @@ Events:
   Days before earnings (announcement premium): run:earnings_study_2026-10-19.md
   Fed meeting drift: run:book151_2026-12-25.md
   Option-expiry week: etf:option_expiry_week
-  Spin-offs (Greenblatt): "todo: Form 10-12B registrations in EDGAR, bought after the first month"
-  Activist stakes (13D): "todo: Schedule 13D filings in EDGAR, bought at the next open"
+  Spin-offs (Greenblatt): fx:spin_off
+  Activist stakes (13D): fx:activist_stake
   Famous investors' holdings (13F): "todo: 13F filings in EDGAR, bought after each filing date"
-  Splits: "todo: buy at the announcement or the split day (as_traded.py has the days)"
+  Splits: fx:split_drift
   Dividend capture and ex-dividend drift: "todo: ex-dividend days from Yahoo"
   Index additions and deletions: "needs: past announcement dates of index changes"
   Merger arbitrage: "needs: deal terms and dates; a cash deal bought below its price fits a slot"
