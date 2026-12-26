@@ -138,6 +138,63 @@ check("BRK-A is NOT remapped — both classes are real common stock",
 check("a dashed ticker whose base is common stock remaps",
       p.get("ORPH-PX") == "ORPH")
 
+# --- the same defect without a dash (2026-12-26): Alphabet stood under GOOGN ----------
+import fundamental_features
+import sec_fundamentals
+import storage
+import sue_features
+import value_metrics
+
+db = storage.connect(tempfile.mktemp(suffix=".db"))
+storage.init_db(db); sec_fundamentals.init(db); value_metrics.init(db); fundamental_features.init(db); sue_features.init(db)
+db.execute("INSERT INTO prices (ticker, date, open, high, low, close, volume) VALUES ('SPY','2026-12-23',1,1,1,1,1)")
+pit_facts.annotate(db)                                             # adds its own columns
+if "ticker_raw" not in {r[1] for r in db.execute("PRAGMA table_info(sec_filings)")}:
+    db.execute("ALTER TABLE sec_filings ADD COLUMN ticker_raw TEXT")
+SEC = {1: ["GOOGL", "GOOG", "GOOGN"], 2: ["KMI"], 3: ["EP"], 4: ["NEW"], 5: ["CMCSA", "CCZ"], 6: ["FUND"], 7: ["AA", "AB"], 8: ["TOOK"]}
+kinds = {"GOOGL": "common_stock", "GOOG": "common_stock", "GOOGN": "preferred", "KMI": "common_stock", "EP": "common_stock",
+         "NEW": "common_stock", "OLD": "common_stock", "CMCSA": "common_stock", "CCZ": "common_stock", "FUND": "etf",
+         "TOOK": "common_stock", "WAS": "common_stock", "AA": "common_stock", "AB": "common_stock", "AAPL": "common_stock"}
+for t, kind in kinds.items():
+    db.execute("INSERT INTO symbols (ticker, security_type, first_seen, last_seen) VALUES (?,?,'2026-01-01','2026-12-23')", (t, kind))
+size = {"GOOGL": 30, "GOOG": 20, "KMI": 5, "EP": 1, "NEW": 4, "CMCSA": 50, "CCZ": 1, "AA": 10, "AB": 9, "AAPL": 99}
+for t, v in size.items():
+    for d in ("2026-12-22", "2026-12-23"):
+        db.execute("INSERT INTO prices (ticker, date, open, high, low, close, volume) VALUES (?,?,1,1,1,1,?)", (t, d, v))
+db.execute("INSERT INTO prices (ticker, date, open, high, low, close, volume) VALUES ('NEW','2026-06-01',1,1,1,1,4)")
+db.execute("INSERT INTO prices (ticker, date, open, high, low, close, volume) VALUES ('TOOK','2012-05-01',1,1,1,1,4)")
+db.execute("INSERT INTO prices (ticker, date, open, high, low, close, volume) VALUES ('WAS','2026-10-30',1,1,1,1,4)")
+FILED = [("g1", 1, "20240201", "GOOGN"), ("g2", 1, "20250201", "GOOGN"), ("k1", 2, "20240201", "EP"), ("e1", 3, "20240201", "EP"),
+         ("n1", 4, "20240201", "OLD"), ("n2", 4, "20260801", "OLD"), ("c1", 5, "20240201", "CCZ"), ("f1", 6, "20240201", "OLDF"),
+         ("a1", 7, "20240201", "AB"), ("z1", 9, "20240201", "GONE"),
+         ("m1", 8, "20250301", "WAS"), ("m2", 8, "20261101", "WAS"), ("m3", 10, "20250301", "TOOK")]
+for adsh, cik, filed, t in FILED:
+    db.execute("INSERT INTO sec_filings (adsh, cik, form, period, filed, ticker) VALUES (?,?,'10-K',?,?,?)", (adsh, cik, filed, filed, t))
+db.commit()
+
+pick = sec_fundamentals.choose_tickers(db, SEC)
+check("the common stock is picked, and of two classes the one traded most", pick[1] == "GOOGL" and pick[5] == "CMCSA", str(pick))
+check("a class already in use stays while the other does not trade twice as much", pick[7] == "AB", str(pick))
+dry = ftm.apply(db, dry_run=True, listed=SEC)
+check("a dry run changes nothing", dry["updated"] == 0 and db.execute("SELECT ticker FROM sec_filings WHERE adsh='g1'").fetchone()[0] == "GOOGN")
+ftm.apply(db, dry_run=False, listed=SEC)
+now = dict(db.execute("SELECT adsh, ticker FROM sec_filings").fetchall())
+check("a company under one of its preferred shares moves to its common stock", now["g1"] == now["g2"] == "GOOGL", str(now))
+check("a company under a ticker another company has now moves, the other company stays", now["k1"] == "KMI" and now["e1"] == "EP", str(now))
+check("after a new ticker only the filings since its first price move", now["n1"] == "OLD" and now["n2"] == "NEW", str(now))
+check("a ticker taken over in a merger counts from the merger", (now["m1"], now["m2"], now["m3"]) == ("WAS", "TOOK", "TOOK"), str(now))
+check("a fund, a class in use and a company the SEC no longer lists stay", (now["f1"], now["a1"], now["z1"]) == ("OLDF", "AB", "GONE"), str(now))
+check("the first ticker is kept for undoing", db.execute("SELECT ticker_raw FROM sec_filings WHERE adsh='g1'").fetchone()[0] == "GOOGN")
+check("a second run finds nothing", ftm.apply(db, dry_run=False, listed=SEC)["updated"] == 0)
+check("without the SEC's list only the dash rule runs", ftm.apply(db, dry_run=True)["candidates"] == 0)
+
+db.execute("INSERT INTO fundamentals (ticker, adsh, filed) VALUES ('GOOGN','g1','2024-02-01')")
+db.commit()
+check("the columns made from a moved filing are worked out again", ftm.again(db) == 1)
+check("and nothing is left under the old ticker", db.execute("SELECT COUNT(*) FROM fundamentals WHERE ticker='GOOGN'").fetchone()[0] == 0)
+check("a second time there is nothing to do", ftm.again(db) == 0)
+
+
 res = ftm.apply(conn, dry_run=True)
 check("a dry run changes nothing", res["updated"] == 0
       and conn.execute("SELECT ticker FROM sec_filings WHERE adsh='c1'"

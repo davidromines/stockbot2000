@@ -685,13 +685,15 @@ def load_traded(conn, folder=None) -> tuple:
     return priced, n
 
 
-def build(conn, limit: int | None = None, since: str | None = None) -> None:
+def build(conn, limit: int | None = None, since: str | None = None, ciks: list | None = None) -> None:
     init(conn)
     q = ("SELECT adsh, ticker, filed, period, form, cik FROM sec_filings "
          "WHERE ticker IS NOT NULL")
     params: list = []
     if since:
         q += " AND filed >= ?"; params.append(since)
+    if ciks:
+        q += f" AND cik IN ({','.join('?' * len(ciks))})"; params += ciks
     q += " ORDER BY ticker, filed"
     if limit:
         q += f" LIMIT {int(limit)}"

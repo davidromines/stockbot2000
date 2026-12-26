@@ -205,6 +205,41 @@ def fetch(start_year: int = 2009, rate: float = 0.8, new: list | None = None) ->
     return got
 
 
+def listed_tickers() -> dict:
+    """{cik: every ticker of the company}, in the SEC's order."""
+    r = requests.get("https://www.sec.gov/files/company_tickers.json",
+                     headers={"User-Agent": UA}, timeout=60)
+    r.raise_for_status()
+    out = {}
+    for v in r.json().values():
+        out.setdefault(int(v["cik_str"]), []).append(v["ticker"].upper())
+    return out
+
+
+def choose_tickers(conn, listed: dict) -> dict:
+    """
+    {cik: the one ticker its filings belong to}: the common stock, and of several classes the one traded most.
+
+    A company has up to twenty tickers: preferred shares, notes, warrants, a second class. Until 2026-12-26 the LAST one of
+    the SEC's list was taken, so Alphabet's filings stood under GOOGN, Bristol-Myers' under CELG-RI and Duke Energy's under
+    DUKU, and 193 tradeable companies had no filing at all for the strategies that read them (docs/FINDINGS.md).
+    """
+    common = {r[0] for r in conn.execute("SELECT ticker FROM symbols WHERE security_type='common_stock'")}
+    held = {(r[0], r[1]) for r in conn.execute("SELECT DISTINCT cik, ticker FROM sec_filings WHERE ticker IS NOT NULL")}
+    out = {}
+    for cik, names in listed.items():
+        two = [t for t in names if t in common]
+        if len(two) > 1:
+            traded = {t: conn.execute("SELECT SUM(close*volume) FROM (SELECT close, volume FROM prices WHERE ticker=? AND date>= "
+                                      "(SELECT date(MAX(date), '-90 days') FROM prices WHERE ticker='AAPL'))", (t,)).fetchone()[0] or 0 for t in two}
+            top = max(two, key=traded.get)
+            # The one already in use stays unless another trades twice as much: two classes of equal size would swap every night.
+            out[cik] = next((t for t in two if (cik, t) in held and 2 * traded[t] > traded[top]), top)
+        else:
+            out[cik] = two[0] if two else names[0]
+    return out
+
+
 def _ticker_map(conn) -> dict:
     """
     CIK -> ticker, from the SEC's own mapping plus our EDGAR registry.
@@ -217,11 +252,7 @@ def _ticker_map(conn) -> dict:
     """
     m = {}
     try:
-        r = requests.get("https://www.sec.gov/files/company_tickers.json",
-                         headers={"User-Agent": UA}, timeout=60)
-        r.raise_for_status()
-        for v in r.json().values():
-            m[int(v["cik_str"])] = v["ticker"].upper()
+        m = choose_tickers(conn, listed_tickers())
     except Exception as e:
         log.warning(f"SEC ticker map unavailable ({e}); falling back to edgar_companies")
     try:

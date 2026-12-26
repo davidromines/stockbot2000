@@ -39,11 +39,21 @@ and nothing downstream would ever notice.
 
 The original value is preserved in `ticker_raw` so the repair is auditable and
 reversible.
+
+THE SAME DEFECT WITHOUT A DASH (2026-12-26)
+-------------------------------------------
+Nasdaq names carry no dash: Alphabet stood under GOOGN, Super Micro under SMCIP,
+Bristol-Myers under CELG-RI. 193 tradeable companies were still missing.
+`by_company` goes by the SEC's list of each company's tickers instead of by the
+spelling. A company that changed its ticker keeps its older filings under the
+old one, where the older prices are, unless the old one is another company's now.
+A company that took over another one's ticker in a merger gets it from then on.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
 import logging
 
+import sec_fundamentals
 import storage
 from universe import load_config
 
@@ -72,10 +82,55 @@ def plan(conn) -> list:
     return sorted(out, key=lambda x: -x["filings"])
 
 
-def apply(conn, dry_run: bool = True) -> dict:
+def by_company(conn, listed: dict) -> list:
+    """Reads only. The filings that stand under another ticker than the one sec_fundamentals.choose_tickers picks."""
+    kind = dict(conn.execute("SELECT ticker, security_type FROM symbols"))
+    owner = {t: cik for cik, names in listed.items() for t in names}
+    want, out = sec_fundamentals.choose_tickers(conn, listed), []
+    for cik, was, n in conn.execute("SELECT cik, ticker, COUNT(*) FROM sec_filings WHERE ticker IS NOT NULL GROUP BY 1, 2").fetchall():
+        to = want.get(cik)
+        if to is None or to == was or kind.get(to) != "common_stock":
+            continue
+        since = "0"
+        if kind.get(was) == "common_stock" and owner.get(was) in (None, cik):         # the older prices may stand under the old one only
+            first = conn.execute("SELECT MIN(date) FROM prices WHERE ticker=?", (to,)).fetchone()[0]
+            if conn.execute("SELECT 1 FROM sec_filings WHERE ticker=? AND cik<>?", (to, cik)).fetchone():     # a merger: the ticker was another company's
+                first = conn.execute("SELECT date(MAX(date), '+1 day') FROM prices WHERE ticker=?", (was,)).fetchone()[0] or first
+            since = (first or "9999-12-31").replace("-", "")
+            n = conn.execute("SELECT COUNT(*) FROM sec_filings WHERE cik=? AND ticker=? AND filed>=?", (cik, was, since)).fetchone()[0]
+        if n:
+            out.append({"from": was, "to": to, "filings": n, "dashed_type": kind.get(was, "not listed"), "cik": cik, "since": since})
+    return sorted(out, key=lambda x: -x["filings"])
+
+
+def again(conn) -> int:
+    """Work out again what stands under a ticker its filing no longer has. Returns the companies. Resumable: they are found by comparing."""
+    import fundamental_features
+    import sue_features
+    import value_metrics
+    q = "FROM fundamentals f JOIN sec_filings s ON s.adsh=f.adsh WHERE s.ticker<>f.ticker"
+    ciks = [r[0] for r in conn.execute(f"SELECT DISTINCT s.cik {q}")]
+    if not ciks:
+        return 0
+    old = [r[0] for r in conn.execute(f"SELECT DISTINCT f.ticker {q}")]
+    ph = ",".join("?" * len(ciks))
+    names = sorted({r[0] for r in conn.execute(f"SELECT DISTINCT ticker FROM sec_filings WHERE ticker IS NOT NULL AND cik IN ({ph})", ciks)} | set(old))
+    value_metrics.build(conn, ciks=ciks)
+    conn.execute("DELETE FROM fundamentals WHERE EXISTS (SELECT 1 FROM sec_filings s WHERE s.adsh=fundamentals.adsh AND s.ticker<>fundamentals.ticker)")
+    for table in ("daily_fundamentals", "daily_sue"):
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
+            conn.executemany(f"DELETE FROM {table} WHERE ticker=?", [(t,) for t in old])
+    fundamental_features.build(conn, tickers=names)
+    sue_features.build(conn, tickers=names)
+    conn.commit()
+    return len(ciks)
+
+
+def apply(conn, dry_run: bool = True, listed: dict | None = None) -> dict:
     rows = plan(conn)
+    mine = by_company(conn, listed) if listed else []
     if dry_run:
-        return {"candidates": len(rows), "updated": 0, "rows": rows}
+        return {"candidates": len(rows) + len(mine), "updated": 0, "rows": rows + mine}
 
     have = {r[1] for r in conn.execute("PRAGMA table_info(sec_filings)")}
     if "ticker_raw" not in have:
@@ -91,8 +146,12 @@ def apply(conn, dry_run: bool = True) -> dict:
             "UPDATE sec_filings SET ticker_raw = COALESCE(ticker_raw, ticker), "
             "ticker = ? WHERE ticker = ?", (r["to"], r["from"]))
         n += cur.rowcount
+    mine = by_company(conn, listed) if listed else []
+    for r in mine:
+        n += conn.execute("UPDATE sec_filings SET ticker_raw=COALESCE(ticker_raw, ticker), ticker=? WHERE cik=? AND ticker=? AND filed>=?",
+                          (r["to"], r["cik"], r["from"], r["since"])).rowcount
     conn.commit()
-    return {"candidates": len(rows), "updated": n, "rows": rows}
+    return {"candidates": len(rows) + len(mine), "updated": n, "rows": rows + mine}
 
 
 def main() -> int:
@@ -102,10 +161,15 @@ def main() -> int:
     a = ap.parse_args()
     cfg = load_config(); runtime.be_nice()
     conn = storage.connect(cfg["database"]["market_data_path"])
-    res = apply(conn, dry_run=not a.run)
+    try:
+        listed = sec_fundamentals.listed_tickers()
+    except Exception as e:
+        log.warning(f"SEC ticker list unavailable ({e}): only the tickers with a dash are looked at")
+        listed = None
+    res = apply(conn, dry_run=not a.run, listed=listed)
 
     print(f"\n  ISSUER TICKER REPAIR{'' if a.run else '  (DRY RUN)'}")
-    print(f"  {res['candidates']} tickers point at a preferred or warrant series")
+    print(f"  {res['candidates']} tickers point at another share of the company")
     print("  " + "-" * 70)
     print(f"  {'from':<12}{'to':<10}{'filings':>9}   dashed security type")
     for r in res["rows"][:20]:
@@ -116,8 +180,7 @@ def main() -> int:
     if a.run:
         print(f"  updated {res['updated']:,} filing rows; originals kept in "
               f"ticker_raw")
-        print("  Re-run value_metrics and fundamental_features to rebuild the")
-        print("  screens against the repaired mapping.")
+        print(f"  {again(conn):,} companies worked out again under the right ticker")
     else:
         print("  Re-run with --run to apply. 45 ambiguous cases are left alone:")
         print("  BRK-A and BRK-B are both real common stock, and inventing one")

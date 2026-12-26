@@ -5,6 +5,24 @@ changing fills, exits, the null, fundamentals or the universe.
 
 ---
 
+## 193 tradeable companies had no filings, Alphabet among them — 2026-12-26. Fixed
+
+A company can have twenty tickers at the SEC: the common stock, a second class, preferred shares, notes, warrants. `sec_fundamentals`
+kept the last one of the SEC's list, so Alphabet's reports stood under GOOGN, Bristol-Myers' under CELG-RI, Duke Energy's under DUKU,
+T-Mobile's under TMUSL, Super Micro's under SMCIP and Prologis' under PLDGP. The repair of 2026-09-22 (next but two) looked for a dash
+in the ticker, and Nasdaq names have none.
+
+- **Size of it.** 505 of the 2,800 common stocks that can be traded had no filing. 193 of them for this reason, 32 because they had
+  changed their ticker, 42 because the filings stood under a class that hardly trades (Comcast under CCZ, Berkshire under BRK-A).
+- **What it did.** Every rule that reads reports, large investors, insiders by industry or earnings surprises could not buy these
+  companies, live or in a test. No price was wrong and no result was inflated: the choice was too small, and short of large companies.
+- **The fix.** `choose_tickers` takes the common stock, and of several classes the one that trades most (the one in use stays unless
+  another trades twice as much, or two equal classes would swap every night). `fix_ticker_map.py`, in the nightly run since September,
+  now compares every filing with that choice and works out the affected companies again. The first ticker stays in `ticker_raw`.
+- **A company that changed its ticker** keeps its older reports under the old one when the older prices are there. A company that got its
+  ticker in a merger (Indivior is SUPN since November 2026, before that SUPN was Supernus) gets it from the merger on.
+- **Still missing:** mostly foreign companies that report on form 20-F (TSM, ASML, NVO), which this project does not read.
+
 ## Past market values were wrong, and flattered every value strategy — 2026-12-26. Fixed
 
 `value_metrics` multiplied the shares a company reported by its close from `prices`. Those closes are adjusted for every later split

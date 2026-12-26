@@ -91,7 +91,7 @@ def init(conn) -> None:
     conn.commit()
 
 
-def build(conn, start: str = "2009-01-01", limit: int | None = None) -> None:
+def build(conn, start: str = "2009-01-01", limit: int | None = None, tickers: list | None = None) -> None:
     """
     Forward-fill each company's latest known filing across its trading days.
 
@@ -101,7 +101,7 @@ def build(conn, start: str = "2009-01-01", limit: int | None = None) -> None:
     not equally informative and a strategy should be able to tell them apart.
     """
     init(conn)
-    tickers = [r[0] for r in conn.execute(
+    tickers = tickers or [r[0] for r in conn.execute(
         "SELECT DISTINCT ticker FROM fundamentals ORDER BY ticker")]
     if limit:
         tickers = tickers[:limit]

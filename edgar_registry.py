@@ -226,11 +226,8 @@ def map_tickers(conn) -> None:
     is exactly the asymmetry being measured: the registry knows the company
     existed, our price database does not, and the ticker map cannot bridge it.
     """
-    r = requests.get("https://www.sec.gov/files/company_tickers.json",
-                     headers={"User-Agent": UA}, timeout=60)
-    r.raise_for_status()
-    data = r.json()
-    pairs = [(v["ticker"].upper(), int(v["cik_str"])) for v in data.values()]
+    import sec_fundamentals
+    pairs = [(t, cik) for cik, t in sec_fundamentals.choose_tickers(conn, sec_fundamentals.listed_tickers()).items()]
     conn.executemany("UPDATE edgar_companies SET ticker=? WHERE cik=?", pairs)
     conn.commit()
     n = conn.execute("SELECT COUNT(*) FROM edgar_companies WHERE ticker IS NOT NULL").fetchone()[0]
