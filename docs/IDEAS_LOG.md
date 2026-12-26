@@ -817,6 +817,6 @@ answers LONG, SHORT or WAIT with entry, stop, targets, size and why the trade co
 - Step 5 opens a public web address into the machine that runs Claude. This machine holds the Robinhood sign-in, so that is declined.
 - SHORT is not possible in this account. We already compute all the inputs from our own prices.
 
-**Adopted, as Stage AR.** (1) The five-part score, written by us on daily bars, through the same tests as every other strategy. (2) Claude's
+**Adopted, as Stage AR** (`docs/AI_CALL_PLAN.md`). (1) The five-part score, written by us on daily bars, through the same tests as every other strategy. (2) Claude's
 one-word call: before each day's paper buys Claude sees the numbers and answers BUY or WAIT; the calls are kept and scored later. That can
 only be judged forward, because the model has read about the past. No outside code, no webhook, no TradingView.
