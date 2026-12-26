@@ -9,7 +9,7 @@ changing fills, exits, the null, fundamentals or the universe.
 
 A company can have twenty tickers at the SEC: the common stock, a second class, preferred shares, notes, warrants. `sec_fundamentals`
 kept the last one of the SEC's list, so Alphabet's reports stood under GOOGN, Bristol-Myers' under CELG-RI, Duke Energy's under DUKU,
-T-Mobile's under TMUSL, Super Micro's under SMCIP and Prologis' under PLDGP. The repair of 2026-09-22 (next but two) looked for a dash
+T-Mobile's under TMUSL, Super Micro's under SMCIP and Prologis' under PLDGP. The repair of 2026-09-22 (further down) looked for a dash
 in the ticker, and Nasdaq names have none.
 
 - **Size of it.** 505 of the 2,800 common stocks that can be traded had no filing. 193 of them for this reason, 32 because they had
