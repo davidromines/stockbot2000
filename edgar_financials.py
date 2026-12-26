@@ -268,6 +268,7 @@ def run(conn, days, get_text, get_json, only_ciks=None):
         entries = parse_index(text)
         if only_ciks is not None:
             entries = [e for e in entries if e["cik"] in only_ciks]
+        entries.sort(key=lambda e: e["adsh"][:10] != f"{e['cik']:010d}")       # a joint report belongs to the parent, who files it
         stats["filings_seen"] += len(entries)
         for entry in entries:
             n = load_filing(conn, entry, get_json, tmap)

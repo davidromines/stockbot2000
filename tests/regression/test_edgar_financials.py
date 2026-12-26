@@ -102,4 +102,11 @@ check("run records the processed day; a missing index records nothing", days == 
 check("run honours only_ciks (BIG not in the priced universe)",
       stats["filings_seen"] == 1 and stats["loaded"] == 1, stats)
 
+joint = [{"form": "10-Q", "name": n, "cik": c, "filed": "20260805", "adsh": ADSH} for n, c in (("SUBSIDIARY", 555), ("8X8", int(ADSH[:10])))]
+order, ef_parse, ef_load = [], ef.parse_index, ef.load_filing
+ef.parse_index, ef.load_filing = lambda text: list(joint), lambda c, e, g, t: order.append(e["name"]) or 0
+ef.run(conn2, ["2026-08-05"], lambda url: "x", get_json)
+ef.parse_index, ef.load_filing = ef_parse, ef_load
+check("a joint report is stored under the parent, not under the subsidiary listed first", order == ["8X8", "SUBSIDIARY"], order)
+
 sys.exit(1 if FAILED else 0)
