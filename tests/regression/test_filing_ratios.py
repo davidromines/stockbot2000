@@ -11,13 +11,11 @@ import sqlite3
 import numpy as np
 import pandas as pd
 
-import factory_families
 import filing_ratios as fr
 import genome as gn
 import second_market
 import storage
 import strategy_factory as sf
-import survivorship_backtest as sb
 
 FAILS = []
 

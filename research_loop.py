@@ -176,7 +176,7 @@ def main(argv=None) -> int:
         wrong = health(conn, cfg, dt.datetime.now(dt.timezone.utc))
         if wrong:
             import notify
-            notify.problem("research", wrong)
+            notify.notify("research", wrong)                      # events.log only: a new phone message is the owner's to add
     if a.report or not a.run:
         print(report(connect(load_config())))
     return 0

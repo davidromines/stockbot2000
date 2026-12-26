@@ -44,7 +44,7 @@ check("the as-of join takes the latest filing AT OR BEFORE the review date",
 # look-ahead precisely where it does most damage, since dilution is what
 # distressed companies do next.
 import value_metrics
-mc_src = inspect.getsource(value_metrics._market_cap)
+mc_src = inspect.getsource(value_metrics._market_cap) + inspect.getsource(value_metrics.filing_price)
 check("market cap uses the price on the filing date, not today's",
       "date<=?" in mc_src.replace(" ", "") or "date <= ?" in mc_src)
 check("market cap uses shares from the filing, not a current quote",
