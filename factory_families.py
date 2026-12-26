@@ -1,8 +1,7 @@
 """Strategy families added to the factory after its first set, one section per roadmap stage.
 
 Templates, not search: each family is a fixed encoding of a published or proposed effect with a small grid,
-registered through strategy_factory.family like the built-in ones, so the freeze boundary applies unchanged
-(no factory output may enter the evolutionary population). Where an encoding deviates from its source the
+registered through strategy_factory.family like the built-in ones. Where an encoding deviates from its source the
 rationale says so in a few words.
 
 Importing this module registers the families; strategy_factory imports it. Registration is idempotent
@@ -350,6 +349,27 @@ def _analog():
         data=("features", "daily_fundamentals", "analog scores"))
 
 
+def _five_part():
+    # docs/AI_CALL_PLAN.md (Stage AR1). Twenty points a part, so a score of 70 or more is four of the five. Fixed before any run.
+    import itertools
+    parts = (sf.and_(sf.gt(sf.col("price_above_sma50"), sf.k(0.5)), sf.gt(sf.col("golden_cross"), sf.k(0.5))),    # trend
+             sf.gt(sf.col("macd_hist"), sf.k(0)),                                                                 # momentum
+             sf.gt(sf.col("adx_14"), sf.k(25)),                                                                   # strength
+             sf.gt(sf.col("vol_ratio"), sf.k(1.5)),                                                               # volume
+             sf.gt(sf.col("stoch_k"), sf.col("stoch_d")))                                                         # shorter time frame
+
+    def _g(p):
+        sets = [sf.and_(*c) for c in itertools.combinations(parts, int(p["n"]))]
+        entry = sets[0]
+        for x in sets[1:]:
+            entry = {"op": "or", "args": [entry, x]}
+        return sf.G(entry, sf.lt(sf.col("price_above_sma50"), sf.k(0.5)), 2.5, p["hold"])
+    sf.family(
+        "five_part_score", "momentum",
+        "Trend, momentum, strength, volume and the short-term swing agree at the close: the move has several kinds of buyers behind it.",
+        {"n": [4, 5], "hold": [10, 20]}, _g)
+
+
 def link_library(conn):
     """Stamp strategy_library rows with the family that implements them.
 
@@ -367,5 +387,5 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog):
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part):
     _add()

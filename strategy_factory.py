@@ -3,18 +3,10 @@ The Strategy Factory. Phase 13 §4-6, §21, §31; Addendum B §B16.
 
 Every family is an economic hypothesis first and a rule second: it names why
 it might work (§31), what data it needs, which league judges it (§16), and a
-SMALL fixed parameter grid. Templates, not search — the frozen evolutionary
-search stays frozen (B16), and a grid of at most a handful of points per
-family is what keeps combinations from exploding (§4B).
-
-**The freeze boundary.** Template generation is a separate governed path, not
-an exemption from the freeze: `search.mode: FROZEN` governs evolve.py, and
-lifting it stays a human edit to config.yaml. No factory output may enter the
-evolutionary population — evolve.py, genome.py's seeding, seeds.py and
-lab_loop.sh read nothing from strategy_meta, research_queue or this module.
-If that ever changes, the freeze applies at that boundary.
-tests/regression/test_freeze_boundary.py fails the gate if any of them
-starts referencing the factory.
+SMALL fixed parameter grid: at most a handful of points per family is what
+keeps combinations from exploding (§4B). Mixing parts of different families
+is combine.py's job, and evolve.py searches freely; both run every night
+(research_loop.py, Addendum I).
 
 A family whose data does not exist point-in-time here is still generated as a
 fully specified object, marked `data_available: False` with the reason. The
@@ -269,7 +261,7 @@ for nm, why, need in (("quality_low_volatility", "Profitable, stable firms: two 
 
 
 # The families added since (published signals, the Knowledge Library, short-term, composite, analogs)
-# live in their own module and register into F on import. Same freeze boundary as everything above.
+# live in their own module and register into F on import.
 # Run as a script this module is __main__: alias it, or the import below would load a
 # second copy of strategy_factory and register the families into that copy's F.
 import sys as _sys  # noqa: E402

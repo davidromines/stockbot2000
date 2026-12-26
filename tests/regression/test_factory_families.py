@@ -84,11 +84,18 @@ def main():
         check(f"grid_points:{name}", len(sf.grid_points(sf.F[name], 8)) >= 1,
               "no grid points")
 
-    # freeze boundary: no evolutionary machinery referenced
-    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))), "factory_families.py")).read()
-    check("no_evolve_import", "import evolve" not in src and "from evolve" not in src, "")
-    check("no_seeds_import", "import seeds" not in src and "from seeds" not in src, "")
+    # Stage AR1: a score of 70 or more is four of the five parts (docs/AI_CALL_PLAN.md)
+    import genome
+    import itertools
+    import pandas as pd
+    rows = [dict(zip(("trend", "macd_hist", "adx_14", "vol_ratio", "stoch_k"), x)) for x in itertools.product((0, 1), repeat=5)]
+    df = pd.DataFrame([{"price_above_sma50": r["trend"], "golden_cross": r["trend"], "macd_hist": r["macd_hist"] - 0.5, "adx_14": 15 + 20 * r["adx_14"],
+                        "vol_ratio": 1 + r["vol_ratio"], "stoch_k": 40 + 20 * r["stoch_k"], "stoch_d": 50} for r in rows])
+    df["ticker"], df["date"] = [f"T{i}" for i in range(len(df))], "2020-01-02"
+    for n in (4, 5):
+        g = sf.F["five_part_score"]["build"]({"n": n, "hold": 10})
+        got = genome.evaluate(g["entry"], df).tolist()
+        check(f"five_part_score:{n}", got == [sum(r.values()) >= n for r in rows], got)
 
     if FAILED:
         print(f"\n  {len(FAILED)} FAILED")

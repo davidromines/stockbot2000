@@ -100,4 +100,5 @@ Filled in as each one is changed (Stage AQ). The old text stays in `docs/HISTORY
 | A strategy that made money but failed the pipeline's FRAGILE check is rejected | 2026-11 | The check is recorded; the strategy goes to paper |
 | No new strategy candidates: templates, test queue, pipeline and paper funds for every idea switched off | 2026-12-23 | `research_loop.py` runs them all, outside the daily job and market hours |
 | `search.mode: FROZEN`, no evolutionary search | 2026-09-22 | ACTIVE, one run a day |
+| No strategy part may pass between the templates and the free search | 2026-09-24 | Gone with the freeze; `combine.py` mixes parts from every source |
 | DeepSeek never in a scheduled job | 2026-09-28 | One scheduled step, at most $0.25 a day (owner 2026-12-26) |
