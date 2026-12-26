@@ -96,8 +96,22 @@ Addendum I holds the owner's words, answers and the list of rules removed.
 - **Exit limits:** every strategy on paper now has a stop and an exit limit; the last two without one were given theirs.
 - **Claude's part:** `claude_research.py` and the app task `daily-strategy-research` (11:00 UTC, only while the app is open); `ai_calls.py` stores the
   "buy or wait" calls on paper, 13 cases after the 12-24 close, first look at 100 closed trades.
-- **Built, data or models still loading when this was written:** neural networks on past returns (`deep_model.py`), how much each annual
-  report changed (`wording_cols.py`).
+- **About 100 companies got back their reports from before a merger** (Exxon Mobil, Disney, Alphabet, Cigna, BlackRock, Linde): 2,685 reports that stood
+  under an earlier SEC number, found by equal figures (`fix_ticker_map.earlier_numbers`). Detail in FINDINGS.
+- **Neural networks on a stock's own past returns** (`deep_model.py`, one a year, trained on the ten years before; 27 variants tested). The tenth it
+  liked best beat the tenth it liked least in 10 of 11 years (not 2020). 12 made money on every period:
+
+  | family | made money on every period | also with dead companies taken to zero | per trade 2016-2019, dead companies in | 2020-2022 | 2023 on |
+  |---|---|---|---|---|---|
+  | `deep_and_trees` (liked by the network and by the big-run model) | 4 of 4 | 4 | +2.07% to +3.87% | +1.22% to +1.68% | +0.95% to +3.97% |
+  | `deep_month` | 4 of 10 | 1 | +0.20% to +0.92% | +0.20% to +0.54% | +0.30% to +0.84% |
+  | `deep_trend` | 2 of 4 | 0 | +0.36% to +0.45% | +0.06% to +0.13% | +0.34% to +0.36% |
+  | `deep_week` | 2 of 9 | 0 | +0.22% to +0.29% | +0.56% (both) | +0.15% to +0.18% |
+
+  Alone the networks earn little; with the big-run model all four hold up, best when held 60 sessions with a 10 ATR stop.
+- **The dead-company test ran out of memory each time the research loop started it:** one panel carried the 223 columns of all 595 waiting strategies.
+  It now loads them in groups of at most 40 columns (`factory.max_columns_per_panel`).
+- **Built, data still loading when this was written:** how much each annual report changed (`wording_cols.py`).
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
 

@@ -5,6 +5,23 @@ changing fills, exits, the null, fundamentals or the universe.
 
 ---
 
+## About 100 companies lost their reports from before a merger or a new holding company — 2026-12-26. Fixed
+
+A company that gets a new parent, or merges into a new shell, gets a new number at the SEC, and its older reports stay under the old
+one. Exxon Mobil's history began in 2026, Disney's in 2019, Alphabet's in 2015, Cigna's in 2018, BlackRock's in 2024.
+
+- **The fix.** `fix_ticker_map.earlier_numbers`: the first reports under the new number repeat last year's figures, so the reports of the
+  old number are found by equal figures (at least six of them and 70% of those both state), never by name. It runs nightly for companies
+  new in the last 400 days, and with `--all` for every company.
+- **Size of it.** 101 old numbers, 2,685 reports joined; 22 reports of empty merger shells lost their ticker. For most of them
+  the history now starts in 2009 to 2011.
+- **What it did.** Rules that need years of reports could not buy these companies in the years before. 78 of the first 87 old numbers were
+  also counted among the dead companies, nearly all as "acquired". `dead_evidence.py` now marks them `transfer_not_death`; the synthetic
+  universe follows when it is next rebuilt.
+- **Known gap.** Baker Hughes before 2017 has no reports: the first ones under its new number carry the figures of GE's oil business.
+- **Also repaired with the ticker map ("193 tradeable companies", below):** 787 companies were checked for reports since July and 71 missing ones loaded; 33,817 event rows
+  moved to the right ticker; a joint report of a parent and its subsidiaries stands under the parent (Southern stood under Georgia Power).
+
 ## 252 stocks held by large investors stood under another company — 2026-12-26. Fixed
 
 A 13F names a stock as the manager typed it. Matching those names with EDGAR's list sent D R HORTON to Hortonworks, M & T BK and CREDIT ACCEP
