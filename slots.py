@@ -106,6 +106,13 @@ DEFAULTS = {
                "switching_cost": 0.004, "se_multiple": 1.0, "se_fallback": 0.01},
     # Stage AD3.3 (owner H7b): order holders and challengers by "raw" score or "risk_adjusted" (score per unit of risk).
     "score_mode": "raw",
+    # Stage AQ (owner directive 2026-12-26), all off unless config.yaml sets them:
+    # {"fraction": 0.98, "weights": {3: 2}} sizes every slot as a share of the live account (slot_capital).
+    "share_of_account": None,
+    "fill_idle": False,              # money a slot's own strategy cannot spend goes to the next best contenders
+    "standin_tries": 15,             # contenders tried for each slot's idle money in one buying pass
+    "run_off": False,                # a slot's old positions leave by their own stops and exits, not when it changes hands
+    "max_buys_per_pass": 0,          # orders one buying pass may place before it stops until the next poll; 0 = no limit
 }
 NY = ZoneInfo("America/New_York")
 # Settings whose change is a change of the RULES (grandfathering compares a holder's assignment against these).
@@ -230,10 +237,37 @@ def current(conn, cfg: dict | None = None) -> dict:
     # Owner 2026-12-23 (market review #5): a slot may carry its own capital (slots.capital_by_slot: the Nasdaq slot and
     # the factor basket $25, the rest capital_per_slot). Applied here so every reader of a holder sees the same budget.
     caps = {int(k): float(v) for k, v in (settings(cfg or {}).get("capital_by_slot") or {}).items()}
+    caps.update(slot_capital(conn, cfg))
     for sl, h in out.items():
         if h and sl in caps:
             h["capital_usd"] = caps[sl]
     return out
+
+
+def slot_capital(conn, cfg: dict | None) -> dict:
+    """slot -> dollars when slots are shares of the live account (`slots.share_of_account`: {fraction, weights}), else
+    {}. The newest account reading (live_equity) times `fraction` is split by weight, 1 for a slot not named, so the
+    same settings fit a $77 account and a $1,000 one. No reading yet: {} (the fixed capital_per_slot applies)."""
+    s = settings(cfg or {})
+    sh = s.get("share_of_account") or {}
+    if not sh:
+        return {}
+    try:
+        r = conn.execute("SELECT equity FROM live_equity WHERE equity > 0 ORDER BY at DESC LIMIT 1").fetchone()
+    except sqlite3.Error:
+        r = None
+    if not r:
+        return {}
+    given = {int(k): float(v) for k, v in (sh.get("weights") or {}).items()}
+    w = {i: given.get(i, 1.0) for i in range(1, int(s["count"]) + 1)}
+    pot = float(r[0]) * float(sh.get("fraction", 1.0))
+    return {i: round(pot * v / sum(w.values()), 2) for i, v in w.items()}
+
+
+def total_capital(conn, cfg: dict | None) -> float:
+    """What the slots may hold together: the simulated broker's starting cash. Never under count x capital_per_slot."""
+    s = settings(cfg or {})
+    return max(float(s["count"]) * float(s["capital_per_slot"]), sum(slot_capital(conn, cfg).values()))
 
 
 def _sessions_since(conn, iso_ts: str) -> int:
@@ -397,8 +431,14 @@ def assess(conn, cfg: dict) -> list:
     return out
 
 
-def standins(conn) -> list:
-    """[(key, version)] the latest reassessment recorded as stand-ins, best first."""
+def standins(conn, cfg: dict | None = None) -> list:
+    """[(key, version)] whose buys may fill idle slot money, best first: the contender list (contenders.py) while the
+    rotation runs on it, else the stand-ins the latest reassessment recorded."""
+    if ((cfg or {}).get("profit_rotation") or {}).get("rule") == "contenders":
+        import contenders
+        got = contenders.stored(conn)
+        if got:
+            return got
     try:
         r = conn.execute("SELECT summary FROM slot_reviews ORDER BY id DESC LIMIT 1").fetchone()
     except sqlite3.Error:

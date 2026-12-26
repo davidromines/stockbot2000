@@ -51,6 +51,7 @@ import stop_plans
 
 log = logging.getLogger("slot_trader")
 MAX_TRIES = 5                # candidates tried per slot per entry pass
+MORE_TO_BUY = "more to buy at the next poll"    # a buying pass stopped at slots.max_buys_per_pass
 
 
 def _now() -> str:
@@ -545,7 +546,6 @@ class LiveNotWired(RuntimeError):
 
 
 def _build(conn, cfg, mode: str, provider):
-    s = slots.settings(cfg)
     limits = risk_engine.load_limits()
     if mode == "LIVE":
         # The simulated ledger broker must never stand in for the account: a
@@ -560,7 +560,7 @@ def _build(conn, cfg, mode: str, provider):
         engine = ex.ExecutionEngine(conn, broker, risk_engine.RiskEngine(limits), mode=mode,
                                     session=_session(conn))
         return broker, engine
-    broker = bk.LedgerSimulatedBroker(conn, capital=s["count"] * s["capital_per_slot"],
+    broker = bk.LedgerSimulatedBroker(conn, capital=slots.total_capital(conn, cfg),
                                       mode=mode, quote_provider=provider)
     engine = ex.ExecutionEngine(conn, broker, risk_engine.RiskEngine(limits), mode=mode,
                                 session=_session(conn))
@@ -854,6 +854,10 @@ def monitor(conn, cfg, mode: str, provider, results=None, strategy_exits=None) -
     if not ok:
         log.error(f"reconciliation failed, trading halts: {diffs}")
     held = slots.current(conn, cfg)
+    # Stage AQ (owner directive 2026-12-26): with slots.run_off a position outlives its slot's change of strategy and
+    # leaves by its own stop, limit or exit. Selling on every change cost more than any strategy in October (17 of 23
+    # exits, -3.30% each).
+    run_off = bool(slots.settings(cfg).get("run_off"))
     for slot, pos in _monitor_positions(conn, cfg, mode):
         holder = held.get(slot)
         if str(pos["strategy_key"]).startswith("intraday:"):
@@ -867,7 +871,7 @@ def monitor(conn, cfg, mode: str, provider, results=None, strategy_exits=None) -
             elif datetime.now(qt.NY).strftime("%H%M") >= "1555":
                 _exit(conn, engine, mode, slot, pos, "intraday safety sweep at 15:55 ET", ok, results)
             continue
-        if holder is None or not _belongs(pos, holder):
+        if (holder is None or not _belongs(pos, holder)) and not run_off:
             _exit(conn, engine, mode, slot, pos, "slot released or reassigned", ok, results)
             continue
         q = provider.get(pos["symbol"])
@@ -964,9 +968,11 @@ def _belongs(pos: dict, holder: dict) -> bool:
 
 
 def _account_level(reasons) -> bool:
-    """A refusal about the account's cash, not the stock: no other candidate can pass it."""
+    """A refusal about the account (its cash, its daily orders, its number of positions), not the stock: no other
+    candidate can pass it."""
     text = " ".join(str(r) for r in (reasons or [])).lower()
-    return "settled" in text or "buying power" in text or "insufficient" in text
+    return any(x in text for x in ("settled", "buying power", "insufficient", "minimum worth trading",
+                                   "daily order cap reached", "positions open, at the cap"))
 
 
 def _signals(conn, cfg, g: dict, slot=None) -> tuple:
@@ -984,28 +990,45 @@ def _signals(conn, cfg, g: dict, slot=None) -> tuple:
     return cands, net_exits(exits, cands, slot)
 
 
-def _standin(conn, cfg, held: dict, taken: set, slot: int, mode: str, used: set | None = None):
+def may_stand_in(cfg: dict | None, slot: int) -> bool:
+    """Whether another strategy may spend this slot's idle money: always in a slot the ranking runs; in the owner's
+    slots (pinned, rotation) only with slots.fill_idle (owner directive 2026-12-26: "I do not want sitting in cash")."""
+    return slot not in slots.owner_slots(cfg) or bool(slots.settings(cfg or {}).get("fill_idle"))
+
+
+def _standin(conn, cfg, held: dict, taken: set, slot: int, mode: str, used: set | None = None, cache: dict | None = None):
     """(buyer, candidates, genome, picks) from the first recorded stand-in (slots.standins)
-    not holding a slot that has a buy signal on a name no slot holds; None if none has."""
+    not holding a slot that has a buy signal on a name no slot holds; None if none has. With slots.fill_idle the
+    list is the contenders', a strategy with positions of its own may buy again, and at most slots.standin_tries of
+    them are looked at; `cache` keeps their signals for the other slots of the same pass."""
+    st = slots.settings(cfg or {})
+    fill = bool(st.get("fill_idle"))
     in_slots = {(h["strategy_key"], h["version"]) for h in held.values() if h}
-    in_slots |= {(p["strategy_key"], p["version"]) for p in open_positions(conn, mode).values()}
+    if not fill:
+        in_slots |= {(p["strategy_key"], p["version"]) for p in open_positions(conn, mode).values()}
     in_slots |= set(used or ())
+    cache, tried = {} if cache is None else cache, 0
     # Names already bought today in this mode: the same decision re-sent is suppressed as a
     # duplicate, so a stand-in whose only candidates are those has nothing to buy (09-28: JBL).
     bought_today = {r[0] for r in conn.execute(
         "SELECT DISTINCT symbol FROM orders WHERE mode=? AND session=? AND side='BUY'",
         (mode, _session(conn))).fetchall()} if _has_table(conn, "orders") else set()
-    for key, ver in slots.standins(conn):
+    for key, ver in slots.standins(conn, cfg):
         if (key, ver) in in_slots:
             continue
-        g = slots.genome_for(conn, key, ver)
-        if not g or g.get("crypto") or g.get("pair") or g.get("value") or g.get("conviction"):
-            continue
-        try:
-            cands, _ = _signals(conn, cfg, g, slot)
-        except Exception as e:                               # noqa: BLE001 — try the next stand-in
-            log.warning(f"stand-in {key}: {type(e).__name__}: {e}")
-            continue
+        if fill and tried >= int(st.get("standin_tries") or 15):
+            break
+        if (key, ver) not in cache:
+            g = slots.genome_for(conn, key, ver)
+            if not g or g.get("crypto") or g.get("pair") or g.get("value") or g.get("conviction"):
+                continue
+            try:
+                cache[(key, ver)] = (g, _signals(conn, cfg, g, slot)[0])
+            except Exception as e:                           # noqa: BLE001 — try the next stand-in
+                log.warning(f"stand-in {key}: {type(e).__name__}: {e}")
+                continue
+        g, cands = cache[(key, ver)]
+        tried += 1
         picks = [str(t) for t in cands["ticker"]
                  if str(t) not in taken and str(t) not in bought_today][:MAX_TRIES] if len(cands) else []
         if picks:
@@ -1075,6 +1098,14 @@ def trade(conn, cfg, mode: str, provider) -> list:
             pg = slots.genome_for(conn, pos["strategy_key"], pos["version"])
             exits = _signals(conn, cfg, pg, slot)[1] if pg and not pg.get("crypto") else set()
         exits_by_slot[slot] = exits
+    if bk:
+        # Positions left behind in a slot that holds nothing now (run_off) still leave on their own strategy's exit.
+        for slot, key, ver in {(s_, p["strategy_key"], p["version"]) for s_, p in open_list} - {
+                (s_, h["strategy_key"], h["version"]) for s_, h in held.items() if h}:
+            if (slot, key) in exits_by_slot or str(key).startswith("intraday:"):
+                continue
+            pg = slots.genome_for(conn, key, ver)
+            exits_by_slot[(slot, key)] = _signals(conn, cfg, pg, slot)[1] if pg and not pg.get("crypto") else set()
 
     results = monitor(conn, cfg, mode, provider, strategy_exits=exits_by_slot)
     import killswitch as ks
@@ -1132,7 +1163,7 @@ def trade(conn, cfg, mode: str, provider) -> list:
         cands, g = cands_by_slot[slot]
         picks = [str(t) for t in cands["ticker"] if str(t) not in taken][:MAX_TRIES] if len(cands) else []
         buyer = h
-        if not picks and slot not in slots.owner_slots(cfg):    # a pinned/rotation slot trades only its own strategy
+        if not picks and may_stand_in(cfg, slot):
             # Owner, 2026-09-28: the slot's own strategy has no buy signal, so the best
             # eligible strategy not in a slot that does fills it (the reassessment's
             # stand-in list). The position belongs to the stand-in: its stop plan and exit
@@ -1241,6 +1272,8 @@ def _resize(conn, cfg, mode, provider, engine, ok, slot, h, mine, k, cands, resu
     if k != 1 or len(mine) != 1 or int(slot) not in slots.owner_slots(cfg) or not ok:
         return None
     pos = mine[0]
+    if (pos.get("strategy_key"), pos.get("version")) != (h["strategy_key"], h["version"]):
+        return None                              # another strategy's position, kept until its own exit
     if str(pos["symbol"]) not in {str(t) for t in cands["ticker"]} if len(cands) else True:
         return None
     px = provider.get(pos["symbol"])
@@ -1263,12 +1296,34 @@ def _slot_k(bk: dict, g: dict | None) -> int:
     return int((g or {}).get("k") or bk["k"])
 
 
+def _names_short(cfg, bk: dict, capital: float, k: int, mine: list) -> int:
+    """How many more names a slot should buy. The original rule counts names: k less those it holds. With
+    slots.fill_idle the money decides: unspent capital over the size of one name, so names left by the slot's last
+    strategy use up its money, and a slot whose capital has grown buys more names than k."""
+    if not slots.settings(cfg or {}).get("fill_idle"):
+        return max(0, k - len(mine))
+    per = _per_name(cfg, bk, capital, k)
+    left = capital - sum(float(p["quantity"]) * float(p["price"]) for p in mine)
+    return 0 if left < max(bk["min_dollars"], per / 2) else max(1, int(left / per + 0.5))
+
+
+def _per_name(cfg, bk: dict, capital: float, k: int) -> float:
+    """One name's share of a slot: capital / k. With slots.fill_idle never under 1.2x the broker's minimum: a small slot
+    then holds fewer names instead of none."""
+    per = capital / k
+    return max(per, 1.2 * bk["min_dollars"]) if slots.settings(cfg or {}).get("fill_idle") else per
+
+
 def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, bk, results) -> list:
     """Stage AD2.1 entries for basket modes: each slot holds up to k of its strategy's top candidates, the slot's capital
     split by inverse volatility (equal risk per name at an ATR stop). Vacancies are refilled on later passes, as the
     paper fund refills its own. Stand-ins, the regime filter, the cash refusal and the beta cap apply as on the
-    original path."""
+    original path. With slots.fill_idle (Stage AQ) money the slot's own strategy cannot spend is offered to the next
+    best contenders, one after another, until it is spent or slots.standin_tries of them have nothing to buy."""
     import regime_filter
+    st = slots.settings(cfg or {})
+    fill = bool(st.get("fill_idle"))
+    max_buys, bought = int(st.get("max_buys_per_pass") or 0), 0
     positions = positions_list(conn, mode)
     taken = {p["symbol"] for p in positions}
     # A name traded earlier this session (bought, or stopped out and sold) is not re-entered the same day: the
@@ -1280,90 +1335,116 @@ def _basket_entries(conn, cfg, mode, provider, engine, ok, held, cands_by_slot, 
     in_slot = {}
     for p in positions:
         in_slot.setdefault(p["slot_id"], []).append(p)
-    waiting = [s_ for s_, h_ in held.items() if h_ is not None and s_ in cands_by_slot
-               and len(in_slot.get(s_, [])) < _slot_k(bk, cands_by_slot[s_][1])]
+    waiting = [s_ for s_, h_ in held.items() if h_ is not None and s_ in cands_by_slot and _names_short(
+        cfg, bk, float(h_["capital_usd"]), _slot_k(bk, cands_by_slot[s_][1]), in_slot.get(s_, []))]
     rf = regime_filter.check(conn, cfg, slots_waiting=waiting) if waiting else {"block": False}
-    used_standins = set()
+    used_standins, signals = set(), {}
+    refused = set()                         # names nobody can buy in this pass (no quote, or under the risk floors)
     equity = None                           # read once, at the first candidate
     for slot, h in held.items():
         if h is None or slot not in cands_by_slot:
             continue
         mine = in_slot.get(slot, [])
-        k = _slot_k(bk, cands_by_slot[slot][1])
-        rs_ = _resize(conn, cfg, mode, provider, engine, ok, slot, h, mine, k, cands_by_slot[slot][0], results)
+        cands, g = cands_by_slot[slot]
+        capital, k = float(h["capital_usd"]), _slot_k(bk, g)
+        rs_ = _resize(conn, cfg, mode, provider, engine, ok, slot, h, mine, k, cands, results)
         if rs_:
             mine = []
             taken.discard(rs_)
-        need = k - len(mine)
-        if need <= 0:
-            continue
-        budget = float(h["capital_usd"]) - sum(float(p["quantity"]) * float(p["price"]) for p in mine)
-        # Each name's share is the slot's capital / k (team review 2026-12-16, P1.7): until then a pass that found one
-        # name put the slot's whole remaining budget into it (slot 3: all $12.50 in IONS), unlike the paper fund.
-        per_name = float(h["capital_usd"]) / k
-        if budget < bk["min_dollars"]:
-            continue
-        if rf.get("block"):
-            results.append({"slot": slot, "action": "NONE", "reason": rf["reason"], "status": "blocked"})
-            continue
-        cands, g = cands_by_slot[slot]
-        picks = [str(t) for t in cands["ticker"] if str(t) not in taken][:max(MAX_TRIES, k) * 2] if len(cands) else []
-        buyer = h
-        if not picks and slot not in slots.owner_slots(cfg):    # a pinned/rotation slot trades only its own strategy
-            sb_ = _standin(conn, cfg, held, taken, slot, mode, used_standins)
-            if sb_:
+        buyer, dropped, n_said = h, set(), len(results)
+        while True:                         # the holder; with fill_idle then the next best, until the money is spent
+            need = _names_short(cfg, bk, capital, k, mine)
+            budget = capital - sum(float(p["quantity"]) * float(p["price"]) for p in mine)
+            if need <= 0 or budget < bk["min_dollars"]:
+                break
+            if rf.get("block"):
+                results.append({"slot": slot, "action": "NONE", "reason": rf["reason"], "status": "blocked"})
+                break
+            skip = taken | refused | dropped
+            picks = [str(t) for t in cands["ticker"] if str(t) not in skip][:max(MAX_TRIES, k) * 2] if len(cands) else []
+            if not picks:
+                sb_ = _standin(conn, cfg, held, skip, slot, mode, used_standins, signals) \
+                    if may_stand_in(cfg, slot) and (fill or buyer is h) else None
+                if not sb_:
+                    break
                 buyer, cands, g, picks = sb_
                 used_standins.add((buyer["strategy_key"], buyer["version"]))
-        chosen = []
-        # What this pass has already bought or sold counts too, and so do the names chosen for this slot below.
-        book = positions_list(conn, mode)
-        for pick in picks:
-            if len(chosen) >= need:
+                if fill and k == 1:         # a one-fund slot whose fund is in cash: others hold it as an ordinary basket
+                    k = bk["k"]
+                    need = _names_short(cfg, bk, capital, k, mine)
+            # Each name's share is the slot's capital / k (team review 2026-12-16, P1.7): until then a pass that found one
+            # name put the slot's whole remaining budget into it (slot 3: all $12.50 in IONS), unlike the paper fund.
+            per_name = _per_name(cfg, bk, capital, k)
+            chosen = []
+            # What this pass has already bought or sold counts too, and so do the names chosen for this slot below.
+            book = positions_list(conn, mode)
+            for pick in picks:
+                if len(chosen) >= need:
+                    break
+                q = provider.get(pick)
+                bad = "no live quote" if q is None else engine.risk._check_tradeability(
+                    sg.Signal(symbol=pick, action="BUY", strategy="", reason=""), q) if fill else None
+                if bad:
+                    refused.add(pick)
+                    results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": bad, "status": "skipped"})
+                    continue
+                equity = equity or _account_value(engine.broker)
+                blocked = beta_block(conn, cfg, book, pick, min(per_name, budget), equity)
+                if blocked:
+                    dropped.add(pick)
+                    results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": blocked, "status": "skipped"})
+                    continue
+                chosen.append(pick)
+                book.append({"symbol": pick, "quantity": 1.0, "price": min(per_name, budget)})
+            if not chosen:
+                if fill:
+                    continue                # this batch was refused name by name: the next one, or the next strategy
                 break
-            if provider.get(pick) is None:
-                results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": "no live quote",
-                                "status": "skipped"})
-                continue
-            equity = equity or _account_value(engine.broker)
-            blocked = beta_block(conn, cfg, book, pick, min(per_name, budget), equity)
-            if blocked:
-                results.append({"slot": slot, "action": "NONE", "symbol": pick, "reason": blocked, "status": "skipped"})
-                continue
-            chosen.append(pick)
-            book.append({"symbol": pick, "quantity": 1.0, "price": min(per_name, budget)})
-        if not chosen:
+            wt = (g or {}).get("weighting") or bk["weighting"]
+            w = weights(conn, chosen, provider, wt)
+            while True:                                       # drop names below the broker's minimum, re-weight
+                alloc = min(per_name * len(chosen), budget)   # these names' combined share, never above what is left
+                small = [p for p in chosen if alloc * w[p] < bk["min_dollars"]]
+                if not small or len(chosen) == 1:
+                    break
+                if fill:                                      # the smallest only: the rest may then be large enough
+                    small = [min(small, key=lambda p: w[p])]
+                dropped |= set(small)
+                chosen = [p for p in chosen if p not in small]
+                w = weights(conn, chosen, provider, wt)
+            alloc = min(per_name * len(chosen), budget)
+            for pick in chosen:
+                if max_buys and bought >= max_buys:
+                    results.append({"slot": slot, "action": "NONE", "reason": f"{MORE_TO_BUY} ({bought} orders placed)",
+                                    "status": "waiting"})
+                    return results
+                dollars = round(alloc * w[pick], 2)
+                why = f"entry rule of {buyer['strategy_key']} v{buyer['version']}" + (
+                    f" (stand-in for {h['strategy_key']})" if buyer is not h else "") + \
+                    f" (basket {len(mine) + 1}/{k}, {w[pick]:.0%} of ${alloc:.2f})"
+                sig = sg.Signal(symbol=pick, action="BUY", strategy=f"slot{slot}:{buyer['strategy_key']}",
+                                reason=why, notional_value=dollars, session=engine.session)
+                res = engine.execute(sig, reconciled=ok)
+                results.append({"slot": slot, "action": "BUY", "symbol": pick, "reason": sig.reason,
+                                "status": res["status"], "why": res.get("reasons")})
+                row = cands[cands["ticker"].astype(str) == pick].iloc[0].to_dict() if len(cands) else None
+                lot = {"symbol": pick, "strategy_key": buyer["strategy_key"], "version": buyer["version"]}
+                if _record_trade(conn, mode, slot, buyer, pick, "OPEN", res, sig.reason,
+                                 plan=_entry_plan(conn, g, pick, row), atr=_atr(conn, pick)):
+                    bought += 1
+                    taken.add(pick)
+                    mine.append({**lot, "quantity": res["order"].filled_quantity, "price": res["order"].avg_fill_price})
+                    continue
+                refused.add(pick)
+                if res["status"] == "halted" or (res["status"] == "rejected" and _account_level(res.get("reasons"))):
+                    return results          # trading is stopped or the cash is spent: every other name would be refused too
+                if res["status"] not in ("rejected", "duplicate", "failed"):
+                    mine.append({**lot, "quantity": 1.0, "price": dollars})     # sent, not filled yet: its money is spoken for
+            if not fill:
+                break
+        if len(results) == n_said and _names_short(cfg, bk, capital, k, mine):
             results.append({"slot": slot, "action": "NONE", "reason": "entry rule fired on nothing new",
                             "status": "no_action"})
-            continue
-        wt = (g or {}).get("weighting") or bk["weighting"]
-        w = weights(conn, chosen, provider, wt)
-        while True:                                           # drop names below the broker's minimum, re-weight
-            alloc = min(per_name * len(chosen), budget)       # these names' combined share, never above what is left
-            small = [p for p in chosen if alloc * w[p] < bk["min_dollars"]]
-            if not small or len(chosen) == 1:
-                break
-            chosen = [p for p in chosen if p not in small]
-            w = weights(conn, chosen, provider, wt)
-        alloc = min(per_name * len(chosen), budget)
-        for pick in chosen:
-            dollars = round(alloc * w[pick], 2)
-            why = f"entry rule of {buyer['strategy_key']} v{buyer['version']}" + (
-                f" (stand-in for {h['strategy_key']})" if buyer is not h else "") + \
-                f" (basket {len(mine) + 1}/{k}, {w[pick]:.0%} of ${alloc:.2f})"
-            sig = sg.Signal(symbol=pick, action="BUY", strategy=f"slot{slot}:{buyer['strategy_key']}",
-                            reason=why, notional_value=dollars, session=engine.session)
-            res = engine.execute(sig, reconciled=ok)
-            results.append({"slot": slot, "action": "BUY", "symbol": pick, "reason": sig.reason,
-                            "status": res["status"], "why": res.get("reasons")})
-            row = cands[cands["ticker"].astype(str) == pick].iloc[0].to_dict() if len(cands) else None
-            if _record_trade(conn, mode, slot, buyer, pick, "OPEN", res, sig.reason, plan=_entry_plan(conn, g, pick, row),
-                             atr=_atr(conn, pick)):
-                taken.add(pick)
-                mine.append({"symbol": pick})
-                positions.append({"symbol": pick, "quantity": res["order"].filled_quantity,
-                                  "price": res["order"].avg_fill_price, "strategy_key": buyer["strategy_key"]})
-            elif res["status"] == "rejected" and _account_level(res.get("reasons")):
-                return results                          # out of cash: every other name and slot would be refused too
     return results
 
 
@@ -1479,13 +1560,13 @@ def main(argv=None) -> int:
         if last:
             held_now = slots.current(conn, cfg)
             bk = basket_cfg(cfg, args.mode)
-            counts = {}
-            for s_, _p in _positions(conn, cfg, args.mode):
-                counts[s_] = counts.get(s_, 0) + 1
+            mine_ = {}
+            for s_, p_ in _positions(conn, cfg, args.mode):
+                mine_.setdefault(s_, []).append(p_)
             idle = [s_ for s_, h_ in held_now.items() if h_ is not None
-                    and counts.get(s_, 0) < (_slot_k(bk, slots.genome_for(conn, h_["strategy_key"], h_["version"]))
-                                             if bk else 1)
-                    and not str(h_["strategy_key"]).startswith("intraday:")]
+                    and not str(h_["strategy_key"]).startswith("intraday:")
+                    and (_names_short(cfg, bk, float(h_["capital_usd"]), _slot_k(bk, slots.genome_for(
+                        conn, h_["strategy_key"], h_["version"])), mine_.get(s_, [])) if bk else not mine_.get(s_))]
             age = (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 60
             retry = bool(idle) and age >= int(slots.settings(cfg).get("entry_retry_minutes", 60))
             et_ = (cfg.get("slots") or {}).get("entry_timing") or {}
@@ -1493,6 +1574,10 @@ def main(argv=None) -> int:
             if et_.get("delay_all") and _ny_now().strftime("%H:%M") >= until_ and \
                     datetime.fromisoformat(last).astimezone(qt.NY).strftime("%H:%M") < until_:
                 retry = True                 # the first pass after the entry delay: the waiting buys go in now
+            more = conn.execute("SELECT MAX(at) FROM system_events WHERE kind='slot_entry_more' AND detail=?",
+                                (f"{args.mode}:{day}",)).fetchone()[0]
+            if more and more > last:
+                retry = True                 # the last pass stopped at slots.max_buys_per_pass: carry on now
         if last and not (changed and changed > last) and not retry:
             args.monitor = True
         else:
@@ -1513,6 +1598,9 @@ def main(argv=None) -> int:
                 stack.enter_context(rh.session())
             if args.trade:
                 out = trade(conn, cfg, args.mode, provider)
+                if args.auto and any(str(r.get("reason") or "").startswith(MORE_TO_BUY) for r in out):
+                    import killswitch as ks
+                    ks.record_event(conn, "slot_entry_more", f"{args.mode}:{_session(conn)}")
             elif args.monitor:
                 out = monitor(conn, cfg, args.mode, provider)
         except Exception as e:                                   # noqa: BLE001

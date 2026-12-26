@@ -175,8 +175,7 @@ def build(conn, cfg, mode: str, limits: dict | None = None):
         import crypto_broker
         broker = crypto_broker.CryptoBroker(conn, account)
     else:
-        s = slots.settings(cfg)
-        broker = bk.LedgerSimulatedBroker(conn, capital=s["count"] * s["capital_per_slot"], mode=mode,
+        broker = bk.LedgerSimulatedBroker(conn, capital=slots.total_capital(conn, cfg), mode=mode,
                                           quote_provider=_BarQuotes(conn), prefix=PREFIX)
     return broker, ex.ExecutionEngine(conn, broker, risk_engine.RiskEngine(limits), mode=mode, session=session)
 

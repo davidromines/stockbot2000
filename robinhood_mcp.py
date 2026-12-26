@@ -37,6 +37,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -279,6 +280,18 @@ def _unwrap(e: BaseException) -> BaseException:
 
 _ACTIVE = None
 CALL_TIMEOUT = 120.0
+THROTTLE_WAITS = 2            # times one call waits out a rate limit before the error is raised
+THROTTLE_MAX_SECONDS = 65.0
+
+
+def _throttled(tool: str, e: Exception) -> float | None:
+    """Seconds to wait before asking again when Robinhood refused a READ for too many requests (429: "Expected available
+    in 43 seconds"), else None. Only get_* and review_* calls: an order is never sent twice from here."""
+    text = str(e).lower()
+    if not tool.startswith(("get_", "review_")) or not ("429" in text or "throttled" in text):
+        return None
+    m = re.search(r"available in (\d+) second", text)
+    return min((float(m.group(1)) if m else 20.0) + 1.0, THROTTLE_MAX_SECONDS)
 
 
 class Session:
@@ -353,6 +366,17 @@ class Session:
         log.info(f"robinhood: {self.calls_made} call(s) in one session")
 
     def call(self, tool: str, args: dict | None = None):
+        for left in range(THROTTLE_WAITS, -1, -1):
+            try:
+                return self._call_once(tool, args)
+            except RobinhoodError as e:
+                wait = _throttled(tool, e) if left and not self.dead else None
+                if wait is None:
+                    raise
+                log.warning(f"{tool}: rate limited, asking again in {wait:.0f} s")
+                time.sleep(wait)
+
+    def _call_once(self, tool: str, args: dict | None = None):
         fut = concurrent.futures.Future()
         try:
             self.loop.call_soon_threadsafe(self.queue.put_nowait, (tool, args or {}, fut))

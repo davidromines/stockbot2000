@@ -137,6 +137,46 @@ def main():
             check("nested: the inner session is active", rh._live_session() is inner)
         check("nested: the outer one is restored", rh._live_session() is outer)
 
+    # Stage AQ: a rate-limited READ waits and asks again; an order is never sent twice
+    waits, real_sleep = [], rh.time.sleep
+    rh.time.sleep = waits.append
+    rh.CALL_TIMEOUT = 5.0
+    LIMIT = 'API error 429: {"detail":"Request was throttled. Expected available in 43 seconds."}'
+
+    def limited(times):
+        srv = FakeServer()
+        plain = srv.opener
+
+        @contextlib.asynccontextmanager
+        async def _cm():
+            async with plain() as inner:
+                class S:
+                    async def call_tool(self, tool, args):
+                        out = await inner.call_tool(tool, args)
+                        if len(srv.calls) <= times:
+                            return SimpleNamespace(isError=True, content=[SimpleNamespace(text=LIMIT)])
+                        return out
+                yield S()
+        srv.opener = _cm
+        return srv
+
+    srv = limited(1)
+    with rh.session(opener=srv.opener):
+        got = rh.call("get_portfolio", {})
+    check("a rate-limited read waits the stated time and asks again", got and waits == [44.0] and len(srv.calls) == 2,
+          (got, waits, srv.calls))
+    for tool, sent in (("get_portfolio", 3), ("place_equity_order", 1)):
+        waits.clear()
+        srv = limited(99)
+        with rh.session(opener=srv.opener):
+            try:
+                rh.call(tool, {})
+                raised = False
+            except rh.RobinhoodError as e:
+                raised = "429" in str(e)
+        check(f"{tool}: sent {sent} time(s) at most, then the error is raised", raised and len(srv.calls) == sent, srv.calls)
+    rh.time.sleep = real_sleep
+
     print(f"\n  {'ALL PASS' if not FAILED else str(len(FAILED)) + ' FAILED'}")
     return 1 if FAILED else 0
 
