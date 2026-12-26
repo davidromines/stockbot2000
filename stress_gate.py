@@ -42,6 +42,7 @@ from universe import load_config
 
 DEFAULTS = {"block_newcomers": False, "next_in_line": 5, "max_tests": 6, "nights": 20}
 HOLDERS = ("pinned", "kept")
+log = logging.getLogger("stress_gate")
 
 
 def settings(cfg: dict) -> dict:
@@ -147,6 +148,26 @@ def record(conn, cfg, as_of: str | None = None, test=sb.run) -> list:
     return rows
 
 
+def queue(conn, cfg, n: int, test=sb.run) -> list:
+    """Test the best-placed `n` contenders that have no verdict, between the nights (research_loop.py). No night is recorded."""
+    sb.init(conn)
+    init(conn)
+    todo = [sb.sleeve(conn, "contender", k, v) for k, v in _untested_contenders(conn, set())[:n]]
+    if not todo:
+        return []
+    try:
+        return test(conn, cfg, todo)
+    except Exception as e:                                   # noqa: BLE001 — one bad strategy must not hold up the rest
+        log.warning(f"batch failed, one at a time: {type(e).__name__}: {e}")
+    out = []
+    for s in todo:
+        try:
+            out += test(conn, cfg, [s])
+        except Exception as e:                               # noqa: BLE001
+            log.warning(f"{s['key']}: {type(e).__name__}: {e}")
+    return out
+
+
 def _title(cfg) -> str:
     return "STRESS GATE (" + ("newcomers need a pass; holders only recorded)" if settings(cfg)["block_newcomers"] else
                               "a pass or a fail moves a strategy up or down the contender list; it bars none)"
@@ -184,6 +205,7 @@ def report(conn, cfg) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--queue", type=int, metavar="N", help="test the best-placed N untested contenders; records no night")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     runtime.be_nice()
@@ -192,6 +214,10 @@ def main(argv=None) -> int:
     conn.row_factory = sqlite3.Row
     if a.report:
         print(report(conn, cfg))
+        return 0
+    if a.queue:
+        for s, r, _ in queue(conn, cfg, a.queue):
+            print(s["key"], r["verdict"], ", ".join(r["failures"]))
         return 0
     rows = record(conn, cfg)
     print(render(rows, conn.execute("SELECT COUNT(DISTINCT as_of) FROM stress_gate_shadow").fetchone()[0], cfg))

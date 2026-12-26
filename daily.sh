@@ -263,14 +263,8 @@ run "[9c1/10] Knowledge Library: JKP factors" $PY knowledge_library.py --import 
 # reproductions and (after a passed reproduction) its declared variants, record
 # provenance and the multiple-testing ledger. The stages below test what it registers.
 run "[9c2/10] Knowledge Factory cycle" bounded $PY knowledge_factory.py --cycle --extract 0
-# Owner, 2026-09-28: DeepSeek is for development tasks only, never a scheduled job.
-# Translating new library entries (knowledge_extract.py --run) is run by hand;
-# this line only counts them and messages the owner when any are waiting.
-run "[9c3/10] Library entries waiting" $PY knowledge_extract.py --pending-alert
-# Market review 2026-12-23 #8 (owner "go"): no new strategy candidates — every new candidate raises the luck bar every
-# strategy must clear (4.12 at 2,719). Retired from the run: [9d] factory templates, [9d2] paper-track every idea,
-# [9e] discovery plan, [9f] factory pipeline (and the 22:30 night pipeline cron line). Existing strategies keep their
-# paper records and evaluations.
+# New strategies (DeepSeek translation, templates, the test queue, the pipeline, combinations, the evolutionary search) are
+# research_loop.py's work, outside this job (Stage AQ7). The stages below keep every strategy's evidence current.
 # Every Lab validation survivor gets a paper fund too (lab_survivors.py, owner
 # 2026-09-27); idempotent, so a new survivor is enrolled the morning after.
 run "[9d3/10] Paper-track Lab survivors" $PY lab_survivors.py

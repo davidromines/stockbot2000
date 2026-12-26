@@ -260,10 +260,13 @@ def run(conn, cfg, items: list, experiment: str | None = None) -> list:
     return out
 
 
-def untested(conn, cfg) -> list:
+def untested(conn, cfg, n: int = MAX_NIGHT) -> list:
     init(conn)
     done = {tuple(r) for r in conn.execute("SELECT strategy_key, version FROM second_market WHERE test='verdict'")}
-    return [s for s in candidates(conn, cfg) if (s["key"], s["version"]) not in done][:MAX_NIGHT]
+    todo = [s for s in candidates(conn, cfg) if (s["key"], s["version"]) not in done]
+    import contenders
+    place = {k: i for i, (k, _) in enumerate(contenders.stored(conn, 100000))}         # the best-placed contenders first
+    return sorted(todo, key=lambda s: (s["slot"] == "passed", place.get(s["key"], len(place))))[:n]
 
 
 def register(conn, cfg) -> dict:
@@ -324,6 +327,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for f in ("register", "run", "report", "write"):
         ap.add_argument(f"--{f}", action="store_true")
+    ap.add_argument("--limit", type=int, default=MAX_NIGHT, help="without another option: measure this many that have no verdict")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     runtime.be_nice()
@@ -343,8 +347,8 @@ def main(argv=None) -> int:
             er.complete(conn, EXP, {s["key"]: {"verdict": r["verdict"], "failures": r["failures"]} for s, r in rows},
                         f"{sum(r['verdict'] == 'HOLDS' for _, r in rows)} of {len(rows)} strategies hold up")
     elif not a.report:
-        todo = untested(conn, cfg)
-        print(f"SECOND MARKET (shadow; changes nothing) — {len(todo)} to measure tonight")
+        todo = untested(conn, cfg, a.limit)
+        print(f"SECOND MARKET (shadow; changes nothing) — {len(todo)} to measure now")
         if todo:
             print(render(run(conn, cfg, todo)))
     if a.run or a.report:

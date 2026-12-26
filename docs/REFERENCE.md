@@ -196,7 +196,10 @@ commit in `docs/CODE_REVIEW.md`.
 | `fund_report.py` | One status line per fund across everything. |
 | `experiments.py` | The experiment ledger CLI. |
 | `daily.sh` | Orchestrates the 7 daily stages. |
-| `lab_loop.sh` | Overnight search loop. |
+| `research_loop.py` | **The research that never stops** (Stage AQ7): cron every 15 minutes, one step at a time from `config.yaml research:`, outside the daily job and market hours. `--report` shows what ran. |
+| `combine.py` | Makes new strategies from the parts of the old ones, the library and random ideas, and tests them (Stage AQ6). |
+| `contenders.py` | The list of possible real-money strategies, best first: made money on every period measured, with a stop and an exit limit (Stage AQ1). |
+| `lab_loop.sh` | The evolutionary search: `--once` from the research loop, one run a day. |
 
 Config lives in `config.yaml`. Nothing should hardcode paths, thresholds, or
 model parameters — read them from config.

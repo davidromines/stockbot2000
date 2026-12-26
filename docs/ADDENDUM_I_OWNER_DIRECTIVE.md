@@ -90,3 +90,14 @@ Filled in as each one is changed (Stage AQ). The old text stays in `docs/HISTORY
 
 | rule | since | what replaced it |
 |---|---|---|
+| A new strategy enters a slot only above the luck bar (t near 4.5) | 2026-12 | It enters when it is the best-placed contender: money made on every period measured |
+| A newcomer needs a stress-battery PASS, else the slot stays empty | 2026-12-24 | The battery ranks strategies and bars none |
+| Two slots may not hold strategies that move alike (0.7) | 2026-12 | Only near-copies are barred (0.9) |
+| Slot 1 pinned to the Nasdaq rule, slot 6 reserved for metals and empty | 2026-12-25 | Every slot holds the best contender. Slot 3 keeps its strategy while it makes money |
+| Money a slot's strategy cannot spend stays in cash | 2026-09-24 | The next best contenders buy with it |
+| Slots of a fixed dollar size | 2026-09-24 | Slots are shares of the account, so they grow with it |
+| 24 positions, 20 orders a day | 2026-09-24 | 55 positions, 60 orders a day, for ten slots |
+| A strategy that made money but failed the pipeline's FRAGILE check is rejected | 2026-11 | The check is recorded; the strategy goes to paper |
+| No new strategy candidates: templates, test queue, pipeline and paper funds for every idea switched off | 2026-12-23 | `research_loop.py` runs them all, outside the daily job and market hours |
+| `search.mode: FROZEN`, no evolutionary search | 2026-09-22 | ACTIVE, one run a day |
+| DeepSeek never in a scheduled job | 2026-09-28 | One scheduled step, at most $0.25 a day (owner 2026-12-26) |

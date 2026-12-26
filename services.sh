@@ -5,11 +5,12 @@
 # backtest never delays a stop and trading never waits for research (B9):
 #
 #   07:00 UTC weekdays   daily.sh      data, features, paper funds, accounting,
-#                                      the Strategy Factory, slot reassessment
+#                                      slot reassessment
 #   every 5 min, 13:00-20:59 UTC weekdays
 #                        slot_trader.py --auto  entry pass once per session,
 #                                      then the stop monitor; intraday SHADOW scan
-#   every 15 min         lab_watchdog.sh (existing)
+#   every 15 min         research_loop.py  finds, tests and ranks strategies outside the daily
+#                                      job and market hours
 #   every minute         the Control Center (monitor.py --serve, port 8787,
 #                                      localhost only): started if not running,
 #                                      so it survives reboots and crashes
@@ -55,11 +56,9 @@ LINE_PNL="*/15 13-23 * * * cd $DIR && ./venv/bin/python pnl_report.py --due >> $
 # Owner-only Telegram commands (telegram_bot.py): a 55 s long-poll pass every minute,
 # flock so only one runs. Read-only status plus a confirmed /kill and /resume.
 LINE_TG="* * * * * cd $DIR && flock -n /tmp/stockbot2000_telegram.lock ./venv/bin/python telegram_bot.py --poll --seconds 55 >> $DIR/logs/telegram_bot.log 2>&1"
-# The strategy backlog (Knowledge Factory reproductions, templates, recycles) tested overnight:
-# the daily job's budget of 12 would take months to clear ~900 queued ideas. 22:30 UTC every
-# night, hard-stopped after 7 hours (before the 07:00 daily job), one at a time (flock), and
-# skipped when another pipeline run is already going (two would need ~9 GB).
-LINE_NIGHT="30 22 * * * cd $DIR && ! pgrep -f '[f]actory_pipeline.py --run' >/dev/null && flock -n /tmp/stockbot2000_night.lock timeout 7h ./venv/bin/python factory_pipeline.py --run --budget 70 >> $DIR/logs/factory_night.log 2>&1"
+# The research that never stops (Stage AQ7, research_loop.py; owner 2026-12-26). Started every 15 minutes, day and night; the
+# lock keeps one running and the loop itself stays out of the daily job and market hours. Steps: config.yaml research.
+LINE_RESEARCH="*/15 * * * * cd $DIR && flock -n /tmp/stockbot2000_research.lock ./venv/bin/python research_loop.py --run >> $DIR/logs/research_loop.log 2>&1"
 # Addendum G: the Intraday Momentum Runner service (intraday_runner.py). Started at 13:20 and 14:20 UTC on weekdays so it
 # covers the New York session in both EDT and EST; flock keeps one instance, and the process ends itself at 16:05 New York
 # time. It does nothing unless config.yaml intraday.stage is SHADOW or LIVE (LIVE also needs risk.yaml allow_intraday: true).
@@ -84,17 +83,19 @@ case "${1:---status}" in
         crontab -l 2>/dev/null | grep -vF "python slot_trader.py --auto --mode $M " | crontab - && echo "removed old $M trader line"
       fi
     done
-    # the night factory pipeline is retired (market review 2026-12-23 #8: no new candidates); remove an installed line
-    if crontab -l 2>/dev/null | grep -qF "factory_pipeline.py --run --budget 70"; then
-      crontab -l 2>/dev/null | grep -vF "factory_pipeline.py --run --budget 70" | crontab - && echo "removed the night pipeline line"
-    fi
+    # research_loop.py replaced both of these (Stage AQ7)
+    for OLD in "factory_pipeline.py --run --budget 70" "lab_watchdog.sh"; do
+      if crontab -l 2>/dev/null | grep -qF "$OLD"; then
+        crontab -l 2>/dev/null | grep -vF "$OLD" | crontab - && echo "removed: $OLD"
+      fi
+    done
     # the four reports Stage AH replaced
     for OLD in eod_report.py daily_snapshot.py digest.py lab_live_report.py; do
       if crontab -l 2>/dev/null | grep -qF "./venv/bin/python $OLD "; then
         crontab -l 2>/dev/null | grep -vF "./venv/bin/python $OLD " | crontab - && echo "removed: $OLD"
       fi
     done
-    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_PNL" "$LINE_TG" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LOGROTATE"; do
+    for L in "$LINE" "$LINE_SHADOW" "$LINE_LIVE" "$LINE_CC" "$LINE_SPREAD" "$LINE_CRYPTO" "$LINE_PNL" "$LINE_TG" "$LINE_INTRADAY" "$LINE_OUTAGE" "$LINE_LOGROTATE" "$LINE_RESEARCH"; do
       if crontab -l 2>/dev/null | grep -qF "$L"; then echo "already installed: ${L:0:60}..."; else
         (crontab -l 2>/dev/null; echo "$L") | crontab - && echo "installed: $L"; fi
     done ;;

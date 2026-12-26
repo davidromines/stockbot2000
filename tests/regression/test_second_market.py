@@ -133,6 +133,10 @@ got = {r["strategy_key"]: r["passes"] for r in c.execute("SELECT * FROM second_m
 check("not measured is stored as unknown, not as a pass", got["paper:a"] == 1 and got["paper:b"] is None, got)
 S[0] = {**S[0], "version": 2}
 check("a new version is measured again", sm.untested(c, {})[0]["key"] == "paper:a")
+import contenders
+contenders.init(c)
+c.execute("INSERT INTO contenders (as_of, strategy_key, version, rank) VALUES ('2026-12-28', 'paper:h', 1, 1)")
+check("the best-placed contender is measured first, as many as asked for", [s["key"] for s in sm.untested(c, {}, 2)] == ["paper:h", "paper:a"])
 txt = sm.render(sm.stored(c))
 check("the page shows every strategy and its verdict", txt.count("| passed |") == 6 and txt.count("NOT MEASURED") == 1
       and "100% of halves" in txt, txt)

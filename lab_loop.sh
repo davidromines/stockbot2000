@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Continuous strategy search. Runs until stopped: touch data/STOP_LAB to halt.
+#   ./lab_loop.sh --once    one run, then exit (research_loop.py, since 2026-12-26)
 #
 # WHY THIS RUNS SEQUENTIALLY, NOT IN PARALLEL
 # -------------------------------------------
@@ -50,7 +51,7 @@ while true; do
     GATE=$($PY search_gate.py 2>/dev/null || echo "WAIT gate error")
     case "$GATE" in
         STOP*) echo "=== $(date '+%F %T') : $GATE ==="; break ;;
-        WAIT*) sleep 600; continue ;;
+        WAIT*) [ "${1:-}" = "--once" ] && { echo "$GATE"; break; }; sleep 600; continue ;;
     esac
     read -r _ GENS POP NPAPER <<< "$GATE"
     i=$((i+1))
@@ -65,6 +66,7 @@ while true; do
     # Seed-free (owner, 2026-09-26): no hand-written strategies in the population.
     if ! $PY evolve.py --generations "$GENS" --population "$POP" --seed "$SEED" \
             >> logs/lab_loop_evolve.log 2>&1; then
+        [ "${1:-}" = "--once" ] && { echo "  evolve failed"; exit 1; }
         echo "  evolve failed, continuing"; sleep 60; continue
     fi
 
@@ -73,7 +75,7 @@ import runtime,storage
 from universe import load_config
 c=storage.connect(load_config()['database']['market_data_path'])
 print(c.execute('SELECT run_id FROM lab_runs ORDER BY started_at DESC LIMIT 1').fetchone()[0])" 2>/dev/null)
-    [ -z "$RID" ] && { echo "  no run id"; continue; }
+    [ -z "$RID" ] && { echo "  no run id"; [ "${1:-}" = "--once" ] && exit 1; continue; }
 
     $PY promote.py --shortlist "$RID" >> logs/lab_loop_ladder.log 2>&1
     $PY promote.py --validate  "$RID" >> logs/lab_loop_ladder.log 2>&1
@@ -100,5 +102,6 @@ print(f"{dt.datetime.now():%F %T}  iter {it:>4}  seed {seed:>7}  run {rid[:8]}  
       f"CUMULATIVE TRIALS {ev:,}", flush=True)
 PYEOF
     tail -1 "$SUMMARY"
+    [ "${1:-}" = "--once" ] && break
     sleep 30
 done

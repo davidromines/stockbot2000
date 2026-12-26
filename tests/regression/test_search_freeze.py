@@ -1,11 +1,6 @@
 """
-REGRESSION: a frozen search must stay frozen.
-
-Phase 6 section 1 freezes continuous discovery deliberately. The failure this
-guards against is subtle and would be hard to notice: a watchdog that restarts a
-deliberately frozen search makes the loop appear to die repeatedly while
-something keeps reviving it, and the multiple-testing burden the freeze exists
-to stop keeps growing.
+The evolutionary search's switch. Owner 2026-12-26: it is ACTIVE (it was FROZEN from 2026-09-22). `search.mode: FROZEN` must
+still stop lab_loop.sh at once rather than leave it waiting, and `touch data/STOP_LAB` halts it.
 
 Run:  PYTHONPATH=. venv/bin/python tests/regression/test_search_freeze.py
 """
@@ -29,9 +24,7 @@ search = cfg.get("search") or {}
 check("config declares a search mode", "mode" in search, str(search))
 check("mode is one of FROZEN / ACTIVE",
       search.get("mode") in ("FROZEN", "ACTIVE"), str(search.get("mode")))
-check("the freeze records WHY, not just that it is frozen",
-      bool(search.get("frozen_reason")),
-      "a freeze without a stated reason gets quietly undone by the next person")
+check("the search is on (owner 2026-12-26: never stop, always test and find new ones)", search.get("mode") == "ACTIVE")
 
 loop = Path("lab_loop.sh").read_text()
 check("lab_loop.sh reads the mode", "FROZEN" in loop and "search" in loop)
@@ -39,15 +32,8 @@ check("lab_loop.sh EXITS on a frozen mode rather than spinning",
       "FROZEN" in loop and "break" in loop,
       "a sleep loop would hold the CPU the freeze exists to release")
 
-dog = Path("lab_watchdog.sh").read_text()
-check("the watchdog checks the mode BEFORE restarting", "FROZEN" in dog)
-i_mode = dog.find("FROZEN")
-i_start = dog.find("setsid nohup bash ./lab_loop.sh")
-check("the mode check precedes the restart in the file",
-      0 < i_mode < i_start,
-      f"mode at {i_mode}, restart at {i_start} — the check must come first")
-
-check("STOP_LAB still halts both", "STOP_LAB" in loop and "STOP_LAB" in dog)
+check("STOP_LAB halts it", "STOP_LAB" in loop)
+check("--once: one run, and waiting is not a run", loop.count('"${1:-}" = "--once"') >= 3)
 
 print()
 print(f"  RESULT: {'PASS' if not fails else 'FAIL — ' + ', '.join(fails)}")

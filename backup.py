@@ -128,7 +128,7 @@ GROUPS = {
         "intraday_runner_signals", "intraday_heartbeat", "intraday_state",
         # Stage AD4 / AD6: the signal registry, its append-only trial ledger (the multiple-testing denominator) and
         # the allocator's daily shadow decisions.
-        "alpha_signals", "alpha_trials", "combo_trials", "allocator_shadow",
+        "alpha_signals", "alpha_trials", "combo_trials", "research_runs", "allocator_shadow",
         "paper_trades_restated",
         "timing_shadow", "prediction_log", "prediction_models",   # Stage AD4/AD5 shadow records    # Addendum F G1: the next-open restatement the decision layers now read
         # Team review 2026-12-16 (P1.9): dated, sourced market caps (Robinhood / yfinance quotes are not re-servable for

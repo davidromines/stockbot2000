@@ -297,28 +297,11 @@ ado:
     input_per_mtok: 0.27
     output_per_mtok: 1.10
 
-# Phase 6 section 1. FROZEN stops continuous evolutionary discovery by default.
-#
-# The reason is NOT a belief that momentum works or that the search is useless.
-# It is that 1.03M trials have created a severe multiple-testing burden:
-# additional search on the same data currently adds less information than
-# independent forward observation and data-quality improvement.
-#
-# The laboratory remains available for controlled, pre-registered experiments.
-# The watchdog keeps monitoring but must NOT restart a deliberately frozen
-# search — a watchdog that fights an operator's decision is a bug.
+# The evolutionary search. ACTIVE since 2026-12-26 (owner, Addendum I: "Never stop. Always test and find new ones"; it was
+# FROZEN from 2026-09-22). research_loop.py starts it once a day through lab_loop.sh --once. It starts from no seeds, and its
+# winners go to paper only. Every trial is still counted (multiple_testing.py); the count is a figure to read, not a bar.
 search:
-  mode: FROZEN          # FROZEN | ACTIVE
-  frozen_on: "2026-09-22"
-  frozen_reason: >-
-    1.03M trials have created a severe multiple-testing burden. Additional
-    search on the same data currently adds less information than independent
-    forward observation and data-quality improvement.
-  # Owner, 2026-09-26: restart the search under three rules — seed-free (lab_loop
-  # no longer passes --seeds; seed_mode above stays NONE), winners go to paper
-  # only and score on paper alone (ranking.from_search), and a small budget run
-  # only outside the daily job and market hours (search_gate.py). mode stays
-  # FROZEN until the owner sets ACTIVE.
+  mode: ACTIVE          # ACTIVE | FROZEN
   schedule:
     runs_per_day: 1          # ~15,000 trials a run at 50 x 300
     generations: 50
@@ -326,6 +309,30 @@ search:
     paper_per_run: 3         # distinct winners per run opened as paper funds
     run_hours: 4.0           # start only if a run can finish before the next block
     blocked_utc: [["06:45", "08:45"], ["12:30", "21:30"]]   # weekdays: daily job, market
+
+# The research that never stops (Stage AQ7, research_loop.py). Cron starts it every 15 minutes, one at a time, and it stays out
+# of search.schedule.blocked_utc. `minutes` is the step's hard limit; a step starts only if that fits before the next block.
+# DeepSeek runs in `translate` alone, up to $0.25 a day (owner 2026-12-26). Results reach real money only through the nightly
+# rotation.
+research:
+  enabled: true
+  min_free_gb: 7           # start nothing beside another heavy job
+  max_failures: 3          # a step that failed this often today waits for tomorrow
+  once_a_day:
+    - {step: translate, minutes: 40, run: "knowledge_extract.py --run --limit 200 --workers 4 --max-usd 0.25"}
+    - {step: library, minutes: 60, run: "knowledge_factory.py --cycle --extract 0"}
+    - {step: templates, minutes: 10, run: "strategy_factory.py --generate"}
+    - {step: paper, minutes: 20, run: "paper_all.py"}
+    - {step: queue, minutes: 20, run: "discovery.py --plan"}
+    - {step: search, minutes: 250, run: "lab_loop.sh --once"}
+  in_turn:
+    - {step: combine, minutes: 45, run: "combine.py --run"}
+    - {step: pipeline, minutes: 120, run: "factory_pipeline.py --run --budget 40"}
+    - {step: dead_companies, minutes: 60, run: "survivorship_backtest.py --run"}
+    - {step: unseen, minutes: 60, run: "holdout.py --run --limit 40"}
+    - {step: contenders, minutes: 15, run: "contenders.py --write"}
+    - {step: battery, minutes: 90, run: "stress_gate.py --queue 15"}
+    - {step: second_market, minutes: 60, run: "second_market.py --limit 15"}
 
 # Phase 6 section 8. A run whose data is staler than this FAILS rather than
 # reporting success. One session is the correct limit for a pre-market job: it

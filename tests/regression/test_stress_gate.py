@@ -160,6 +160,20 @@ for d in ("2026-12-21", "2026-12-22", "2026-12-23"):
     c.execute("INSERT INTO stress_gate_shadow (as_of, strategy_key, version, decision) VALUES (?, 'paper:fresh1', 1, 'next')", (d,))
 check("one that three nights could not test lets the next one through", queue() == ["fresh2", "fresh3"], queue())
 
+# --- AQ7: between the nights the research loop tests the next in line; no night is recorded ------------------------------
+nights = c.execute("SELECT COUNT(*) FROM stress_gate_shadow").fetchone()[0]
+sg.sb.sleeve = lambda conn, slot, key, ver, **k: {"key": key, "version": ver, "slot": slot}
+tried = []
+def one_bad(conn, cfg, items):
+    tried.append([s["key"] for s in items])
+    if any(s["key"] == "paper:fresh2" for s in items): raise ValueError("a rule that cannot be run")
+    return [(s, {"verdict": "PASS"}, None) for s in items]
+got = sg.queue(c, RANKED, 3, test=one_bad)
+check("the queue takes the best-placed without a verdict, and one that cannot be tested does not hold up the rest",
+      tried == [["paper:fresh2", "paper:fresh3"], ["paper:fresh2"], ["paper:fresh3"]] and [s["key"] for s, _, _ in got] == ["paper:fresh3"], (tried, got))
+check("the queue records no night", c.execute("SELECT COUNT(*) FROM stress_gate_shadow").fetchone()[0] == nights)
+check("nothing waiting: nothing is run", sg.queue(sqlite3.connect(":memory:"), RANKED, 3, test=one_bad) == [] and len(tried) == 3)
+
 src = Path(sg.__file__).read_text()
 check("the gate imports no broker, execution or trader", not any(w in src for w in ("import execution", "import broker", "robinhood",
                                                                                     "slot_trader", "risk_engine")))
