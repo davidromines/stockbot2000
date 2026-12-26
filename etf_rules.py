@@ -11,6 +11,8 @@ alone for 5 sessions, as in a live slot), and an exit after 252 sessions. Tests,
     2020-2022           the same
     2023 -> today       one look, stored in holdout_results; then paper (rotation_funds.evaluate)
 
+Two rules buy companies new to the market (`new_listings`); the same engine, but the list of names changes from day to day.
+
 Daily numbers from FRED count one session late (T-bills two), weekly ones six or seven days late: that is when they can be read.
 
     ./venv/bin/python etf_rules.py --run        # every rule not tested yet (the research loop runs this daily)
@@ -47,11 +49,20 @@ BREADTH = {"rising": 0, "falling": 0, "highs": 0, "lows": 0, "above200": 0}     
 RULES = {}
 
 
-def rule(name, group, k, tickers, source, says, warm=252):
+def rule(name, group, k, tickers, source, says, warm=252, years=LIVE_YEARS):
+    """`tickers`: the funds, or a function (conn, start, end) -> tickers for a rule whose list changes; each name then waits only for
+    its own `warm` sessions. `years`: the history `current` reads."""
     def add(fn):
-        RULES[name] = {"fn": fn, "group": group, "k": k, "tickers": list(tickers), "source": source, "says": says, "warm": warm}
+        RULES[name] = {"fn": fn, "group": group, "k": k, "tickers": tickers if callable(tickers) else list(tickers), "source": source,
+                       "says": says, "warm": warm, "years": years}
         return fn
     return add
+
+
+def load_for(conn, name: str, start: str, end: str):
+    """The panel one rule reads."""
+    t = RULES[name]["tickers"]
+    return load(conn, t(conn, start, end) if callable(t) else t, start, end)
 
 
 # --- what a rule sees -----------------------------------------------------------------------------------------------------
@@ -1048,13 +1059,58 @@ def _(p, t):
     return _cheap_side(p, PAIRS, _ratio)
 
 
+# --- companies new to the market ------------------------------------------------------------------------------------------
+FLAT = 0.05
+
+
+def new_listings(conn, start: str, end: str) -> list:
+    """Common stocks whose first bar lies between the two dates, judged on their first ten sessions: first close of $5 or more, a
+    median of $1M a day traded, and a range of 5% or more (a blank-cheque company trades flat at $10). Prices begin in 2005, so a
+    first bar before 2006 is the start of our data. Only companies still listed are on file: a test on them reads too high."""
+    out = []
+    for t, name, first in conn.execute("SELECT ticker, name, (SELECT MIN(date) FROM prices p WHERE p.ticker=s.ticker) FROM symbols s "
+                                       "WHERE security_type='common_stock' AND data_quality IS NULL").fetchall():
+        if not first or not max(start, "2006-01-01") < str(first)[:10] <= end or "acquisition" in str(name).lower():
+            continue
+        b = conn.execute("SELECT high, low, close, volume FROM prices WHERE ticker=? AND date<=? ORDER BY date LIMIT 10", (t, end)).fetchall()
+        if len(b) == 10 and b[0][2] >= 5 and np.median([x[2] * x[3] for x in b]) >= 1e6 and max(x[0] for x in b) / min(x[1] for x in b) - 1 >= FLAT:
+            out.append(t)
+    return out
+
+
+def _listed(p, t):
+    """Calendar days since each stock's first bar."""
+    day = pd.Series([d.toordinal() for d in p.days], index=p.c.index, dtype=float)
+    first = p.c[t].notna().idxmax().map(day)
+    return pd.DataFrame(day.to_numpy()[:, None] - first.to_numpy()[None, :], index=p.c.index, columns=t).where(p.c[t].notna())
+
+
+@rule("quiet_period_end", "event", 10, new_listings, "Bradley, Jordan & Ritter 2003",
+      "new companies from six days before the end of the quiet period (25 days after the first trade, when the banks' analysts may write) "
+      "to ten days after it; the newest first", warm=12, years=1)
+def _(p, t):
+    age = _listed(p, t)
+    return (100 - age).where((age >= 19) & (age <= 35), 0.0)
+
+
+@rule("new_issue_breakout", "event", 10, new_listings, "O'Neil 2009 (the IPO base)",
+      "companies listed less than a year that close above every close since their first day, at least five weeks after it; until they close "
+      "below their 20-session average; the newest first", warm=26, years=2)
+def _(p, t):
+    c, age = p.c[t], _listed(p, t)
+    high = c >= c.cummax()
+    return ranked(between(high & (age >= 35) & (age <= 365), c < sma(c, 20)), -age)
+
+
 # --- one engine for tests, paper and slots --------------------------------------------------------------------------------
 def wants(p: Panel, name: str) -> pd.DataFrame:
     """Sessions x funds: above 0 = held, the highest first. Nothing before every fund has `warm` sessions of its own."""
     r = RULES[name]
-    w = r["fn"](p, r["tickers"]).reindex(index=p.c.index, columns=r["tickers"], fill_value=0.0).fillna(0.0)
-    ready = (p.c[r["tickers"]].notna().cumsum() >= r["warm"]).all(axis=1)
-    return w.where(ready, 0.0)
+    changing = callable(r["tickers"])
+    t = [x for x in p.c.columns if x != "SPY"] if changing else r["tickers"]
+    w = r["fn"](p, t).reindex(index=p.c.index, columns=t, fill_value=0.0).fillna(0.0)
+    ready = p.c[t].notna().cumsum() >= r["warm"]
+    return w.where(ready if changing else ready.all(axis=1), 0.0)
 
 
 def simulate(p: Panel, w: pd.DataFrame, k: int, start: str, end: str, bps: float = BPS) -> dict:
@@ -1119,7 +1175,7 @@ def current(conn, q: dict, as_of: str | None = None) -> dict:
     as_of = as_of or conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
     if as_of is None:
         return {"as_of": None, "holdings": [], "ranked": []}
-    p = load(conn, RULES[q["rule"]]["tickers"], str(int(as_of[:4]) - LIVE_YEARS) + "-01-01", as_of)
+    p = load_for(conn, q["rule"], str(int(as_of[:4]) - RULES[q["rule"]]["years"]) + "-01-01", as_of)
     if not p.dates or p.dates[-1] != as_of:
         return {"as_of": as_of, "holdings": [], "ranked": []}
     w = wants(p, q["rule"]).iloc[-1]
@@ -1206,7 +1262,7 @@ def run(conn, cfg, names=None) -> list:
         q = params(name)
         if league.canonical(league.state(conn, so.key_for("etf_rotation", q), 1)) not in (league.DISCOVERED, None):
             continue
-        p = load(conn, RULES[name]["tickers"], "2001-01-01", end)
+        p = load_for(conn, name, "2001-01-01", end)
         w = wants(p, name)
         r = rf.evaluate(conn, cfg, q, p.c, p.o, end, backtest=lambda a, b: simulate(p, w, RULES[name]["k"], a, b))
         conn.execute("UPDATE paper_runs SET label=? WHERE run_id IN (SELECT run_id FROM factory_paper_link WHERE strategy_key=?)",

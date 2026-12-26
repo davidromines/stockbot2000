@@ -39,7 +39,9 @@ def check(name, ok, detail=""):
         FAILS.append(name)
 
 
-TICKERS = sorted({t for r in er.RULES.values() for t in r["tickers"]})
+NEW = [n for n, r in er.RULES.items() if callable(r["tickers"])]           # the rules on companies new to the market
+FIXED = [n for n in er.RULES if n not in NEW]
+TICKERS = sorted({t for n in FIXED for t in er.RULES[n]["tickers"]})
 DAYS = [str(d)[:10] for d in tc.sessions(dt.date(2015, 1, 2), dt.date(2019, 12, 31))]
 
 
@@ -77,7 +79,7 @@ print("EVERY RULE")
 P, HALF = er.load(C, TICKERS, DAYS[0], DAYS[-1]), DAYS[-180]
 SHORT = er.load(C, TICKERS, DAYS[0], HALF)
 late, idle, wrong = [], [], []
-for n in er.RULES:
+for n in FIXED:
     a, b = er.wants(P, n), er.wants(SHORT, n)
     if not np.allclose(a.loc[:HALF].to_numpy() > 0, b.to_numpy() > 0):
         late.append(n)
@@ -85,11 +87,46 @@ for n in er.RULES:
         idle.append(n)
     if a.iloc[: er.RULES[n]["warm"] - 1].to_numpy().any():
         wrong.append(n)
-check(f"no answer changes when later days are added ({len(er.RULES)} rules)", not late, late)
+check(f"no answer changes when later days are added ({len(FIXED)} rules)", not late, late)
 check("every rule holds something at some time", not idle, idle)
 check("no rule holds anything before its funds have enough history", not wrong, wrong)
 check("every rule names its source and says what it does", all(r["source"] and r["says"] and r["k"] >= 1 for r in er.RULES.values()))
-check("no fund is asked for more places than it has", all(r["k"] <= len(r["tickers"]) for r in er.RULES.values()))
+check("no fund is asked for more places than it has", all(er.RULES[n]["k"] <= len(er.RULES[n]["tickers"]) for n in FIXED))
+
+print("COMPANIES NEW TO THE MARKET")
+C.execute("CREATE TABLE symbols (ticker TEXT, name TEXT, security_type TEXT, data_quality TEXT)")
+
+
+def lists(ticker, day, path, name="Some Company", volume=1e7, kind="common_stock"):
+    i = DAYS.index(day)
+    C.execute("INSERT INTO symbols VALUES (?,?,?,NULL)", (ticker, name, kind))
+    C.executemany("INSERT INTO prices VALUES (?,?,?,?,?,?,?)", [(ticker, d, x * .995, x * 1.01, x * .98, x, volume) for d, x in zip(DAYS[i:], path)])
+
+
+wave = 20 + 3 * np.sin(np.arange(400) / 12) + np.arange(400) * .02
+first = "2016-03-01"
+lists("NEWA", first, wave), lists("NEWB", "2016-03-08", wave), lists("NEWC", "2019-06-03", wave)
+lists("FLAT", first, 10 + np.arange(400) * .001), lists("PENY", first, wave / 10), lists("THIN", first, wave, volume=1e3)
+lists("BLNK", first, wave, name="Blank Acquisition Corp"), lists("FUND", first, wave, kind="etf"), lists("OLDY", DAYS[0], wave)
+listed = er.new_listings(C, DAYS[0], DAYS[-1])
+check("counted: real companies whose first trade we have; not a shell, a penny stock, one nobody trades, a fund or an old one",
+      listed == ["NEWA", "NEWB", "NEWC"], listed)
+at = DAYS.index(first) + 9
+check("a listing is known after its tenth session, not before",
+      er.new_listings(C, DAYS[0], DAYS[at - 1]) == [] and er.new_listings(C, DAYS[0], DAYS[at]) == ["NEWA"])
+for n in NEW:
+    p = er.load_for(C, n, DAYS[0], DAYS[-1])
+    w = er.wants(p, n)
+    sim = er.simulate(p, w, er.RULES[n]["k"], DAYS[1], DAYS[-1])
+    cut = DAYS[DAYS.index(first) + {"quiet_period_end": 22, "new_issue_breakout": 92}[n]]
+    early = er.wants(er.load_for(C, n, DAYS[0], cut), n)
+    check(f"{n}: buys each of them, {sim['n_trades']} trades", {x["ticker"] for x in sim["trades"]} == {"NEWA", "NEWB", "NEWC"})
+    check("  no answer changes when later days are added", np.allclose(w.loc[:cut, early.columns], early) and (early > 0).any(axis=None))
+    now = er.current(C, er.params(n), cut)["holdings"]
+    check("  the live reading is the tested one", now and now == list(early.iloc[-1][early.iloc[-1] > 0].sort_values(ascending=False).index), now)
+q = er.wants(er.load_for(C, "quiet_period_end", DAYS[0], DAYS[-1]), "quiet_period_end")["NEWA"]
+days = [(dt.date.fromisoformat(d) - dt.date.fromisoformat(first)).days for d in q.index[q > 0]]
+check("held from day 19 to day 35 after the first trade", days[0] >= 19 and days[-1] <= 35 and len(days) >= 10, days)
 
 print("THE CALENDAR AND THE FIGURES")
 i = P.dates.index("2018-08-30")

@@ -153,6 +153,8 @@ Volume:
   Volume-weighted average price: fx:pat_ind_vwap_cross
   High-volume return premium (Gervais, Kaniel, Mingelgrin): fx:pat_setup_high_volume_flat
   Market profile, volume profile: "needs: intraday volume by price for past years"
+  Shares traded against shares outstanding (turnover): fx:low_turnover,even_turnover,busiest_day,dried_up_volume
+  Momentum by turnover (Lee and Swaminathan): fx:early_momentum,busy_winners
   Order flow, order-book imbalance, tape reading: "needs: tick and order-book history"
 
 Value:
@@ -215,10 +217,12 @@ Events:
   Activist stakes (13D): fx:activist_stake
   Famous investors' holdings (13F): "todo: 13F filings in EDGAR, bought after each filing date"
   Splits: fx:split_drift
-  Dividend capture and ex-dividend drift: "todo: ex-dividend days from Yahoo"
+  Dividend capture and ex-dividend drift: fx:before_ex_day,dividend_capture,after_ex_day
+  Dividend raises, first dividends: fx:dividend_raise,first_dividend,dividend_growers
   Index additions and deletions: "needs: past announcement dates of index changes"
   Merger arbitrage: "needs: deal terms and dates; a cash deal bought below its price fits a slot"
-  IPO first weeks and lock-up expiry: "todo: first trading day from prices, lock-up from the prospectus"
+  IPO first weeks (end of the quiet period, first new high): etf:quiet_period_end,new_issue_breakout
+  IPO lock-up expiry: "cannot: the published effect is a fall, which needs a short sale; buying after it made money in no hold on all three periods"
   Analyst upgrades and estimate revisions: "needs: past analyst estimates"
   Biotech approval dates: "needs: past FDA calendar"
   News and social-media sentiment: "needs: dated news archive"
@@ -299,6 +303,7 @@ Machine-made:
   Random combinations of everything above: run:combine
   Many signals in one score: fx:multi_signal,five_part_score
   A language model choosing stocks: paper:claude_fund
+  Odds of a big run (+20% against -20% in a month), trees trained year by year: fx:big_run,big_run_trend,big_run_likely
   Deep learning on prices (LSTM, transformers): "todo: one small network on the same columns the trees read"
   Reinforcement learning: etf:learning_among_rules
   Self-adjusting averages of many rules (stacking): etf:vote_of_trend_rules,most_held_fund
