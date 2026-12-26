@@ -216,6 +216,9 @@ Events:
   Spin-offs (Greenblatt): fx:spin_off
   Activist stakes (13D): fx:activist_stake
   Famous investors' holdings (13F): fx:guru_best_ideas,guru_new_buy,guru_consensus,guru_on_sale,guru_trend
+  Managers with the best record so far (13F data sets): fx:best_record_holds,best_record_buys,best_record_on_sale,best_record_trend,quality_of_holders
+  Breadth of ownership (13F data sets): fx:breadth_rising,breadth_and_trend
+  Neglected stocks: fx:neglected
   Splits: fx:split_drift
   Dividend capture and ex-dividend drift: fx:before_ex_day,dividend_capture,after_ex_day
   Dividend raises, first dividends: fx:dividend_raise,first_dividend,dividend_growers

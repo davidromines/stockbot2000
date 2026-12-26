@@ -587,6 +587,32 @@ def _famous_investors():
         lambda p: and_(gt(c("guru_holders"), k(p["n"])), gt(sf.rank(c("pct_of_52w_high")), k(p["q"]))), {"n": [1, 3], "q": [0.5, 0.8]})
 
 
+def _large_investors():
+    # Stage AQ11: the SEC's data sets of every 13F filer (inst_cols.py). The best are chosen each quarter by their record up to then,
+    # so nobody is on the list because of what came later.
+    c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
+
+    def add(name, league, why, entry, grid):
+        sf.family(name, league, why, {**grid, "hold": [20, 60], "stop": [5.0]}, lambda p: sf.G(entry(p), None, p["stop"], p["hold"]),
+                  data=("features", "prices", "13F data sets"))
+    add("best_record_holds", "value", "Held by several of the 50 managers with the best record so far (Wermers, Yao and Zhao 2012 forecast stocks from holdings).",
+        lambda p: gt(c("inst_best"), k(p["n"])), {"n": [1, 4]})
+    add("best_record_buys", "value", "Bought new last quarter by managers with the best record so far.",
+        lambda p: gt(c("inst_best_new"), k(p["n"])), {"n": [0, 1]})
+    add("best_record_on_sale", "mean_reversion", "Held by several managers with the best record so far, bought on a deep dip.",
+        lambda p: and_(gt(c("inst_best"), k(1)), lt(c("rsi_14"), k(p["rsi"]))), {"rsi": [30, 40]})
+    add("best_record_trend", "momentum", "Held by several managers with the best record so far and near its high.",
+        lambda p: and_(gt(c("inst_best"), k(p["n"])), gt(sf.rank(c("pct_of_52w_high")), k(0.8))), {"n": [1, 4]})
+    add("quality_of_holders", "value", "A manager is as good as the company they keep, and a stock as good as its holders (after Cohen, Coval and Pastor 2005).",
+        lambda p: gt(sf.rank(c("inst_quality")), k(p["q"])), {"q": [0.8, 0.95]})
+    add("breadth_rising", "momentum", "More managers hold it than a quarter ago (Chen, Hong and Stein 2002; Nagel 2005 found nothing on average).",
+        lambda p: gt(sf.rank(c("inst_breadth")), k(p["q"])), {"q": [0.8, 0.95]})
+    add("breadth_and_trend", "momentum", "More managers hold it than a quarter ago, and it is near its high.",
+        lambda p: and_(gt(sf.rank(c("inst_breadth")), k(p["q"])), gt(sf.rank(c("pct_of_52w_high")), k(0.8))), {"q": [0.8, 0.95]})
+    add("neglected", "value", "Stocks few institutions hold (Arbel, Carvell and Strebel 1983; a later study says the effect is that of small size).",
+        lambda p: lt(sf.rank(c("inst_holders")), k(p["q"])), {"q": [0.1, 0.25]})
+
+
 def _report_wording():
     # Stage AQ11: how much a company rewrote its annual report (wording_cols.py). The published effect is mostly a fall after changes,
     # which needs a short sale; the rules below buy the companies that changed nothing.
@@ -631,5 +657,5 @@ def link_library(conn):
 
 
 for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _deep_learning, _dividends, _famous_investors,
-             _report_wording, _patterns):
+             _large_investors, _report_wording, _patterns):
     _add()
