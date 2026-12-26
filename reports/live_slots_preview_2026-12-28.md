@@ -7,11 +7,11 @@ Monday (11 PM Pacific on Sunday) sets the final list, so a few names or strategi
 
 "Per trade" is the average result of one trade on past prices, in three separate periods. Those are measurements of the past, not a forecast.
 
-| slot | strategy | buys | sells | per trade 2016-19 / 2020-22 / 2023 on | on paper so far | bought in the practice run |
+| slot | strategy | buys | sells | per trade 2016-19 / 2020-22 / 2023 on | on paper so far | held after the practice run |
 |---|---|---|---|---|---|---|
 | 1 | Fundamental momentum | return on assets and gross profit both higher than 3 months ago | return on assets falls; stop 3 ATR; 40 days at most | +1.2% / +2.4% / +1.3% | +3.5% (18 closed) | MSFT CSCO PANW CRWV |
 | 2 | Slow reaction to earnings | the biggest 10% of positive earnings surprises | after 21 days; stop 2 ATR | +0.5% / +0.9% / +1.1% | +0.9% (59) | FAF MU AMD |
-| 3 | Published-factor basket (kept from before, double size) | the 10 best on four published measures | checked monthly; stop | +1.6% a month, 77 months | +0.9% (1) | AMN DINO DK HPQ HRL INNV KRO RNG SNDK MRVL |
+| 3 | Published-factor basket (kept from before, double size) | the 10 best on four published measures | drops out of the basket at the monthly check; stop 10 ATR | +1.6% per month (77 months of history; not split by period) | +0.9% (1) | AMN DINO DK HPQ HRL INNV KRO RNG SNDK MRVL |
 | 4 | Least shorted | the 10% of stocks with the least short selling | after 20 days; stop 3 ATR | +1.1% / +0.7% / +0.2% | +0.1% (41) | NVDA AVGO AMZN GOOGL |
 | 5 | Cheap on book value and cash flow | cheapest 10% on both, larger half of companies | after 21 days; stop 3 ATR | +1.0% / +1.2% / +1.3% | -0.4% (2) | HPE FIS SIRI |
 | 6 | Cheap and profitable | cheapest 30% on book value and most profitable 30%, much traded | stop 3 ATR; 252 days at most | +2.2% / +4.6% / +2.7% | +0.5% (8) | CVS M PBF KSS |
