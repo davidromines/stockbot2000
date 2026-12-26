@@ -36,6 +36,12 @@ YAHOO INC                     CALL   984332106      9,000      90,000 SH CALL
 SOME NOTE                     NOTE   984332106      9,000      90,000 PRN
 Not a holding                 Com    025816 10 8    7,000      70,000 SH
 """
+for line, want in (("ACE Ltd.                   SHS     H0023R105  \t51.48    179448   3485800  SH           SOLE            3485800", ("H0023R105", "ACE Ltd.", 179448, 3485800, False)),
+                   ("     ALCOA INC                       013817101   COM      46,013,709  1,135,300  SH           SOLE           1,135,300", ("013817101", "ALCOA INC", 46013709, 1135300, False)),
+                   ("AT&T Wireless Svcs Inc         Common     00209a106      3,995.00    500,000    SH             Yes       None     Sole", ("00209A106", "AT&T Wireless Svcs Inc", 3995, 500000, False)),
+                   ("D\tWells Fargo Company\tCOMMON STOCK\t949746101\t1,000\t20,000\tX", ("949746101", "Wells Fargo Company", 1000, 20000, False)),
+                   ("ALCOA INC    CALL   013817101   46,013  1,135,300  CALL  SOLE", ("013817101", "ALCOA INC", 46013, 1135300, True)), ("TOTAL 1,000 2,000", None)):
+    check("a line: " + line[:24].strip(), g.typed(line) == want, g.typed(line))
 XML = HEAD.format("20150331") + """<ns1:infoTable><ns1:nameOfIssuer>AT&amp;T INC</ns1:nameOfIssuer><ns1:cusip>00206R102</ns1:cusip><ns1:value>750</ns1:value>
 <ns1:shrsOrPrnAmt><ns1:sshPrnamt>10</ns1:sshPrnamt><ns1:sshPrnamtType>SH</ns1:sshPrnamtType></ns1:shrsOrPrnAmt></ns1:infoTable>
 <infoTable><nameOfIssuer>COCA COLA CO</nameOfIssuer><cusip>191216100</cusip><value>250</value><sshPrnamt>5</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></infoTable>
@@ -60,6 +66,9 @@ with tempfile.TemporaryDirectory() as d:
     m = lambda n, a="2006-12-31", b="2006-12-31": g.match(n, a, b, exact, letter)      # noqa: E731
     check("names: the same words, an abbreviation", (m("COCA COLA CO"), m("INTERNATIONAL BUSINESS MACHS"), m("AT&T INC NEW")) == (21344, 51143, 732717))
     check("two companies of one name, no annual report, or another time: unknown", (m("TWIN CORP"), m("ONLY NEWS INC"), m("COCA COLA CO", "1999-12-31", "1999-12-31")) == (None,) * 3)
+    check("initials and share classes", g.words("M D C HLDGS INC COM") == ("MDC", "HLDGS") and g.words("Kraft Foods Inc-A COMMON STOCK") == ("KRAFT", "FOODS"))
+    exact[("SAME",)] = [(5, ["1994-03-30", "1998-03-30"]), (6, ["1999-03-30", "2020-03-30"])]
+    check("a name used twice: the one that lived while it was held", m("SAME INC", "1999-03-31", "2015-03-31") == 6)
 
     C = sqlite3.connect(":memory:")
     C.execute("CREATE TABLE sec_filings (ticker TEXT, cik INTEGER, first_tradeable TEXT)")
@@ -74,7 +83,8 @@ with tempfile.TemporaryDirectory() as d:
           "13F-HR      THIRD POINT LLC   1040273  2015-05-20  o1\n13F-HR/A    THIRD POINT LLC   1040273  2015-06-20  am\n13F-HR      SOMEBODY ELSE   77  2015-05-20  zz\n"
     check("the wanted managers' filings, no corrections", [x[2] for x in g.listed(idx)] == ["b1", "b2", "o1"] and g.listed(idx)[1][1] == "2015-05-15")
     check("loading them, and nothing new the second time", (g.load(C, [idx], files.get), g.load(C, [idx], files.get)) == (3, 0))
-    check("every CUSIP named", g.name_companies(C, d) == (3, 3), C.execute("SELECT * FROM cusips").fetchall())
+    C.execute("INSERT INTO cusip_names VALUES ('191216100','D COCA COLA CO',9), ('191216100','TWIN CO',9), ('025816109','AT&T INC',1), ('025816109','AMERICAN EXPRESS',5)")
+    check("every CUSIP named, by the most votes", g.name_companies(C, d) == (3, 3) and dict(C.execute("SELECT * FROM cusips"))["025816109"] == 4962, C.execute("SELECT * FROM cusips").fetchall())
 
 
 def at(t, *days, **kw):

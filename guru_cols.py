@@ -47,7 +47,8 @@ def init(conn) -> None:
                  "PRIMARY KEY (manager, period)) WITHOUT ROWID")
     conn.execute("CREATE TABLE IF NOT EXISTS guru_holdings (manager TEXT, period TEXT, cusip TEXT, value REAL, shares REAL, weight REAL, "
                  "PRIMARY KEY (manager, period, cusip)) WITHOUT ROWID")
-    conn.execute("CREATE TABLE IF NOT EXISTS cusips (cusip TEXT PRIMARY KEY, name TEXT, cik INTEGER) WITHOUT ROWID")
+    conn.execute("CREATE TABLE IF NOT EXISTS cusip_names (cusip TEXT, name TEXT, n INTEGER, PRIMARY KEY (cusip, name)) WITHOUT ROWID")
+    conn.execute("CREATE TABLE IF NOT EXISTS cusips (cusip TEXT PRIMARY KEY, cik INTEGER) WITHOUT ROWID")
 
 
 # --- one filing -----------------------------------------------------------------------------------------------------------
@@ -61,9 +62,27 @@ def valid(cusip: str) -> bool:
     return cusip[8].isdigit() and (10 - total % 10) % 10 == int(cusip[8])
 
 
-NUM = r"\$?\s*([\d,]+)"
-ROW = re.compile(r"(?<![0-9A-Z])([0-9A-Z]{5}[0-9A-Z*@#])[ -]?([0-9A-Z*@#]{2})[ -]?(\d)\s+" + NUM + r"\s+" + NUM + r"(.*)")
+NUM = r"\$?\s*([\d,]+(?:\.\d+)?)"
+CUSIP = re.compile(r"(?<![0-9A-Z])([0-9A-Z]{5}[0-9A-Z*@#])[ -]?([0-9A-Z*@#]{2})[ -]?(\d)\s+(.*)")
+VALUES = re.compile(r"(?:[A-Z][A-Z.]*\s+){0,3}((?:\$?\s*[\d,]+(?:\.\d+)?\s+){2,})(.*)")       # the class may stand after the CUSIP
 MORE = re.compile(r"^\s+" + NUM + r"\s+" + NUM + r"\s+(?!\S*%)(.*)")
+OTHER = re.compile(r"\b(PUTS?|CALLS?|PRN)\b")
+
+
+def number(x: str) -> float:
+    return float(x.replace(",", "") or 0)
+
+
+def typed(line: str):
+    """(cusip, name, value, shares, options or bonds) of one line of a typed table, or None."""
+    m = CUSIP.search(line.upper())
+    v = m and valid("".join(m.groups()[:3])) and VALUES.match(m.group(4) + " ")
+    if not v:
+        return None
+    n = [number(x) for x in re.findall(r"[\d,]+(?:\.\d+)?", v.group(1)) if x.strip(",")]
+    n = n[-2:] if v.group(2).startswith("SH") else n[:2]                # a price may stand before the value
+    name = [x for x in re.split(r"\s{2,}|\t", line[:m.start()].strip()) if len(x) > 2]
+    return ("".join(m.groups()[:3]), name[0] if name else "", *n, bool(OTHER.search(m.group(4)))) if len(n) == 2 else None
 
 
 def read(text: str) -> tuple:
@@ -83,19 +102,18 @@ def read(text: str) -> tuple:
     for b in blocks:
         cusip = tag(b, "cusip").upper().zfill(9)
         if len(cusip) == 9 and not tag(b, "putCall") and tag(b, "sshPrnamtType").upper() != "PRN":
-            add(cusip, tag(b, "nameOfIssuer"), float(tag(b, "value").replace(",", "") or 0), float(tag(b, "sshPrnamt").replace(",", "") or 0))
+            add(cusip, tag(b, "nameOfIssuer"), number(tag(b, "value")), number(tag(b, "sshPrnamt")))
     if blocks:
         return period, out
     last = None
     for line in text.splitlines():
-        m, n = ROW.search(line.upper()), MORE.match(line)
-        if m and valid("".join(m.groups()[:3])):
-            last = None
-            if not re.search(r"\b(PUT|CALL|PRN)\b", m.group(6)):
-                last = "".join(m.groups()[:3])
-                add(last, re.split(r"\s{2,}", line[:m.start()].strip())[0], *(float(x.replace(",", "") or 0) for x in m.groups()[3:5]))
-        elif last and n and not re.search(r"\b(PUT|CALL|PRN)\b", n.group(3).upper()):      # the same stock under another of its managers
-            add(last, "", *(float(x.replace(",", "") or 0) for x in n.groups()[:2]))
+        row, n = typed(line), MORE.match(line)
+        if row:
+            last = None if row[4] else row[0]
+            if last:
+                add(*row[:4])
+        elif last and n and not OTHER.search(n.group(3).upper()):       # the same stock under another of its managers
+            add(last, "", number(n.group(1)), number(n.group(2)))
         elif line.strip():
             last = None
     return period, out
@@ -111,8 +129,8 @@ def store(conn, cik: int, filed: str, path: str, text: str) -> int:
     conn.execute("INSERT OR REPLACE INTO guru_filings VALUES (?,?,?,?,?)", (MANAGERS[cik], period, filed, path, len(rows)))
     conn.executemany("INSERT OR REPLACE INTO guru_holdings VALUES (?,?,?,?,?,?)",
                      [(MANAGERS[cik], period, c, v, s, v / total if total else None) for c, (_, v, s) in rows.items()])
-    conn.executemany("INSERT INTO cusips VALUES (?,?,NULL) ON CONFLICT(cusip) DO UPDATE SET name=excluded.name WHERE length(excluded.name)>length(name)",
-                     [(c, n) for c, (n, _, _) in rows.items()])
+    conn.executemany("INSERT INTO cusip_names VALUES (?,?,1) ON CONFLICT DO UPDATE SET n=n+1", [(c, n) for c, (n, _, _) in rows.items() if n])
+    conn.executemany("INSERT OR IGNORE INTO cusips VALUES (?,NULL)", [(c,) for c in rows])
     conn.commit()
     return len(rows)
 
@@ -155,12 +173,13 @@ def load(conn, texts, get=None) -> int:
 
 # --- which company a CUSIP is ---------------------------------------------------------------------------------------------
 DROP = set("INC INCORPORATED CORP CORPORATION CO COMPANY COS COMPANIES LTD LIMITED PLC LP LLC SA NV AG SE THE NEW DEL DE COM CL CLASS A B C "
-           "AND OF N V S L P TR TRUST ADR SPONSORED SHS ORD MD NJ NY PA OH VA MN WI TX CA GA IN NC FL MA NEV NV CDA".split())
+           "AND OF N V S L P TR TRUST ADR ADRS SPONSORED SPON SHS SH ORD ORDINARY COMMON STOCK STOCKS STK SHARES UNIT UNITS DEP SER SERIES COMP "
+           "MD NJ NY PA OH VA MN WI TX CA GA IN NC FL MA NEV NV CDA".split())
 
 
 def words(name: str) -> tuple:
     x = re.sub(r"/.*?(/|$)", " ", name.upper().replace("&", " "))
-    x = re.sub(r"[.']", "", x)
+    x = re.sub(r"\b([A-Z]) (?=[A-Z]\b)", r"\1", re.sub(r"[.']", "", x))                 # M D C HLDGS
     w = [t for t in re.sub(r"[^A-Z0-9]+", " ", x).split()]
     return tuple(t for i, t in enumerate(w) if t not in DROP) or tuple(w)
 
@@ -186,33 +205,51 @@ def companies(folder="data/edgar") -> dict:
 
 
 def match(name: str, first: str, last: str, exact: dict, by_letter: dict):
-    """The one company with this name that filed annual reports around the time it was held; None when it is not clear."""
-    def around(span):
-        far = lambda d, n: (dt.date.fromisoformat(d) + dt.timedelta(days=n)).isoformat()     # noqa: E731
-        return span[0] <= far(last, 500) and span[1] >= far(first, -500)
+    """The one company with this name that filed annual reports while it was held; None when it is not clear."""
+    num = lambda d: dt.date.fromisoformat(d).toordinal()                                               # noqa: E731
+
+    def best(found):
+        days = {}
+        for cik, span in found:
+            both = min(num(span[1]) + 500, num(last)) - max(num(span[0]) - 500, num(first)) + 1
+            if both > 0:
+                days[cik] = max(days.get(cik, 0), both)
+        top = sorted(days, key=days.get, reverse=True)
+        return top[0] if top and (len(top) == 1 or days[top[0]] >= 2 * days[top[1]]) else None if not top else 0      # 0: two of them
     w = words(name)
     if not w:
         return None
-    hit = {cik for cik, span in exact.get(w, ()) if around(span)}
-    if not hit:
+    hit = best(exact.get(w, ()))
+    if hit is None:
         cut = len(name) >= 26                                   # typed tables cut long names off
-        hit = {cik for full, cik, span in by_letter.get(w[0][0], ())
-               if (len(full) == len(w) or cut and len(full) > len(w)) and all(short_for(a, b) for a, b in zip(w, full)) and around(span)}
-    return hit.pop() if len(hit) == 1 else None
+        hit = best((cik, span) for full, cik, span in by_letter.get(w[0][0], ())
+                   if (len(full) == len(w) or cut and len(full) > len(w)) and all(short_for(a, b) for a, b in zip(w, full)))
+    return hit or None
 
 
 def name_companies(conn, folder="data/edgar") -> tuple:
-    """Fill cusips.cik where it is unknown. Returns (known, all)."""
-    rows = conn.execute("SELECT c.cusip, c.name, MIN(h.period), MAX(h.period) FROM cusips c JOIN guru_holdings h USING (cusip) "
-                        "WHERE c.cik IS NULL GROUP BY c.cusip").fetchall()
-    if rows:
-        exact, by_letter = {}, {}
+    """Fill cusips.cik where it is unknown. The first six characters are the issuer; the spellings of its name vote. Returns (known, all)."""
+    held = {}
+    for c, a, b in conn.execute("SELECT cusip, MIN(period), MAX(period) FROM guru_holdings GROUP BY cusip"):
+        x = held.setdefault(c[:6], [a, b])
+        x[0], x[1] = min(x[0], a), max(x[1], b)
+    open_ = {r[0][:6] for r in conn.execute("SELECT cusip FROM cusips WHERE cik IS NULL")}
+    if open_:
+        exact, by_letter, votes = {}, {}, {}
         for cik, names in companies(folder).items():
             for w, span in names.items():
                 exact.setdefault(w, []).append((cik, span))
                 by_letter.setdefault(w[0][0] if w else "", []).append((w, cik, span))
-        got = [(match(n, a, b, exact, by_letter), c) for c, n, a, b in rows]
-        conn.executemany("UPDATE cusips SET cik=? WHERE cusip=?", [x for x in got if x[0]])
+        for c, name, n in conn.execute("SELECT cusip, name, n FROM cusip_names"):
+            if c[:6] in open_ and c[:6] in held:
+                got = match(name, *held[c[:6]], exact, by_letter)
+                if got is None and re.match(r"\w{1,2}\s", name):          # a mark in front of every line of some tables
+                    got = match(name.split(None, 1)[1], *held[c[:6]], exact, by_letter)
+                if got:
+                    v = votes.setdefault(c[:6], {})
+                    v[got] = v.get(got, 0) + n
+        won = [(max(v, key=v.get), i + "%") for i, v in votes.items() if 2 * max(v.values()) > sum(v.values())]
+        conn.executemany("UPDATE cusips SET cik=? WHERE cusip LIKE ? AND cik IS NULL", won)
         conn.commit()
     return tuple(conn.execute("SELECT COUNT(cik), COUNT(*) FROM cusips").fetchone())
 
