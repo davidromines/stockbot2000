@@ -211,7 +211,14 @@ Events:
   Insider buying: fx:insider_buying
   Politicians' trades: fx:politician_buying
   Short interest: fx:short_interest
-  Days before earnings (announcement premium): run:earnings_study_2026-10-19.md
+  Days before earnings (announcement premium): fx:results_expected,results_expected_good_record run:earnings_study_2026-10-19.md
+  Price reaction to earnings: fx:results_reaction,results_streak
+  Number of company announcements (8-K reports): fx:quiet_company,news_burst
+  Self-tender offers: fx:self_tender
+  Change of management: fx:new_management
+  Restructuring: fx:restructuring
+  Proxy contests: fx:proxy_contest
+  Leaving out companies in trouble (late reports, auditor changes, new shares): fx:clean_momentum,clean_value
   Fed meeting drift: run:book151_2026-12-25.md
   Option-expiry week: etf:option_expiry_week
   Spin-offs (Greenblatt): fx:spin_off
@@ -224,7 +231,7 @@ Events:
   Dividend capture and ex-dividend drift: fx:before_ex_day,dividend_capture,after_ex_day
   Dividend raises, first dividends: fx:dividend_raise,first_dividend,dividend_growers
   Index additions and deletions: "needs: past announcement dates of index changes"
-  Merger arbitrage: "needs: deal terms and dates; a cash deal bought below its price fits a slot"
+  Merger arbitrage (a pending sale with a calm price; no deal terms on file): fx:pending_takeover
   IPO first weeks (end of the quiet period, first new high): etf:quiet_period_end,new_issue_breakout
   IPO lock-up expiry: "cannot: the published effect is a fall, which needs a short sale; buying after it made money in no hold on all three periods"
   Analyst upgrades and estimate revisions: "needs: past analyst estimates"

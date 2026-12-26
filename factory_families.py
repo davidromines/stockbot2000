@@ -481,6 +481,50 @@ def _anomalies():
     add("spin_off", "momentum", "Parents' holders sell a spin-off unread, and its own managers then have a reason to do well "
         "(Cusatis, Miles and Woolridge 1993; Greenblatt 1997). Bought once it has 200 days of prices.",
         lambda p: and_(lt(c("evt_spin"), k(p["d"])), gt(c("close"), c("sma_50"))), {"d": [730, 1100], "hold": [60], "stop": [3.0, 5.0]}, None, EVT)
+    # Stage AQ15: what companies tell the SEC (event_cols.py, from filing_events).
+    TOLD = ("features", "prices", "filing_events")
+    clean = and_(gt(c("evt_trouble"), k(365)), and_(gt(c("evt_late"), k(365)), and_(gt(c("evt_sale"), k(90)), gt(c("evt_deal"), k(365)))))
+    add("results_expected", "tactical", "Results draw buyers' attention: shares tend to rise into and through the weeks in which a company reports, and "
+        "last year's date says when that is (Frazzini and Lamont 2007; Barber et al. 2013).",
+        lambda p: and_(lt(c("evt_report_due"), k(p["d"])), gt(c("evt_report_due"), k(1))), {"d": [8, 15], "hold": [10, 20], "stop": [3.0, 5.0]}, None, TOLD)
+    add("results_expected_good_record", "tactical", "A company whose last four reports were received well is bought shortly before the next one "
+        "(Frazzini and Lamont 2007 joined with Brandt et al. 2008).",
+        lambda p: and_(lt(c("evt_report_due"), k(15)), and_(gt(c("evt_report_due"), k(1)), gt(rank("evt_report_move4"), k(p["q"])))),
+        {"q": [0.8, 0.9], "hold": [10, 20], "stop": [3.0, 5.0]}, None, TOLD)
+    add("results_reaction", "tactical", "The share's own move on its results says how good the news was, and the price goes on in that direction for about a "
+        "quarter (Brandt, Kishore, Santa-Clara and Venkatachalam 2008).",
+        lambda p: and_(lt(c("evt_report"), k(4)), gt(c("evt_report_move"), k(p["m"]))), {"m": [0.05, 0.1], "hold": [20, 60], "stop": [3.0, 5.0]}, None, TOLD)
+    add("results_streak", "momentum", "Four reports in a row that pleased buyers: good news in a company comes in series, and buyers expect it to stop too soon.",
+        lambda p: and_(gt(rank("evt_report_move4"), k(p["q"])), gt(c("close"), c("sma_50"))), {"q": [0.9, 0.95], "hold": [40, 60], "stop": [3.0, 5.0]},
+        lt(rank("evt_report_move4"), k(0.5)), TOLD)
+    add("quiet_company", "fundamental", "Companies that file many 8-K reports earn less afterwards than those that file few: events mean uncertainty being "
+        "settled (Zhao 2017).",
+        lambda p: and_(lt(rank("evt_news"), k(0.2)), gt(rank("pat_ret12_1"), k(p["q"]))), {"q": [0.5, 0.8], "hold": [40, 60], "stop": [3.0, 5.0]}, None, TOLD)
+    add("news_burst", "tactical", "Far more 8-K reports than usual in a quarter while the price rises: something is changing and buyers like it.",
+        lambda p: and_(gt(c("evt_news_burst"), k(p["b"])), gt(rank("roc_10"), k(0.8))), {"b": [2.0, 3.0], "hold": [20, 60], "stop": [3.0, 5.0]}, None, TOLD)
+    add("self_tender", "tactical", "A company that offers to buy its own shares at a fixed price above today's thinks they are cheap "
+        "(Lakonishok and Vermaelen 1990).",
+        lambda p: lt(c("evt_tender"), k(p["d"])), {"d": [6, 45], "hold": [20, 60], "stop": [3.0, 5.0]}, None, TOLD)
+    add("new_management", "tactical", "An officer or director leaves or arrives at a company whose shares did badly: a change at the top is the usual start "
+        "of a turnaround.",
+        lambda p: and_(lt(c("evt_officer"), k(6)), and_(lt(rank("pat_ret252"), k(p["q"])), gt(c("close"), c("sma_50")))),
+        {"q": [0.2, 0.3], "hold": [20, 60], "stop": [3.0, 5.0]}, None, TOLD)
+    add("restructuring", "tactical", "A company reports the cost of closing or cutting part of its business: the bad news is out and the costs fall afterwards.",
+        lambda p: lt(c("evt_restructure"), k(p["d"])), {"d": [6, 45], "hold": [20, 60], "stop": [3.0, 5.0]}, None, TOLD)
+    add("proxy_contest", "tactical", "Shareholders who fight the board for its seats tend to raise the share's price, whoever wins "
+        "(Dodd and Warner 1983; DeAngelo and DeAngelo 1989).",
+        lambda p: lt(c("evt_contest"), k(p["d"])), {"d": [6, 45], "hold": [20, 60], "stop": [3.0, 5.0]}, None, TOLD)
+    add("pending_takeover", "tactical", "A company whose sale is before its shareholders trades a little below the price agreed until the deal is done; a calm "
+        "price says that the buyers' terms are known (Mitchell and Pulvino 2001).",
+        lambda p: and_(lt(c("evt_deal"), k(p["d"])), lt(c("pat_vol10"), k(0.006))),
+        {"d": [30, 90], "hold": [40, 60], "stop": [5.0, 10.0]}, None, TOLD)
+    add("clean_momentum", "momentum", "Last year's winners without a late report, auditor change, delisting notice, write-off, new shares or pending deal on "
+        "file: momentum without the companies most likely to break it.",
+        lambda p: and_(gt(rank("pat_ret12_1"), k(p["q"])), clean), {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]}, lt(rank("pat_ret12_1"), k(0.5)), TOLD)
+    add("clean_value", "fundamental", "Cheap companies without a late report, auditor change, delisting notice, write-off, new shares or pending deal on "
+        "file: value without the companies that are cheap for a reason.",
+        lambda p: and_(gt(rank("book_to_market"), k(p["q"])), clean), {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]}, None,
+        (*TOLD, "daily_fundamentals"))
     add("overnight_winners", "tactical", "The buyers who trade at the open come back: stocks that gained overnight for a month keep doing so "
         "(Lou, Polk and Skouras 2019).",
         lambda p: gt(rank("pat_overnight21"), k(p["q"])), {"q": [0.9, 0.95], "hold": [10, 20], "stop": [3.0]})

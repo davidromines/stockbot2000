@@ -35,8 +35,8 @@ CORRECTIONS = {
         "prefixes": ("inst_", "guru_"),
         "why": "252 stocks in the 13F reports stood under another company (docs/FINDINGS.md, 2026-12-26)"},
     "filings": {
-        "prefixes": ("fil_", "ind_", "sue", "evt_"),
-        "columns": {*storage.FUNDAMENTAL_PANEL_COLS, "composite"},
+        "prefixes": ("fil_", "ind_", "sue"),
+        "columns": {*storage.FUNDAMENTAL_PANEL_COLS, "composite", "evt_13d", "evt_spin"},
         "why": "about 300 companies, Alphabet and Exxon Mobil among them, had no reports or only the newest (docs/FINDINGS.md, 2026-12-26)"},
 }
 CHUNK = 60          # strategies on one panel: the best contenders are finished before the rest is started

@@ -108,6 +108,7 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 | `market_breadth.py --build [--all]` | stocks rising, falling, at new highs and lows each day; nightly, read by five of those rules |
 | `industry_cols.py --build [--all]` | each industry's return, breadth of its large stocks and the gap between cheap and dear stocks; nightly |
 | `event_cols.py --load \| --daily --days N` | 13D filings and spin-off registrations from EDGAR, and split days; nightly |
+| `filing_events.py --load ZIP \| --daily --days N` | 8-K items, late notices, share sales, tender offers, takeovers and proxy contests of every company, from the SEC; nightly |
 | `run_model.py --build \| --score \| --report` | big runs: every stock's odds of a 20% rise and of a 20% fall in 20 sessions, one model a year; nightly |
 | `deep_model.py --build \| --score \| --report` | deep learning on prices: neural networks that read only a stock's own past returns, trained a year at a time; nightly |
 | `dividend_cols.py --pull` | cash dividends since 1995 from Yahoo, once and resumable; the nightly price top-up adds the new ones |

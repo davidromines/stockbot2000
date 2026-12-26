@@ -259,7 +259,8 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, e
         mine = [c for c in extras or () if c.startswith(prefix)]
         if mine:
             import importlib
-            rows = importlib.import_module(module).attach(conn, rows, mine, cik=dead_ciks())
+            bars = {"bars": f[["ticker", "date", "close"]]} if prefix == "evt_" else {}
+            rows = importlib.import_module(module).attach(conn, rows, mine, cik=dead_ciks(), **bars)
     if scored:
         rows = run_model.attach_rows(rows, scored)
     for c in FEATURE_COLS + ["close", "open"]:
