@@ -251,7 +251,7 @@ Economy and markets between them:
   Investor surveys (AAII, NAAIM): "needs: the survey history"
 
 Pairs and arbitrage:
-  Pairs trading (distance, cointegration, Kalman): "cannot: one side is sold short; the long side alone is kf:kf_kalman_e, on paper"
+  Pairs trading (distance, cointegration, Kalman): etf:kalman_pair_cheap_side,kalman_six_pairs,distance_six_pairs
   Statistical arbitrage, long and short baskets: "cannot: sells short"
   ETF against its holdings, triangular and latency arbitrage: "cannot: needs milliseconds and short sales"
   Closed-end fund discounts: "needs: past net asset values"
