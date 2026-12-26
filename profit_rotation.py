@@ -1,26 +1,26 @@
 """
 The nightly profit rotation (owner 2026-12-08: "I want a system that will always find the next best model and move it
-into the real money system").
+into the real money system"; rebuilt 2026-12-26, docs/ADDENDUM_I_OWNER_DIRECTIVE.md: "I do not want sitting in cash").
 
-Every night, after the paper step and the next-open restatement, every paper strategy is checked on its OWN closed
-paper trades since `since` (next-open fills, after modelled costs, paper_trades_restated). A model QUALIFIES when it has
-at least `min_trades` closed trades on at least `min_days` separate entry days and its mean net return per trade is
-above zero over the whole record AND in each half of it (by entry day). Qualifiers are ranked by the date-clustered t of
-their daily mean (consistent profit first, not one lucky trade).
+`profit_rotation.rule: contenders`, the rule in use. The rotation slots hold the best of the contender list (contenders.py:
+every paper strategy that made money on each period it was measured on, with a stop and an exit limit):
+  - every free slot is filled, best contender first, so no slot waits in cash for a stricter proof;
+  - the slots hold different bets: one strategy per family (slots.max_per_family), no two with the same entry rule, none
+    correlated above contenders.max_corr with another. These are given up, in that order from the last, before a slot is
+    left empty;
+  - a holder is released when it stops being a contender (it lost money on paper or with real money, or its fund closed) or
+    falls below `keep_rank` on the list, and the slot goes to the next best the same night. Inside `keep_rank` it is never
+    swapped for a slightly better one: forced selling on reassignment was the project's largest loss (October: 17 of 23
+    exits, -3.30% each);
+  - a strategy in `owner_keep` is released only when its paper or real-money record loses money.
+At most `max_changes` holders are released a night. Every change is recorded in slot_assignments with its evidence.
+Owner's definition of profitable: net > 0.00%. Nothing is compared with an index.
 
-The rotation slots (profit_rotation.slots) hold the best qualifiers:
-  - a holder that no longer qualifies is released (its positions are sold at the next live pass) and the slot goes to
-    the best qualifier not already held;
-  - an empty slot is filled the same way;
-  - a newcomer also needs a PASS from the stress battery (owner 2026-12-24: "Yes for new comers"; stress_gate.
-    block_newcomers). Not tested yet, or not testable, is not a pass: the slot stays empty. Holders are not judged by it;
-  - a holder that still qualifies is never swapped for a slightly better model: forced selling on reassignment was the
-    project's largest loss (October: 17 of 23 exits, -3.30% each).
-At most `max_changes` slots change a night. Every change is recorded in slot_assignments and sent to the owner.
-Owner's definition of profitable: net > 0.00% (no benchmark).
+The two earlier rules, `closed` (closed paper trades above zero in both halves) and `honest` (open positions marked, and a
+t above what luck reaches), are kept: the honest record is still computed and printed every night, and decides nothing.
 
-    ./venv/bin/python profit_rotation.py            # the leaderboard and what tonight would change (writes nothing)
-    ./venv/bin/python profit_rotation.py --apply    # record the changes and notify (daily.sh [9k8])
+    ./venv/bin/python profit_rotation.py            # the list and what tonight would change (writes nothing)
+    ./venv/bin/python profit_rotation.py --apply    # record the changes (daily.sh [9k8])
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
@@ -117,11 +117,107 @@ def _honest_as_rows(conn, cfg) -> tuple:
     return ev, board
 
 
+# max_corr 0.9: the strategies all own US stocks, so 0.6-0.85 is what two unrelated ones measure; above 0.9 they are one bet.
+CONTENDER = {"keep_rank": 100, "max_corr": 0.9, "owner_keep": [], "board": 25}
+
+
+def _contender_cfg(cfg) -> dict:
+    return {**CONTENDER, **(settings(cfg).get("contenders") or {})}
+
+
+def _drop(r: dict | None, key: str, c: dict, n: int) -> str | None:
+    """Why the holder `key` leaves its slot, or None while it stays."""
+    if r is None:
+        return "its paper fund is closed"
+    if key in c["owner_keep"]:
+        lost = [p for p in r["lost"] if p in ("paper", "live")]
+        return "lost money on " + ", ".join(lost) if lost else None
+    if not r["contender"]:
+        return r["why"]
+    return None if r["rank"] <= c["keep_rank"] else f"number {r['rank']} of {n} on the list (kept down to {c['keep_rank']})"
+
+
+def _entry_rule(conn, r: dict) -> str:
+    """The entry rule as text, so two strategies that buy the same names on the same days are seen to be one."""
+    try:
+        g = slots.genome_for(conn, r["key"], r["version"]) or {}
+    except Exception:                                        # noqa: BLE001 — unreadable rules are a rule of their own
+        g = {}
+    return json.dumps(g["entry"], sort_keys=True) if g.get("entry") else r["key"]
+
+
+def _measured_corr(conn, a: dict, b: dict, since: str, cache: dict) -> float | None:
+    """Two contenders' correlation: weekly returns over history where measured, else their daily paper equity."""
+    if a.get("source") and b.get("source") and _has(conn, "strategy_correlation"):
+        r = conn.execute("SELECT corr FROM strategy_correlation WHERE (key_a=? AND key_b=?) OR (key_a=? AND key_b=?) LIMIT 1",
+                         (a["source"], b["source"], b["source"], a["source"])).fetchone()
+        if r and r[0] is not None:
+            return float(r[0])
+    for r in (a, b):
+        if r["key"] not in cache:
+            kind, name = r["key"].split(":", 1)
+            cache[r["key"]] = _equity_returns(conn, name, since, pair=kind == "pair")
+    return _corr(cache[a["key"]], cache[b["key"]])
+
+
+def contender_plan(conn, cfg, rows: list | None = None) -> dict:
+    """plan() under rule `contenders`: keep, release and fill from the contender list."""
+    import contenders
+    s, c = settings(cfg), _contender_cfg(cfg)
+    rows = contenders.build(conn, cfg) if rows is None else rows
+    by, good = {r["key"]: r for r in rows}, [r for r in rows if r["contender"]]
+    held = {sl: h["strategy_key"] for sl, h in slots.current(conn, cfg).items() if h}
+    rot = sorted(slots.rotation_slots(cfg))
+    # No contender at all means the evidence could not be read, not that every strategy failed at once: change nothing.
+    out = [(sl, held[sl], w) for sl in rot if sl in held and good and (w := _drop(by.get(held[sl]), held[sl], c, len(good)))]
+    out.sort(key=lambda x: -((by.get(x[1]) or {}).get("rank") or len(rows) + 1))
+    release = [(sl, k, f"profit rotation: {w}") for sl, k, w in out[:s["max_changes"]]]
+    gone = {sl for sl, _, _ in release}
+    keep = [(sl, held[sl]) for sl in rot if sl in held and sl not in gone]
+    mine = [by[k] for sl, k in held.items() if sl not in gone and k in by]
+    used = {k for k in held.values()}                        # a released strategy does not walk back in the same night
+    cap, cache, rules = int(slots.settings(cfg)["max_per_family"]), {}, {}
+
+    def rule(r):
+        if r["key"] not in rules:
+            rules[r["key"]] = _entry_rule(conn, r)
+        return rules[r["key"]]
+
+    def fits(r, level):                                      # level 0 = every test; each level gives up the last one left
+        return ((level > 2 or rule(r) not in {rule(m) for m in mine})
+                and (level > 1 or sum(m["family"] == r["family"] for m in mine) < cap)
+                and (level > 0 or not any((x := _measured_corr(conn, r, m, s["since"], cache)) is not None
+                                          and x > c["max_corr"] for m in mine)))
+    assign = []
+    for sl in (sl for sl in rot if sl not in held or sl in gone):
+        # from the first keep_rank places, or the strategy would be released again tomorrow; past them only for an empty slot
+        r = next((r for part in (good[:c["keep_rank"]], good) for level in range(4) for r in part
+                  if r["key"] not in used and fits(r, level)), None)
+        if r is None:
+            break
+        used.add(r["key"])
+        mine.append(r)
+        note = f"number {r['rank']} of {len(good)}, {r['checks']} checks, {r['score'] * 100:+.2f}% per 20 sessions in its worst period"
+        assign.append((sl, r["key"], f"profit rotation (contenders): {_short(r['name'])} — {note}", {
+            **r, "note": note, "evidence": {"rank": r["rank"], "of": len(good), "checks": r["checks"], "score": r["score"],
+                                            "periods": {p: list(v) for p, v in r["measured"].items()}}}))
+    return {"keep": keep, "release": release, "assign": assign, "board": good[:c["board"]], "evaluated": len(rows),
+            "blocked": [], "rows": rows}
+
+
+def _short(name) -> str:
+    nm = str(name or "")
+    return nm.split(":")[0] if nm.startswith("Lab ") else nm[:40]
+
+
 def plan(conn, cfg) -> dict:
     """{"keep": [(slot, key)], "release": [(slot, key, why)], "assign": [(slot, key, why, row)], "board": [...],
     "blocked": [(key, why)]}.
-    profit_rotation.rule: closed (closed paper trades, the original rule) or honest (the shadow honest record)."""
+    profit_rotation.rule: contenders (contender_plan), closed (closed paper trades, the original rule) or honest (the
+    honest record and its luck bar, 12-24 to 12-26)."""
     s = settings(cfg)
+    if s.get("rule") == "contenders":
+        return contender_plan(conn, cfg)
     if s.get("rule") == "honest" and datetime.now(timezone.utc).date().isoformat() >= str(s.get("honest_from") or ""):
         ev, board = _honest_as_rows(conn, cfg)
     else:
@@ -179,14 +275,18 @@ def apply(conn, cfg, send=None) -> dict:
         conn.execute("INSERT INTO slot_assignments (at, slot_id, action, strategy_key, version, capital_usd, mode, reason) "
                      "VALUES (?,?,?,?,?,?,?,?)", (at, sl, "RELEASE", key, _version(conn, key), None, "LIVE", why))
     for sl, key, why, r in p["assign"]:
-        ev = {k: r[k] for k in ("trades", "days", "mean", "h1", "h2", "t", "usd")}
+        ev = r.get("evidence") or {k: r[k] for k in ("trades", "days", "mean", "h1", "h2", "t", "usd")}
         conn.execute("INSERT INTO slot_assignments (at, slot_id, action, strategy_key, version, capital_usd, mode, reason, "
                      "evidence) VALUES (?,?,?,?,?,?,?,?,?)",
                      (at, sl, "ASSIGN", key, _version(conn, key), cap, "LIVE", why, json.dumps({"rotation": ev})))
     conn.commit()
+    if "rows" in p:                                          # tonight's list, for the trader's next-best buying and the record
+        import contenders
+        contenders.record(conn, cfg, p["rows"])
     if p["release"] or p["assign"]:
         lines = [f"slot {sl}: {key} out ({why.replace('profit rotation: ', '')})" for sl, key, why in p["release"]]
-        lines += [f"slot {sl}: in {r['name']} ({r['trades']} trades, {r['mean']:+.2f}%/trade)" for sl, _, _, r in p["assign"]]
+        lines += [f"slot {sl}: in {_short(r['name'])} (" + (r.get("note") or f"{r['trades']} trades, {r['mean']:+.2f}%/trade") + ")"
+                  for sl, _, _, r in p["assign"]]
         if send is None:
             import notify
             send = lambda body: notify.notify("Stockbot2000: profit rotation", body)   # noqa: E731
@@ -393,8 +493,11 @@ def daily_record(conn, cfg) -> dict:
     return out
 
 
-def _equity_returns(conn, rid: str, since: str) -> dict:
-    rows = conn.execute("SELECT date, equity_usd FROM paper_equity WHERE run_id=? AND date >= ? ORDER BY date",
+def _equity_returns(conn, rid: str, since: str, pair: bool = False) -> dict:
+    table, col = ("pair_fund_equity", "name") if pair else ("paper_equity", "run_id")
+    if not _has(conn, table):
+        return {}
+    rows = conn.execute(f"SELECT date, equity_usd FROM {table} WHERE {col}=? AND date >= ? ORDER BY date",
                         (rid, since)).fetchall()
     return {str(rows[i][0])[:10]: rows[i][1] / rows[i - 1][1] - 1 for i in range(1, len(rows)) if rows[i - 1][1]}
 
@@ -497,7 +600,22 @@ def render_honest(hp: dict, live: bool = False) -> str:
     return "\n".join(L)
 
 
+def render_contenders(p: dict, cfg) -> str:
+    import contenders
+    c, rows = _contender_cfg(cfg), p["rows"]
+    n = sum(r["contender"] for r in rows)
+    L = [f"PROFIT ROTATION — slots {settings(cfg)['slots']} hold the best of the contender list; a holder stays down to "
+         f"number {c['keep_rank']}",
+         f"  {len(rows):,} paper strategies checked; {n:,} made money on every period measured"]
+    L += [f"  keep   slot {sl}: {k}" for sl, k in p["keep"]]
+    L += [f"  OUT    slot {sl}: {k} — {w}" for sl, k, w in p["release"]]
+    L += [f"  IN     slot {sl}: {k} — {w}" for sl, k, w, _ in p["assign"]]
+    return "\n".join(L) + "\n\n" + contenders.render(rows, c["board"])
+
+
 def render(p: dict, cfg) -> str:
+    if "rows" in p:
+        return render_contenders(p, cfg)
     s = settings(cfg)
     L = [f"PROFIT ROTATION — slots {s['slots']} (own closed paper trades since {s['since']}, after costs; qualifies: "
          f">= {s['min_trades']} trades on >= {s['min_days']} days, above zero overall and in both halves)",
