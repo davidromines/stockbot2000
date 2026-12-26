@@ -6,6 +6,16 @@ under this line.
 
 ---
 
+## 2026-12-26 — The 171 waiting library entries translated: 15 new rules, none tested
+
+Owner: "go". `knowledge_extract.py --run --limit 200 --workers 8`: 171 entries, 0 errors, $0.20 (`deepseek-flash`).
+
+- 0 YES, 47 PARTIAL (all JKP published factors), 124 NO.
+- The 47 hold 27 different entry rules; 12 were already in the system, **15 are new**. Some are stand-ins (share issuance for debt issuance,
+  return on assets for return on equity).
+- The 12-28 nightly run registers them ([9c2]). Nothing backtests or paper-tracks them: those stages were retired 12-23. Registering adds
+  no paper fund, so the rotation's luck bar does not move.
+
 ## 2026-12-26 — Slot 6 stays empty (owner)
 
 Owner: "leave empty and keep testing". `slots.metals.holder` stays null; the seven metals rules keep running as paper funds.
