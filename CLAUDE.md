@@ -23,44 +23,45 @@ betting), which is a different system entirely.
 
 ---
 
-## Current state — 2026-12-24
+## Current state — 2026-12-26
 
 Keep this section short and CURRENT: edit it in place. Dated build records go at the top of `docs/HISTORY.md`.
+
+**The goal (Addendum I, 2026-12-26, in the owner's words: `docs/ADDENDUM_I_OWNER_DIRECTIVE.md`, with the working prompt for
+every session).** Find, test and trade every known strategy and new combinations, without stopping. P&L above zero is
+good. Never compare with an index or "the market". Never argue for idle cash. It wins over anything older here.
 
 **LIVE trading is on** (since 2026-09-24): `config/risk.yaml execution_mode: LIVE`, Robinhood Agentic account
 **403446024** (`limited_margin`), real orders from cron every 5 minutes in market hours (`slot_trader.py --auto --mode LIVE`,
 log `logs/slot_trader_live.log`). Account $76.78 at the 12-24 close; it started at $87.71.
 
-| slot | holds | size |
-|---|---|---|
-| 1 | pinned: Nasdaq GHM rule (`pair:nasdaq_ghm`), QQQ or cash, 10x ATR stop | $25 |
-| 3 | pinned: published-factor basket (`paper:589c667aa545`), 10x ATR stop | $25 |
-| 2, 4, 5 | nightly `profit_rotation.py`, honest rule from 12-24, newcomers also need a stress battery PASS (else the slot stays empty) | $12.50 |
-| 6 | precious metals only (`slots.metals`, `metals.py`); **empty**: 0 of 7 rules passed 12-25. Owner 12-26: stays empty, the seven keep running on paper | $12.50 |
-
+- **Ten slots, all filled** (first buys Monday 12-28): nightly `profit_rotation.py` takes the best names from the contender list
+  (`contenders.py`: money made on every period measured, a stop and an exit limit). Slot 3 keeps the published-factor basket
+  (`paper:589c667aa545`) while it makes money, at a double share. Slots are shares of the account (98% in all).
+- Money a slot's strategy cannot spend goes to the next contenders (`slots.fill_idle`).
+- The stress battery, second-market check, honest t and FRAGILE check rank strategies. They bar none.
 - Buys at 10:00 ET; stops and exits judged on the daily close, sold at the next open (a 2x-stop live fall sells at once).
-- Off: stock Runner, options, crypto, strategy search (`search.mode: FROZEN`). Shadow only: twin-ETF Runner, regime engine.
-- Drawdown tiers: notice 10%, entries paused at 20%, stop at 35%.
-- Beta cap 1.30 on the whole account, cash included (owner 12-24; `slot_trader.beta_block`). It only refuses purchases.
+- Limits: 55 positions, 60 orders a day, beta cap 1.30 on the whole account (`slot_trader.beta_block`), drawdown tiers: notice 10%,
+  written review 15%, entries paused 20%, stop 35%.
+- Off: stock Runner, options, crypto. Shadow only: twin-ETF Runner, regime engine.
 - The phone gets only the daily and weekly P&L (`pnl_report.py`, 6 AM Pacific, weekly on Saturday) and one-line PROBLEM
   messages (`notify.problem`, once a day each). All else goes to `logs/events.log`. Never add another message type unasked.
-- **No strategy has a demonstrated edge.** Do not overclaim.
+- **No strategy has a demonstrated edge.** Making money in a backtest is what puts it on the list; it is not a forecast. Do not overclaim.
+
+**Research never stops:** `research_loop.py` (cron, every 15 minutes, outside market hours and the nightly job) reads new papers
+(DeepSeek, at most $0.25 a day), makes new combinations, tests, and refreshes the contender list. `touch data/STOP_LAB` stops it.
+What is known, covered and still to build: `catalogue.py`. How each contender earns: `how_it_earns.py`.
 
 **The owner's controls:** `touch data/KILL_SWITCH` stops everything and flattens (delete it to resume);
 `execution_mode: SIMULATION` stops new trades and keeps positions; Telegram `/status /positions /health /report /kill
 /resume`; sign-in expired -> `./venv/bin/python robinhood_mcp.py --login` (owner only).
 
 **Open now**
+- **Past market values were wrong until 12-26** (they knew about later splits; FINDINGS). Results that rest on them are measured again by
+  `remeasure.py`; the old rows are in `superseded_results`.
+- When the owner funds $1,000: raise `max_daily_loss_dollars` (15) and `capital.stocks_usd` (100), both sized for $100.
 - Funding rule clock runs 60 sessions from 12-24 (`docs/FUNDING_RULE.md`); regime shadow review ~2027-03-23.
-- **Stress battery (Stage AG), run 12-24: only slot 3 passes.** Slots 1, 2 and 5 fail the random-version test (slot 2 also a
-  settings cliff). Owner 12-24: newcomers need a pass (`stress_gate.block_newcomers`); holders stay as they are. What a failing
-  holder does is the owner's decision after 20 recorded nights (`stress_gate.py`, nightly [9k9]; night 1 was 12-24). `docs/STRESS_BATTERY_PLAN.md`, `reports/stress_battery_2026-12-24.md`.
-- **Published shortlist, frozen 12-25:** 10 of 19 paper-written strategies (13 pass the battery), judged on paper from now on
-  (`shortlist.py`, nightly [9k10], shadow). Owner's decision: wait for proof (years by the honest t) or admit one on its history.
-- **Honest t (Stage AJ), 12-25:** the rotation's t counts overlapping trades as separate evidence. Counted by day, slot 2 falls from
-  4.51 to 1.22, slot 5 from 4.25 to 1.50, and none of 971 funds clears the bar. Printed nightly, changes no slot. Owner decides (AJ3).
-- **Second-market check (Stage AL), 12-25:** slot 3 holds; slots 1, 2 and 5 fail; 8 of the 10 on the shortlist hold (short-term
-  reversal and earnings surprise fail). Shadow, nightly [9k11]. `docs/SECOND_MARKET_PLAN.md`.
+- Owner: make the GitHub repository private (roadmap AN); delete `~/.config/stockbot2000/robinhood_oauth.json.bak-1003`.
 
 ## Where everything else is
 

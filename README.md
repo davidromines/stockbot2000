@@ -1,8 +1,8 @@
 # Stockbot2000
 
 An automated trading system for a very small account. It scores US stocks and funds every night, tests trading
-strategies against more than 20 years of prices, follows them on paper, and trades the ones that earn a slot through
-Robinhood.
+strategies against more than 20 years of prices, follows them on paper, and trades the best ones through Robinhood. It
+looks for new strategies all day: from papers and books, and by combining the parts of old ones.
 
 **No strategy here has a demonstrated edge, and no figure is a forecast.** A search over many strategies always finds
 some that look excellent by luck. Most of this code exists to catch them.
@@ -21,6 +21,7 @@ some that look excellent by luck. Most of this code exists to catch them.
 ```
 07:00 UTC, weekdays   daily.sh          prices, features, paper funds, ranking, slot decisions, backup (about 75 min)
 market hours, 5 min   slot_trader.py    buys at 10:00 ET, watches stops, sells
+every 15 minutes      research_loop.py  reads papers, makes and tests new strategies (not in market hours or during daily.sh)
 every minute          monitor.py        the control page on port 8787
                       telegram_bot.py   the owner's commands (/status, /kill, /resume, ...)
                       outage_check.py   one message after a server outage
@@ -84,7 +85,8 @@ python3.12 -m venv venv              # not python3: the system Python is 3.14
 Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 
 - The account is small on purpose: what is in it is the most that can be lost.
-- Six slots with a fixed dollar size each. A slot stays in cash when nothing qualifies.
+- Ten slots, each a share of the account. The best strategies on the contender list hold them, and money one cannot spend
+  goes to the next.
 - Every order passes the central risk engine: kill switch, order and position size, minimum price and trading volume,
   daily loss and drawdown limits. New purchases also stop at the account's beta cap.
 - Stops cannot rest at the broker (dollar orders are market orders in regular hours), so the trader watches them. A gap
@@ -95,9 +97,16 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 
 | Script | What it makes |
 |---|---|
+| `contenders.py [--write \| --audit]` | The list the live slots are filled from: every strategy that made money on each period it was measured on and has a stop and an exit limit, best first. `--audit` names those without a stop or limit |
+| `how_it_earns.py [--run \| --write]` | How each contender makes its money: win rate, size of wins and losses, time held, how trades end, years, kind of market, what each condition adds |
+| `catalogue.py [--check \| --write]` | Every known kind of trading strategy, what covers it here and what is still to be built |
+| `combine.py --run \| --report` | New strategies made from the parts of old ones and random ideas |
+| `etf_rules.py --run \| --report` | 77 published rules on exchange-traded funds |
+| `remeasure.py --run \| --reopen \| --report` | Measures strategies again after the data behind their results was corrected; keeps the old results |
+| `research_loop.py --run \| --report` | One step of the research that never stops; `--report` shows the last runs. `touch data/STOP_LAB` stops it |
 | `pnl_report.py --daily \| --weekly [--day D] [--send]` | The owner's two phone messages: the day's (week's) P&L, the running P&L, each open position. `--due` is the cron entry (6 AM Pacific after each session; Saturdays for the week), each sent once |
 | `stress_battery.py --register \| --run [--write] \| --report` | Six stress tests on every strategy holding real money (random picks, worse costs, a session's delay, settings moved 20%, years and regimes, live against paper), one verdict each. Run it under `run_bounded.sh`. |
-| `stress_gate.py [--report]` | Nightly: tests strategies the stress battery has not seen and records its verdict beside each slot decision. The profit rotation fills a slot only with a strategy that passed (`stress_gate.block_newcomers`); holders are only recorded. |
+| `stress_gate.py [--report]` | Nightly: tests strategies the stress battery has not seen and records its verdict beside each slot decision. It ranks strategies on the contender list and bars none (owner 2026-12-26). |
 | `shortlist.py [--register \| --run \| --report]` | The published shortlist: strategies written from papers, stress tested once and frozen. With no flag it records tonight's paper results for each (daily stage `[9k10]`). It fills no slot. `--run` goes under `run_bounded.sh`. |
 | `second_market.py [--register \| --run [--write] \| --report]` | Does a strategy also work where it was not found: random halves of the company list, large and small companies, foreign companies, stock ETFs, other indexes (`docs/SECOND_MARKET_PLAN.md`). With no flag it measures new holders and battery passes (daily stage `[9k11]`). It changes no slot. `--run` goes under `run_bounded.sh`. |
 | `overlap_t.py --register \| --run \| --report` | Which t-statistic is honest when trades overlap, measured on random funds with no skill (`docs/OVERLAP_T_PLAN.md`). Run it under `run_bounded.sh`. |

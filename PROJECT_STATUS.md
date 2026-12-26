@@ -1,6 +1,6 @@
 # PROJECT_STATUS
 
-Rewritten 2026-12-25. The slots, switches and rules in force are in `CLAUDE.md` ("Current state"); each day's work is in `docs/HISTORY.md`.
+Rewritten 2026-12-26. The slots, switches and rules in force are in `CLAUDE.md` ("Current state"); each day's work is in `docs/HISTORY.md`.
 Earlier versions of this page are in git.
 
 Stockbot2000 ingests prices and point-in-time fundamentals, tests strategies, follows them on paper and trades a small Robinhood account by
@@ -26,6 +26,11 @@ itself (LIVE since 2026-09-24). Nearly every apparent edge it has found turned o
 
 Newest figures: `reports/live_attribution_<date>.md`, `reports/ledger_check_<date>.md`.
 
+## The directive of 2026-12-26 (Addendum I)
+
+Every known strategy tested, new combinations without stopping, the best ten trade real money, no idle cash. P&L above zero is good. The bars
+in the table below no longer keep a strategy out of a slot; they rank it. State of the work: roadmap Stage AQ.
+
 ## Tests that ran since November (rules fixed first)
 
 | test | result |
@@ -42,7 +47,7 @@ Newest figures: `reports/live_attribution_<date>.md`, `reports/ledger_check_<dat
 | second market | 12 of 18 hold; slots 1, 2 and 5 do not |
 | offers on both sides of 5-minute Bitcoin rounds | 0 of 8 pass |
 | eight rules from "151 Trading Strategies" | 0 of 8 pass |
-| seven precious metals rules | 0 of 7 pass; slot 6 is set aside for them and stays empty (owner 12-26), the seven keep running on paper |
+| seven precious metals rules | 0 of 7 pass; the seven run on paper and compete for any slot |
 
 ## Tests still running
 
@@ -58,10 +63,8 @@ Newest figures: `reports/live_attribution_<date>.md`, `reports/ledger_check_<dat
 
 ## The owner's decisions
 
-1. Whether the honest t replaces the live one, and with what bar (`docs/OVERLAP_T_PLAN.md`, AJ3).
-2. How a shortlist strategy may enter a slot: wait for proof, or on its history.
-3. What the holders that fail the stress battery do, after the 20 nights.
-4. Make the GitHub repository private (roadmap row AN).
+1. When to fund the account with $1,000. The daily loss limit ($15) and the stock budget ($100) must then be raised.
+2. Make the GitHub repository private (roadmap row AN).
 
 ## Limits that will not go away
 

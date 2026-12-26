@@ -6,6 +6,22 @@ under this line.
 
 ---
 
+## 2026-12-26 — The owner's directive: ten full slots, research that never stops, every known strategy (Stage AQ, AR)
+
+Addendum I holds the owner's words, answers and the list of rules removed.
+
+- **Slots:** ten, sized as shares of the account, filled every night from `contenders.py`; idle money goes to the next contenders. The first
+  buys are on Monday 12-28. Positions 24 -> 55, orders a day 20 -> 60. Undo: `git revert ac00955`.
+- **Research loop:** `research_loop.py` replaces the Lab watchdog and the weekly pipeline line in cron. DeepSeek reads new papers (at most $0.25 a day).
+- **New strategies:** `combine.py` (combinations), `etf_rules.py` (77 rules on funds), `patterns.py` (148 patterns, 296 strategies), `filing_ratios.py`
+  (158 strategies), `jkp_rules.py` (15 rules from papers), the five-part score of the X post (AR1), `catalogue.py` (every known kind).
+- **A data error found on the way:** past market values were computed from split-adjusted prices, so a company that later split looked small and cheap
+  (NVDA 2017: $2.0B, really $81.1B), and 433 companies had share counts in the wrong unit. Every value ratio was affected. Corrected with the prices as
+  traded; values that cannot be right are now unknown. `remeasure.py` measures the 295 strategies that rest on them again and brings back
+  122 rejected ones. FINDINGS has the detail.
+- **How strategies earn:** `how_it_earns.py`.
+- **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
+
 ## 2026-12-26 — The 171 waiting library entries translated: 15 new rules, none tested
 
 Owner: "go". `knowledge_extract.py --run --limit 200 --workers 8`: 171 entries, 0 errors, $0.20 (`deepseek-flash`).
