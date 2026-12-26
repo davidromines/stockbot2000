@@ -48,9 +48,18 @@ Bristol-Myers under CELG-RI. 193 tradeable companies were still missing.
 spelling. A company that changed its ticker keeps its older filings under the
 old one, where the older prices are, unless the old one is another company's now.
 A company that took over another one's ticker in a merger gets it from then on.
+
+A NEW NUMBER FOR THE SAME COMPANY (2026-12-26)
+----------------------------------------------
+A new holding company gets a new SEC number: Disney in 2019, Cigna in 2018, Exxon
+Mobil in 2026. The reports before it stood under no ticker at all, so Exxon Mobil
+had one report and 64 years of prices. `earlier_numbers` finds the old number by the
+figures: the first report under the new one repeats those of the year before, to the
+dollar. Names do not decide: the new Six Flags carries on Cedar Fair's accounts.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
+import datetime as dt
 import logging
 
 import sec_fundamentals
@@ -103,20 +112,104 @@ def by_company(conn, listed: dict) -> list:
     return sorted(out, key=lambda x: -x["filings"])
 
 
-def again(conn) -> int:
-    """Work out again what stands under a ticker its filing no longer has. Returns the companies. Resumable: they are found by comparing."""
+SAME, OF = 6, 0.7             # equal figures that prove it, and of the figures both reports hold
+REAL = 20                     # figures of $100,000 or more in a company's first real report
+KEYS = ("Assets", "NetIncomeLoss", "StockholdersEquity", "Liabilities", "Revenues", "ProfitLoss", "RetainedEarningsAccumulatedDeficit")
+
+
+def _equal(a: float, b: float) -> bool:
+    """The same figure, also when one report gives it in thousands and the other in millions."""
+    if a == b:
+        return True
+    unit = max(next((u for u in (1e6, 1e5, 1e3) if x % u == 0), 1) for x in (a, b))
+    return abs(a - b) <= unit <= 0.01 * abs(a)
+
+
+def earlier_numbers(conn, days: int | None = None) -> list:
+    """Reads only. [{cik, new, to, since, before, filings, same, both}]: reports without a ticker, filed under the number a listed company had before.
+    `days`: only companies whose first report is that new (the nightly look); without it every company, which reads 190,000 reports."""
+    new = "0" if days is None else (dt.date.today() - dt.timedelta(days=days)).strftime("%Y%m%d")
+    old = "0" if days is None else (dt.date.today() - dt.timedelta(days=days + 500)).strftime("%Y%m%d")
+    start = dict(conn.execute("SELECT ticker, MIN(date) FROM prices GROUP BY ticker"))
+    common = {r[0] for r in conn.execute("SELECT ticker FROM symbols WHERE security_type='common_stock'")}
+    facts = lambda adsh: {(t, d, q): v for t, d, q, v in conn.execute(                                       # noqa: E731
+        "SELECT tag, ddate, qtrs, value FROM sec_facts WHERE adsh=?", (adsh,)) if v and abs(v) >= 1e5}
+    loose = {}
+    for cik, adsh, filed in conn.execute("SELECT cik, adsh, filed FROM sec_filings WHERE ticker IS NULL AND filed>=? ORDER BY cik, filed DESC", (old,)):
+        loose.setdefault(cik, []).append((filed, adsh))
+    marks = ",".join("?" * len(KEYS))
+    index = {}
+    for cik, fs in loose.items():
+        for filed, adsh in fs:
+            for t, d, q, v in conn.execute(f"SELECT tag, ddate, qtrs, value FROM sec_facts WHERE adsh=? AND tag IN ({marks})", (adsh, *KEYS)):
+                if v and abs(v) >= 1e5:
+                    index.setdefault((t, d, q, f"{v:.2e}"), set()).add(cik)
+    todo = {}
+    for t, cik, filed in conn.execute("SELECT ticker, cik, MIN(filed) FROM sec_filings WHERE ticker IS NOT NULL AND filed IS NOT NULL GROUP BY 1, 2 ORDER BY 3 DESC"):
+        todo[t] = (cik, filed)                                                      # the oldest number of each ticker
+    out, known = [], {(t, cik) for t, (cik, _) in todo.items()}
+    while todo:
+        found = {}
+        for t, (cik, first) in todo.items():
+            if t not in common or first < new or start.get(t, "9999").replace("-", "") >= first:
+                continue
+            mine, real = {}, []                                                     # a shell made for a merger reports next to nothing before it
+            for adsh, filed in conn.execute("SELECT adsh, filed FROM sec_filings WHERE cik=? AND filed>=? ORDER BY filed LIMIT 12", (cik, first)).fetchall():
+                f = facts(adsh)
+                if len(f) >= REAL:
+                    real.append(filed)
+                    mine = {**f, **mine}
+                if len(real) == 2:
+                    break
+            first = real[0] if real else first
+            year_before = (dt.datetime.strptime(first, "%Y%m%d") - dt.timedelta(days=120)).strftime("%Y%m%d")   # the merger may be in the newest figures
+            near = {}
+            for (tag, d, q), v in mine.items():
+                for c in index.get((tag, d, q, f"{v:.2e}"), ()) if tag in KEYS else ():
+                    near[c] = near.get(c, 0) + 1
+            best = None
+            for c in sorted((c for c in near if (t, c) not in known), key=near.get, reverse=True)[:5]:
+                theirs = {}
+                for filed, adsh in loose[c]:
+                    if filed <= first and len(theirs) < 2000:
+                        for k, v in facts(adsh).items():
+                            theirs.setdefault(k, set()).add(v)
+                both = [k for k in mine if k in theirs]
+                same = sum(any(_equal(mine[k], v) for v in theirs[k]) for k in both)
+                past = [k for k in both if k[1] < year_before]
+                was = sum(any(_equal(mine[k], v) for v in theirs[k]) for k in past)
+                if was >= SAME and was * len(both) > same * len(past):
+                    same, both = was, past
+                if same >= SAME and same >= OF * len(both) and (best is None or same > best["same"]):
+                    fs = [r[0] for r in conn.execute("SELECT filed FROM sec_filings WHERE cik=? AND ticker IS NULL AND filed<?", (c, first))]
+                    if fs:
+                        best = {"cik": c, "new": cik, "to": t, "from": "(none)", "since": "0", "before": first, "filings": len(fs), "same": same, "both": len(both),
+                                "oldest": min(fs), "dashed_type": f"earlier number {c}"}
+            if best:
+                out.append(best)
+                known.add((t, best["cik"]))
+                found[t] = (best["cik"], best.pop("oldest"))
+        todo = found
+    taken = {}
+    for r in out:
+        taken.setdefault(r["cik"], []).append(r)
+    return sorted((max(x, key=lambda r: r["same"]) for x in taken.values()), key=lambda r: -r["filings"])
+
+
+def again(conn, ciks=()) -> int:
+    """Work out again what stands under a ticker its filing no longer has, and `ciks`. Returns the companies. Resumable: they are found by comparing."""
     import fundamental_features
     import sue_features
     import value_metrics
-    q = "FROM fundamentals f JOIN sec_filings s ON s.adsh=f.adsh WHERE s.ticker<>f.ticker"
-    ciks = [r[0] for r in conn.execute(f"SELECT DISTINCT s.cik {q}")]
+    q = "FROM fundamentals f JOIN sec_filings s ON s.adsh=f.adsh WHERE s.ticker IS NOT f.ticker"
+    ciks = sorted({r[0] for r in conn.execute(f"SELECT DISTINCT s.cik {q}")} | set(ciks))
     if not ciks:
         return 0
     old = [r[0] for r in conn.execute(f"SELECT DISTINCT f.ticker {q}")]
     ph = ",".join("?" * len(ciks))
     names = sorted({r[0] for r in conn.execute(f"SELECT DISTINCT ticker FROM sec_filings WHERE ticker IS NOT NULL AND cik IN ({ph})", ciks)} | set(old))
     value_metrics.build(conn, ciks=ciks)
-    conn.execute("DELETE FROM fundamentals WHERE EXISTS (SELECT 1 FROM sec_filings s WHERE s.adsh=fundamentals.adsh AND s.ticker<>fundamentals.ticker)")
+    conn.execute("DELETE FROM fundamentals WHERE EXISTS (SELECT 1 FROM sec_filings s WHERE s.adsh=fundamentals.adsh AND s.ticker IS NOT fundamentals.ticker)")
     for table in ("daily_fundamentals", "daily_sue"):
         if conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
             conn.executemany(f"DELETE FROM {table} WHERE ticker=?", [(t,) for t in old])
@@ -126,11 +219,28 @@ def again(conn) -> int:
     return len(ciks)
 
 
-def apply(conn, dry_run: bool = True, listed: dict | None = None) -> dict:
+def join(conn, rows: list) -> int:
+    """Give the reports of `earlier_numbers` and the 8-K events of those numbers to the ticker. ticker_raw '' marks them and keeps the loaders from
+    taking them away again. What the new number filed before its first real report is a shell's and loses the ticker."""
+    n = 0
+    events = conn.execute("SELECT 1 FROM sqlite_master WHERE name='edgar_events'").fetchone()
+    for r in rows:
+        n += conn.execute("UPDATE sec_filings SET ticker=?, ticker_raw=COALESCE(ticker_raw, '') WHERE cik=? AND ticker IS NULL AND filed<?",
+                          (r["to"], r["cik"], r["before"])).rowcount
+        n += conn.execute("UPDATE sec_filings SET ticker=NULL, ticker_raw=COALESCE(ticker_raw, ticker) WHERE cik=? AND ticker=? AND filed<?",
+                          (r["new"], r["to"], r["before"])).rowcount
+        if events:
+            conn.execute("UPDATE edgar_events SET ticker=? WHERE cik=? AND filed<?", (r["to"], r["cik"], f"{r['before'][:4]}-{r['before'][4:6]}-{r['before'][6:]}"))
+    conn.commit()
+    return n
+
+
+def apply(conn, dry_run: bool = True, listed: dict | None = None, days: int | None = 400) -> dict:
     rows = plan(conn)
     mine = by_company(conn, listed) if listed else []
     if dry_run:
-        return {"candidates": len(rows) + len(mine), "updated": 0, "rows": rows + mine}
+        early = earlier_numbers(conn, days)
+        return {"candidates": len(rows) + len(mine) + len(early), "updated": 0, "rows": rows + mine + early, "ciks": []}
 
     have = {r[1] for r in conn.execute("PRAGMA table_info(sec_filings)")}
     if "ticker_raw" not in have:
@@ -151,13 +261,16 @@ def apply(conn, dry_run: bool = True, listed: dict | None = None) -> dict:
         n += conn.execute("UPDATE sec_filings SET ticker_raw=COALESCE(ticker_raw, ticker), ticker=? WHERE cik=? AND ticker=? AND filed>=?",
                           (r["to"], r["cik"], r["from"], r["since"])).rowcount
     conn.commit()
-    return {"candidates": len(rows) + len(mine), "updated": n, "rows": rows + mine}
+    early = earlier_numbers(conn, days)
+    n += join(conn, early)
+    return {"candidates": len(rows) + len(mine) + len(early), "updated": n, "rows": rows + mine + early, "ciks": [r[k] for r in early for k in ("cik", "new")]}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", action="store_true")
+    ap.add_argument("--all", action="store_true", help="look for an earlier number of every company, not only of those new this year")
     a = ap.parse_args()
     cfg = load_config(); runtime.be_nice()
     conn = storage.connect(cfg["database"]["market_data_path"])
@@ -166,7 +279,7 @@ def main() -> int:
     except Exception as e:
         log.warning(f"SEC ticker list unavailable ({e}): only the tickers with a dash are looked at")
         listed = None
-    res = apply(conn, dry_run=not a.run, listed=listed)
+    res = apply(conn, dry_run=not a.run, listed=listed, days=None if a.all else 400)
 
     print(f"\n  ISSUER TICKER REPAIR{'' if a.run else '  (DRY RUN)'}")
     print(f"  {res['candidates']} tickers point at another share of the company")
@@ -180,7 +293,7 @@ def main() -> int:
     if a.run:
         print(f"  updated {res['updated']:,} filing rows; originals kept in "
               f"ticker_raw")
-        print(f"  {again(conn):,} companies worked out again under the right ticker")
+        print(f"  {again(conn, res["ciks"]):,} companies worked out again under the right ticker")
     else:
         print("  Re-run with --run to apply. 45 ambiguous cases are left alone:")
         print("  BRK-A and BRK-B are both real common stock, and inventing one")

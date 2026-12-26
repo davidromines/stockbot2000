@@ -194,6 +194,33 @@ check("the columns made from a moved filing are worked out again", ftm.again(db)
 check("and nothing is left under the old ticker", db.execute("SELECT COUNT(*) FROM fundamentals WHERE ticker='GOOGN'").fetchone()[0] == 0)
 check("a second time there is nothing to do", ftm.again(db) == 0)
 
+# A holding company with a new number: the old reports are found by their figures (Exxon Mobil, 2026).
+hc = sqlite3.connect(":memory:")
+storage.init_db(hc)
+sec_fundamentals.init(hc)
+hc.execute("CREATE TABLE edgar_events (adsh TEXT, cik INTEGER, ticker TEXT, form TEXT, item TEXT, filed TEXT, accepted TEXT)")
+hc.executemany("INSERT INTO symbols (ticker, security_type, first_seen, last_seen) VALUES (?, 'common_stock', '2010-01-01', '2026-01-01')", [("BIG",), ("LONE",)])
+hc.executemany("INSERT INTO prices (ticker, date, close) VALUES (?, '2010-01-04', 10)", [("BIG",), ("LONE",)])
+FIGURES = {(f"Tag{i}", "20230630", 1): 1e6 + i for i in range(25)} | {("Assets", "20230630", 0): 5e8, ("NetIncomeLoss", "20230630", 1): 3e7}
+OTHER = {k: v + 7e5 for k, v in FIGURES.items()} | {("Assets", "20230630", 0): 9e8}
+THIRD = {k: v + 3e5 for k, v in FIGURES.items()} | {("Assets", "20230630", 0): 9e8}
+for adsh, cik, filed, t, figures in (("o1", 10, "20230801", None, FIGURES), ("o2", 10, "20240801", None, {}), ("o0", 10, "20230201", None, {("Assets", "20221231", 0): 4e8}), ("s1", 20, "20240301", "BIG", {("Assets", "20231231", 0): 2e5}),
+                                     ("r1", 20, "20240805", "BIG", FIGURES), ("x1", 30, "20230802", None, OTHER), ("l1", 40, "20240806", "LONE", THIRD)):
+    hc.execute("INSERT INTO sec_filings (adsh, cik, form, period, filed, ticker) VALUES (?,?,'10-Q',?,?,?)", (adsh, cik, filed, filed, t))
+    hc.executemany("INSERT INTO sec_facts (adsh, tag, ddate, qtrs, value) VALUES (?,?,?,?,?)", [(adsh, *k, v) for k, v in figures.items()])
+hc.execute("INSERT INTO edgar_events (adsh, cik, ticker, filed) VALUES ('e1', 10, NULL, '2023-05-01')")
+hc.commit()
+rows = ftm.earlier_numbers(hc)
+found = {r["to"]: r["cik"] for r in rows}
+check("the old number is found by equal figures, past the shell's own report", found.get("BIG") == 10 and rows[0]["before"] == "20240805", str(rows))
+ftm.join(hc, [r for r in rows if r["to"] == "BIG"])
+now = dict(hc.execute("SELECT adsh, ticker FROM sec_filings").fetchall())
+check("its reports come under the ticker and the shell's leave it", (now["o1"], now["o2"], now["s1"], now["r1"], now["x1"]) == ("BIG", "BIG", None, "BIG", None), str(now))
+check("its events come with them", hc.execute("SELECT ticker FROM edgar_events").fetchone()[0] == "BIG")
+check("a second look finds nothing new for it", "BIG" not in {r["to"] for r in ftm.earlier_numbers(hc)})
+check("a figure given in millions equals the one in thousands", ftm._equal(30502e6, 30501894e3) and not ftm._equal(30502e6, 30493e6) and not ftm._equal(3e6, 2.7e6))
+check("one equal figure among many that differ proves nothing", "LONE" not in found, str(rows))
+
 
 res = ftm.apply(conn, dry_run=True)
 check("a dry run changes nothing", res["updated"] == 0

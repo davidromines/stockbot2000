@@ -95,7 +95,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `pit_backfill.py` | Recovered `accepted` / `prevrpt` / `detail` for all 400,700 filings from the cached zips. |
 | `pit_facts.py` | "What was knowable as of this exact date?" Resolves the first tradeable session per filing. |
 | `industry.py` | SIC -> division and major group, **point-in-time**. A peer-grouping heuristic, never a feature. |
-| `fix_ticker_map.py` | Repaired 181 issuers mapped to a preferred or warrant series. |
+| `fix_ticker_map.py` | Which ticker a filing stands under, nightly: the common stock instead of a preferred or warrant series, the class that trades most, a new ticker since its first price, and the reports filed under an earlier SEC number (`earlier_numbers`, by equal figures; `--all` looks at every company, the nightly run at those new this year). `ticker_raw` keeps the first ticker. |
 
 ### Financial statements (built 2026-09-22)
 | File | Role |

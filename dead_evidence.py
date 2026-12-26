@@ -206,7 +206,19 @@ def _subs(cik) -> dict:
 
 # --- classification --------------------------------------------------------------------------
 
-def classify(forms: pd.DataFrame, dead: pd.DataFrame, links: pd.DataFrame, out_path: Path | None = OUT) -> pd.DataFrame:
+def carried_on() -> set:
+    """Company numbers a listed company reported under before it got a new one (fix_ticker_map.earlier_numbers): Disney did not die in 2019."""
+    import sqlite3
+    try:
+        conn = sqlite3.connect("file:data/market_data.db?mode=ro", uri=True)
+        out = {int(r[0]) for r in conn.execute("SELECT DISTINCT cik FROM sec_filings WHERE ticker IS NOT NULL AND ticker_raw=''")}
+        conn.close()
+        return out
+    except sqlite3.Error:
+        return set()
+
+
+def classify(forms: pd.DataFrame, dead: pd.DataFrame, links: pd.DataFrame, out_path: Path | None = OUT, carried: set = frozenset()) -> pd.DataFrame:
     dead = dead.copy()
     lk = links.set_index("company_id")["cik"] if len(links) else pd.Series(dtype=float)
     dead["cik_link"] = dead["company_id"].map(lk)
@@ -270,6 +282,8 @@ def classify(forms: pd.DataFrame, dead: pd.DataFrame, links: pd.DataFrame, out_p
                     (" + deregistered (Form 15)" if dereg else " + annual reports stop") + ", no acquisition evidence"
             else:
                 typ, src = "delisted_unclear", "delisting form, filings neither stop nor continue clearly"
+        if pd.notna(r.cik_use) and int(r.cik_use) in carried:
+            typ, src = "transfer_not_death", "a listed company reports on under a new number"
         rows.append({"company_id": r.company_id, "cik": r.cik_use, "cik_src": r.cik_src, "name": r.name,
                      "exchange": r.exchange, "end": str(r.end)[:10] if r.end else None, "exit_type": typ,
                      "exit_src": src, "delist_form_date": delist, "last_10k": last_10k, "sic": sic or None,
@@ -304,7 +318,7 @@ def main(argv=None) -> int:
         log.info(f"fetching submissions for {len(ciks):,} CIKs")
         fetch(ciks)
     if a.classify or a.all:
-        out = classify(forms, dead, links)
+        out = classify(forms, dead, links, carried=carried_on())
         print(f"\n  DEAD-COMPANY EVIDENCE — {len(out):,} companies")
         print(out["exit_type"].value_counts().to_string())
         print(f"\n  with a CIK: {out['cik'].notna().mean():.0%}   delisting date from Form 25: "
