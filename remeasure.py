@@ -11,8 +11,8 @@ A strategy that was rejected comes back as a NEW VERSION of itself (league.py: a
 through the pipeline again: those rejected on the wrong numbers, and those that made money on both windows but were
 rejected as FRAGILE, a rule the owner removed on 2026-12-26 (Addendum I).
 
-    ./run_bounded.sh ./venv/bin/python remeasure.py --run [--limit N]     # resumable
-    ./run_bounded.sh ./venv/bin/python remeasure.py --reopen [--limit N]  # resumable
+    ./run_bounded.sh ./venv/bin/python remeasure.py --run [--name investors] [--limit N]     # resumable
+    ./run_bounded.sh ./venv/bin/python remeasure.py --reopen [--name investors] [--limit N]  # resumable
     ./venv/bin/python remeasure.py --report
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
@@ -23,12 +23,21 @@ import sqlite3
 import sys
 from datetime import datetime, timezone
 
+import storage
+
 log = logging.getLogger("remeasure")
 CORRECTIONS = {
     "market_values": {
         "columns": {"market_cap", "book_to_market", "earnings_yield", "fcf_to_price", "sales_to_price", "fcf_yield", "altman_z",
                     "chs_distress", "net_share_issuance", "piotroski_f", "composite", "n_signals"},
         "why": "past market values knew about later splits (docs/FINDINGS.md, 2026-12-26)"},
+    "investors": {
+        "prefixes": ("inst_", "guru_"),
+        "why": "252 stocks in the 13F reports stood under another company (docs/FINDINGS.md, 2026-12-26)"},
+    "filings": {
+        "prefixes": ("fil_", "ind_", "sue", "evt_"),
+        "columns": {*storage.FUNDAMENTAL_PANEL_COLS, "composite"},
+        "why": "about 300 companies, Alphabet and Exxon Mobil among them, had no reports or only the newest (docs/FINDINGS.md, 2026-12-26)"},
 }
 CHUNK = 60          # strategies on one panel: the best contenders are finished before the rest is started
 VERDICTS = ("stress_battery", "second_market")
@@ -61,15 +70,15 @@ def affected(conn, name: str, states) -> list:
     """[(key, version, genome, needs the attached panel)] that read a corrected column, the best contenders first."""
     import contenders
     import factory_pipeline as fp
-    import storage
     import strategy_objects as so
-    cols, now, out = CORRECTIONS[name]["columns"], _states(conn), []
+    fix, now, out = CORRECTIONS[name], _states(conn), []
+    cols, prefixes = fix.get("columns", set()), fix.get("prefixes", ())
     for key, ver in conn.execute("SELECT strategy_key, version FROM strategy_meta").fetchall():
         if now.get((key, int(ver))) not in states:
             continue
         g = so.genome(conn, key, ver)
         read = storage.columns_read([g]) if g and g.get("entry") else set()
-        if read & cols:
+        if read & cols or any(c.startswith(prefixes) for c in read if prefixes):
             out.append((key, int(ver), g, fp._needs_fund(so.meta(conn, key, ver) or {}, g)))
     place = {tuple(x): i for i, x in enumerate(contenders.stored(conn, 100000))} if _has(conn, "contenders") else {}
     link = {(r[0], int(r[1])): f"paper:{r[2]}" for r in conn.execute("SELECT strategy_key, version, run_id FROM factory_paper_link")} \
@@ -124,7 +133,6 @@ def windows(conn, cfg, name: str, items: list) -> int:
     import costs as costs_mod
     import factory_pipeline as fp
     import simulator
-    import storage
     import strategy_objects as so
     f = cfg["factory"]
     size, cap, cm, n = float(cfg["risk"]["position_size_usd"]), int(f.get("max_entries_per_backtest", 5000)), costs_mod.CostModel(cfg), 0
@@ -154,7 +162,6 @@ def unseen(conn, cfg, name: str, items: list, since: str) -> int:
     """2023 on again, for a strategy that had its look at the wrong numbers."""
     import factory_pipeline as fp
     import holdout
-    import storage
     holdout.init(conn)
     old = {(r[0], int(r[1])) for r in conn.execute("SELECT strategy_key, version FROM holdout_results WHERE evaluated_at < ?", (since,))}
     todo = [s for s in items if (s[0], s[1]) in old]
@@ -180,16 +187,17 @@ def run(conn, cfg, name: str = "market_values", limit: int | None = None) -> dic
     import holdout
     import survivorship_backtest as sb
     items = affected(conn, name, holdout.PASSED)[:limit]
+    most = int(cfg["factory"].get("max_columns_per_panel", 40))
     since, out = archive(conn, name, items), {"strategies": len(items), "windows": 0, "dead_companies": 0, "unseen": 0}
-    for i in range(0, len(items), CHUNK):
-        part = items[i:i + CHUNK]
+    parts = [g for i in range(0, len(items), CHUNK) for g in sb.batches(items[i:i + CHUNK], most)]
+    for n, part in enumerate(parts, 1):
         out["windows"] += windows(conn, cfg, name, part)
         gc.collect()
         out["dead_companies"] += sb.run(conn, cfg, only=part, since=since)["rows_written"]
         gc.collect()
         out["unseen"] += unseen(conn, cfg, name, part, since)
         gc.collect()
-        log.info(f"{min(i + CHUNK, len(items))} of {len(items)} strategies measured again")
+        log.info(f"{sum(len(g) for g in parts[:n])} of {len(items)} strategies measured again")
     return out
 
 
@@ -283,6 +291,7 @@ def main(argv=None) -> int:
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--reopen", action="store_true")
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--name", choices=sorted(CORRECTIONS), default="market_values", help="which correction")
     ap.add_argument("--limit", type=int)
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", force=True)
@@ -291,11 +300,11 @@ def main(argv=None) -> int:
     conn = sqlite3.connect(cfg["database"]["market_data_path"], timeout=120)
     conn.row_factory = sqlite3.Row
     if a.run:
-        print(run(conn, cfg, limit=a.limit))
+        print(run(conn, cfg, a.name, a.limit))
     if a.reopen:
-        print(reopen(conn, cfg, limit=a.limit))
+        print(reopen(conn, cfg, a.name, a.limit))
     if a.report or a.run:
-        print(report(conn))
+        print(report(conn, a.name))
     return 0
 
 

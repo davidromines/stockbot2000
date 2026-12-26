@@ -69,6 +69,9 @@ c.execute("INSERT INTO contenders VALUES ('2026-12-26', 'paper:run_b', 1, 1)")
 got = rm.affected(c, "market_values", ("DISCOVERED",))
 check("only strategies that read a corrected column", {x[0] for x in got} == {"fx_a", "fx_b"}, str([x[0] for x in got]))
 check("the best contender first, also when it is listed as its paper fund", got[0][0] == "fx_b")
+make("fx_i", "inst_best_holders")
+check("a correction can name its columns by how they begin", [x[0] for x in rm.affected(c, "investors", ("DISCOVERED",))] == ["fx_i"])
+check("and a strategy that reads none of them is not in it", {x[0] for x in rm.affected(c, "filings", ("DISCOVERED",))} == {"fx_a", "fx_b"})
 check("a state that was not asked for is left out", rm.affected(c, "market_values", ("PAPER",)) == [])
 
 # --- the old rows are kept --------------------------------------------------------------------------------------------
