@@ -17,7 +17,8 @@ combination of
     where measured, else `fallback_sd20`; n = closed forward trades, capped at `max_forward_n` because trades share
     dates).
 Ordered by posterior per unit of risk (posterior / sd20). A challenger must beat a holder by the switching cost.
-Slots it would leave empty stay empty (cash) - it never fills a slot with a strategy whose posterior is <= 0.
+Slots it would leave empty stay empty here: this is a second opinion to compare with, and holds back nothing. What fills the
+live slots since the directive of 2026-12-26 is profit_rotation.py from the contender list, and no slot is left in cash.
 
     ./venv/bin/python allocator.py            # print today's shadow plan against the live holders
     ./venv/bin/python allocator.py --record   # also append it to allocator_shadow (daily.sh [9i3])

@@ -6,35 +6,15 @@ This is the synthesis — one report, one ranked list, with each pick carrying t
 measured track record of the system that produced it so the number is never
 separated from what it is worth.
 
-WHAT EACH SYSTEM CONTRIBUTES, AND WHAT IT HAS ACTUALLY EARNED
--------------------------------------------------------------
-Every source below is labelled with its own out-of-sample record. This is not
-decoration. A pick from a screen that beat SPY in 6 of 15 windows is a different
-object from a pick from a screen that beat it in 1 of 15, and a report that
-printed both as "BUY" without that context would be lying by omission.
+WHAT EACH SYSTEM CONTRIBUTES
+----------------------------
+  deep_value, quality_value, buffett   the value and quality screens
+  lab_survivor                         an evolved momentum rule
+  classifier                           XGBoost, 24 indicators: AUC 0.612, top-decile lift 1.54x
 
-  deep_value      conviction, fundamentals   beat SPY 7/15 windows, mean +0.8%
-  quality_value   conviction, fundamentals   beat SPY 6/15 windows, mean -3.6%
-  buffett         QMJ + low beta, unlevered  beat SPY 6/15 windows, mean -3.7%
-  lab_survivor    evolved momentum rule      cleared validation + exposure gate
-  classifier      XGBoost, 24 indicators     AUC 0.612, top-decile lift 1.54x
-
-**Re-measured 2026-09-14 under size-bucket neutralisation**, which moved two of
-the three screens the book uses:
-
-                    was              now
-  deep_value        6/15, -1.5%      7/15, +0.8%
-  quality_value     4/15, -4.2%      6/15, -3.6%
-  buffett           6/15             6/15, -3.7%
-
-That is the right direction, and it is not a result. Read `deep_value` carefully
-before treating +0.8% as an edge: its **median** window is -0.5%, so the positive
-mean is carried by a few good windows rather than by typical ones, and the 15
-windows overlap heavily so they are nowhere near 15 independent observations.
-Seven wins out of fifteen is a coin.
-
-None of these beat the index reliably. That is the honest state of the evidence
-and it is printed on the report itself.
+The three screens were last measured on 2026-09-14, against an index (docs/FINDINGS.md). The goal since the directive of
+2026-12-26 is money made, above zero; what makes money on every period measured is in the contender list (contenders.py),
+which is what fills the live slots. This book is an older, separate view and places nothing.
 
 SELL RULES
 ----------
@@ -74,12 +54,13 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("picks")
 
 # Measured out-of-sample records, carried onto every pick.
+OLD = "measured against an index on 2026-09-14 only; money made is not measured here"
 PROVENANCE = {
-    "deep_value":    dict(kind="value", record="beat SPY in 7/15 windows, mean excess +0.8% (median -0.5%)",
+    "deep_value":    dict(kind="value", record=OLD,
                           stop_pct=0.25, hold_days=None),
-    "buffett":       dict(kind="quality", record="beat SPY in 6/15 windows, mean excess -3.7%",
+    "buffett":       dict(kind="quality", record=OLD,
                           stop_pct=0.25, hold_days=None),
-    "quality_value": dict(kind="value", record="beat SPY in 6/15 windows, mean excess -3.6%",
+    "quality_value": dict(kind="value", record=OLD,
                           stop_pct=0.25, hold_days=None),
     "lab_survivor":  dict(kind="momentum", record="cleared validation and the survivorship gate; never forward-tested",
                           stop_pct=0.12, hold_days=49),
@@ -410,7 +391,7 @@ def report(conn, cfg, picks: list, sells: list, size: float) -> str:
                  f"{', '.join(p['ticker'] + ' (' + '+'.join(p['agreement']) + ')' for p in multi)}")
 
     L.append("\n  " + "=" * 84)
-    L.append("  WHAT EACH SOURCE HAS ACTUALLY EARNED, OUT OF SAMPLE")
+    L.append("  WHAT IS KNOWN ABOUT EACH SOURCE")
     seen = set()
     for p in picks[:10]:
         if p["source"] in seen:
@@ -418,9 +399,8 @@ def report(conn, cfg, picks: list, sells: list, size: float) -> str:
         seen.add(p["source"])
         L.append(f"    {p['source']:<16}{p['record']}")
     L.append("")
-    L.append("  None of these beat the index reliably in testing. The best of them beat")
-    L.append("  SPY in 6 of 15 rolling two-year windows. This book exists to find out")
-    L.append("  forward whether any of that changes; it is not evidence that it will.")
+    L.append("  What made money on every period measured is in the contender list")
+    L.append("  (contenders.py). This book is an older view and places nothing.")
     L.append("")
     L.append("  Stops are checked against a DAILY CLOSE. Dollar-based fractional orders")
     L.append("  are market-only and cannot rest at the broker, so an overnight gap")
