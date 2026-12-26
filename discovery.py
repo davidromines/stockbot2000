@@ -245,7 +245,7 @@ def plan(conn, cfg) -> dict:
             rq.enqueue(conn, src, m["family"], family=m["family"], strategy_key=key, version=ver)
     rec = family_record(conn)
     weak = weak_spots(conn)
-    stats = {"reprioritised": 0, "blocked": 0, "weak_spots": len(weak)}
+    stats = {"released": rq.release(conn), "reprioritised": 0, "blocked": 0, "weak_spots": len(weak)}
     for item in rq.pending(conn, limit=100000):
         p = priority(item["family"], rec, cfg, item["source"], weak)
         if p is None:

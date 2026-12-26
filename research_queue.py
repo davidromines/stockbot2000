@@ -9,6 +9,7 @@ Every idea waiting to become or advance a strategy is one row. Sources:
 moves queued -> taken -> done | blocked, and the reason stays with it.
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
+import datetime as dt
 import json
 from timefmt import utc_now as _now
 
@@ -64,6 +65,16 @@ def reprioritize(conn, item_id: int, priority: float) -> None:
     conn.execute("UPDATE research_queue SET priority=?, updated_at=? WHERE id=?",
                  (priority, _now(), item_id))
     conn.commit()
+
+
+def release(conn, hours: float = 6) -> int:
+    """Back to the queue: items a run took and never finished (stopped by its time limit, or the machine went down)."""
+    init(conn)
+    old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)).isoformat(timespec="seconds")
+    cur = conn.execute("UPDATE research_queue SET status='queued', updated_at=? WHERE status='taken' AND updated_at<?",
+                       (_now(), old))
+    conn.commit()
+    return cur.rowcount
 
 
 def pending(conn, limit: int = 50) -> list:

@@ -257,7 +257,24 @@ def test_weak_spots_slippage():
     c.close()
 
 
+def test_release_returns_unfinished_items():
+    """A run stopped halfway must not lose what it had taken: 16 items sat as `taken` from 09-27 to 12-26."""
+    conn = sqlite3.connect(":memory:")
+    for ref in ("old", "new", "finished"):
+        rq.enqueue(conn, "template", ref, family=ref, strategy_key=ref, version=1)
+    ids = {r["ref"]: r["id"] for r in rq.pending(conn)}
+    rq.set_status(conn, ids["old"], "taken")
+    rq.set_status(conn, ids["new"], "taken")
+    rq.set_status(conn, ids["finished"], "done")
+    conn.execute("UPDATE research_queue SET updated_at='2026-09-27T17:57:03+00:00' WHERE ref IN ('old','finished')")
+    n = rq.release(conn)
+    got = dict(conn.execute("SELECT ref, status FROM research_queue").fetchall())
+    check("only the unfinished old item goes back to the queue",
+          (n, got) == (1, {"old": "queued", "new": "taken", "finished": "done"}), str((n, got)))
+
+
 def main():
+    test_release_returns_unfinished_items()
     test_priority_untested_beats_explored()
     test_priority_recycle_lower()
     test_priority_unknown_family()
