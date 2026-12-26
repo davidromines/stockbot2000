@@ -1,0 +1,311 @@
+# Every known kind of trading strategy, and where this system tests it (docs/ADDENDUM_I_OWNER_DIRECTIVE.md, points 2 and 3).
+# Read by catalogue.py, which looks each one up in the database and lists what is still to be built.
+#
+#   fx:<family>[,<family>]   strategy_factory family on single stocks        etf:<rule>[,..]   etf_rules.py
+#   kf:<family>              rules written from papers and books              pair:<name>       pair_funds.py
+#   run:<report or module>   tested once by its own module                    paper:<module>    judged forward on paper
+#   todo: <what to build>    can be tested with what we hold, not built yet
+#   needs: <data>            cannot be tested until we hold that data
+#   cannot: <reason>         this account cannot trade it (no short sales, no futures, one option contract at a time)
+#
+# Not listed one by one: the published factors, the papers and the code library, which catalogue.py counts from the database,
+# and every family no line below names, which it adds by itself.
+
+Trend following:
+  Price above its moving average: etf:faber_10_month,price_above_200_day
+  Moving-average crossover: fx:ma_cross etf:golden_cross
+  Triple moving-average crossover: fx:pat_ind_triple_ema_cross
+  Guppy multiple moving averages: fx:pat_ind_guppy_averages
+  Hull moving average: fx:pat_ind_hull_average
+  Kaufman adaptive moving average: fx:pat_ind_kaufman_adaptive_average etf:kaufman_adaptive_average
+  Ehlers supersmoother: fx:pat_ind_ehlers_supersmoother
+  Time-series momentum (own past return): fx:ts_momentum etf:time_series_momentum
+  Trend following with ADX: fx:trend_following,pat_ind_directional_movement etf:adx_directional
+  MACD crossover: fx:macd_cross etf:macd_12_26_9
+  Parabolic stop and reverse (Wilder): fx:pat_ind_parabolic_sar etf:parabolic_sar
+  Supertrend: fx:pat_ind_supertrend etf:supertrend_10_3
+  Ichimoku cloud: fx:pat_ind_ichimoku etf:ichimoku_cloud
+  Heikin-Ashi trend: fx:pat_ind_heikin_ashi etf:heikin_ashi
+  Renko bricks: fx:pat_ind_renko
+  Point and figure: fx:pat_ind_point_and_figure
+  Aroon: fx:pat_ind_aroon etf:aroon_25
+  Vortex: fx:pat_ind_vortex
+  TRIX: fx:pat_ind_trix
+  Know Sure Thing (Pring): fx:pat_ind_know_sure_thing
+  Coppock curve: fx:pat_ind_coppock_curve etf:coppock_curve
+  Schaff trend cycle: fx:pat_ind_schaff_trend_cycle
+  Alligator and fractals (Williams): fx:pat_ind_alligator,pat_ind_fractal_breakout
+  Awesome oscillator (Williams): fx:pat_ind_awesome_oscillator
+  Elder triple screen, impulse and Elder ray: fx:pat_setup_elder_triple_screen,pat_setup_elder_impulse,pat_ind_elder_ray
+  Dow theory: etf:dow_theory
+  Weinstein stage analysis: fx:pat_setup_weinstein_stage_two
+  Trailing stop as the only exit (chandelier): fx:pat_ind_chandelier_reentry
+  Kalman filter trend: kf:kf_trend
+  Trend following on futures in every market (managed futures): "cannot: no futures; the ETF version is time-series momentum above"
+  Managed-futures funds held by trend (DBMF, KMLM, CTA): "todo: ETF rule once the funds have the years"
+  Linear-regression slope as trend: "todo: slope and fit of a 90-day log-price line (Clenow, Stocks on the Move)"
+
+Breakout:
+  Turtle system one and two (Donchian 20 and 55): fx:pat_setup_turtle_20,pat_setup_turtle_55 etf:turtle_55_20,donchian_20_10
+  52-week high: fx:breakout_52w etf:sector_52_week_high
+  Darvas box: fx:pat_setup_darvas_box
+  Volatility breakout (range plus a multiple of ATR): fx:volatility_breakout,pat_setup_range_expansion
+  Bollinger breakout: etf:bollinger_breakout kf:kf_breakout
+  Bollinger and Keltner squeeze: fx:pat_ind_squeeze,volatility_contraction
+  Keltner breakout: fx:pat_ind_keltner_breakout etf:keltner_breakout
+  Narrowest range of seven, inside day (Crabel): fx:pat_setup_nr7,pat_setup_inside_day
+  Volatility contraction pattern (Minervini): fx:pat_setup_vcp,pat_setup_trend_template
+  Pocket pivot and buyable gap (Morales, Kacher): fx:pat_setup_pocket_pivot,pat_setup_buyable_gap_up
+  Range filter (choppiness index): fx:pat_ind_choppiness
+  On-balance-volume breakout: fx:pat_ind_obv_breakout
+  Opening-range breakout: run:intraday_replay_2026-10-19.md
+  Breakout and first pullback (retest): "todo: 20-day high within 10 days, then a close back at the breakout level that holds"
+  All-time-high breakout: "todo: highest close in the whole history held, trailing ATR stop (Wilcox and Crittenden)"
+
+Mean reversion:
+  RSI under 30: fx:rsi_reversion,st_rsi_oversold
+  RSI(2) of Connors, cumulative RSI: fx:pat_setup_rsi2,pat_setup_rsi2_cumulative etf:connors_rsi2,cumulative_rsi,r3,rsi4_25_75
+  ConnorsRSI: fx:pat_setup_connors_rsi
+  Double seven (Connors): fx:pat_setup_double_seven etf:double_seven
+  Three down days, multiple down days: fx:pat_setup_three_down_days etf:multiple_down_days,three_day_high_low
+  Bollinger band reversion and percent B: fx:bollinger_reversion,st_bollinger_low,pat_setup_percent_b etf:bollinger_reversion,percent_b
+  Keltner reversion: fx:pat_ind_keltner_reversion
+  Moving-average envelope: fx:pat_ind_moving_average_envelope
+  Internal bar strength: fx:pat_setup_internal_bar_strength etf:internal_bar_strength
+  Stochastic, stochastic RSI: fx:st_stoch_oversold,pat_ind_stochastic_rsi etf:stochastic_14_3
+  Williams %R, CCI: etf:williams_r,cci_20
+  Money flow index, ultimate oscillator, Chande momentum: fx:pat_ind_money_flow_index,pat_ind_ultimate_oscillator,pat_ind_chande_momentum
+  Mass index, Fisher transform: fx:pat_ind_mass_index,pat_ind_fisher_transform
+  RSI and MACD divergence, failure swing: fx:pat_ind_rsi_divergence,pat_ind_macd_divergence,pat_ind_rsi_failure_swing
+  Regression channel, pivot points: fx:pat_ind_regression_channel,pat_ind_pivot_point_support run:book151_2026-12-25.md
+  One-day and one-week losers bounce: fx:st_reversal_1d,st_reversal_5d,pat_setup_one_day_two_percent
+  Pullback in an uptrend: fx:st_uptrend_pullback,pat_setup_holy_grail
+  Panic volume (selling climax): fx:st_volume_shock,pat_setup_wyckoff_selling_climax
+  DeMark setup nine and countdown thirteen: fx:pat_setup_td_setup_nine,pat_setup_td_countdown_thirteen
+  False-breakdown reversal (turtle soup, spring, hikkake): fx:pat_setup_turtle_soup,pat_setup_wyckoff_spring,pat_setup_hikkake
+  Gap-down reversal (oops): fx:pat_setup_oops,pat_chart_gap_down_reversal
+  VIX stretch: etf:vix_stretch
+  Price channel of twenty days: etf:price_channel_20
+  Long-term losers (De Bondt and Thaler): kf:kf_reversal etf:country_reversal,sector_reversal
+  Ornstein-Uhlenbeck reversion: kf:kf_mean_reversion
+  Buying a market crash (index down 10, 20, 30%): "todo: ETF rule buying SPY in thirds at each fall from the high, sold at the old high"
+  Overnight return, bought at the close and sold at the open: "todo: ETF rule at the close, then the open; the live trader has no closing buy yet"
+
+Momentum and rotation:
+  Cross-sectional momentum (Jegadeesh and Titman): fx:xs_momentum,momentum_12_1,momentum_9_1
+  Relative strength: fx:relative_strength
+  Residual momentum and alpha: fx:capm_alpha etf:sector_alpha
+  Momentum with volume: fx:momentum_volume
+  One-day continuation: fx:st_momentum_1d
+  Dual momentum (Antonacci), global equities momentum: etf:global_equities_momentum,accelerating_dual_momentum
+  Vigilant, defensive, bold, protective, hybrid allocation (Keller): etf:vigilant_allocation,defensive_allocation,bold_allocation,protective_allocation,hybrid_allocation
+  Adaptive allocation: etf:adaptive_allocation
+  Sector, country, style and size rotation: etf:country_momentum,style_momentum,size_momentum paper:rotation_funds
+  Growth and trend timing: etf:growth_and_trend
+  Leveraged funds above the 200-day line: etf:leverage_2x_above_200_day,leverage_3x_above_200_day,nasdaq_2x_above_200_day
+  Nasdaq, gold, silver, platinum, energy timing: pair:nasdaq_ghm,gold_ghm,gold_mom12,silver_mom12,platinum_mom12,energy_2x
+  CAN SLIM (O'Neil): fx:canslim
+  Growth with momentum: fx:growth_momentum
+  Industry momentum (Moskowitz and Grinblatt): "todo: stocks of the strongest of 49 industries (industry.py has the groups)"
+  Momentum with a crash switch (Daniel and Moskowitz): "todo: 12-1 momentum off when the market is down over 2 years and swinging"
+  Frog in the pan (smooth momentum, Da, Gurun, Warachka): "todo: 12-1 momentum among stocks that rose in many small steps"
+  Lead and lag between large and small stocks (Lo and MacKinlay): "todo: small stocks of an industry after its large ones rose this week"
+  Connected firms and shared analysts: "needs: customer and supplier links, analyst coverage"
+
+Chart patterns:
+  Double and triple bottom: fx:pat_chart_double_bottom,pat_chart_triple_bottom
+  Inverse head and shoulders: fx:pat_chart_inverse_head_and_shoulders
+  Triangles: fx:pat_chart_ascending_triangle,pat_chart_symmetrical_triangle,pat_chart_descending_triangle_up
+  Wedge, rectangle, broadening and diamond bottom: fx:pat_chart_falling_wedge,pat_chart_rectangle,pat_chart_broadening_bottom,pat_chart_diamond_bottom
+  Cup with handle, rounding bottom, flat base: fx:pat_chart_cup_with_handle,pat_chart_rounding_bottom,pat_chart_flat_base
+  Flags and pennants: fx:pat_chart_bull_flag,pat_chart_pennant,pat_chart_high_tight_flag
+  Island, pipe, horn and V bottoms: fx:pat_chart_island_reversal,pat_chart_pipe_bottom,pat_chart_horn_bottom,pat_chart_v_bottom
+  One-two-three, three rising valleys: fx:pat_chart_one_two_three,pat_chart_three_rising_valleys
+  Elliott wave: fx:pat_chart_elliott_wave_five
+  Fibonacci retracement: fx:pat_chart_fibonacci_618
+  Harmonic patterns (Gartley, bat, butterfly, crab, ABCD): fx:pat_chart_harmonic_gartley,pat_chart_harmonic_bat,pat_chart_harmonic_butterfly,pat_chart_harmonic_crab,pat_chart_abcd
+  Wolfe wave: fx:pat_chart_wolfe_wave
+  Wyckoff accumulation: fx:pat_setup_wyckoff_sign_of_strength,pat_setup_wyckoff_spring
+  Topping patterns (head and shoulders, double top, rising wedge): "cannot: they sell short; as an exit for a holding they are the ATR stop's job"
+  Gann angles and the square of nine: "cannot: the books give no rule two people would draw the same way"
+  Astrology and moon phases: etf:new_moon
+
+Candlesticks (Honma, Nison):
+  Hammer, inverted hammer, dragonfly doji: fx:pat_candle_hammer,pat_candle_inverted_hammer,pat_candle_dragonfly_doji
+  Engulfing, harami, piercing line: fx:pat_candle_bullish_engulfing,pat_candle_bullish_harami,pat_candle_harami_cross,pat_candle_piercing_line
+  Stars and abandoned baby: fx:pat_candle_morning_star,pat_candle_morning_doji_star,pat_candle_abandoned_baby,pat_candle_doji_star,pat_candle_tri_star
+  Three white soldiers, three inside and outside up: fx:pat_candle_three_white_soldiers,pat_candle_three_inside_up,pat_candle_three_outside_up
+  Three rising methods, mat hold, three-line strike: fx:pat_candle_rising_three_methods,pat_candle_mat_hold,pat_candle_three_line_strike
+  Gap candles (tasuki, side by side, separating lines, kicking): fx:pat_candle_upside_tasuki_gap,pat_candle_upside_gap_three_methods,pat_candle_side_by_side_white,pat_candle_separating_lines,pat_candle_kicking
+  Tweezer bottom, matching low, stick sandwich: fx:pat_candle_tweezer_bottom,pat_candle_matching_low,pat_candle_stick_sandwich
+  Belt hold, marubozu, counterattack: fx:pat_candle_belt_hold,pat_candle_marubozu,pat_candle_counterattack
+  Ladder bottom, breakaway, homing pigeon, last engulfing: fx:pat_candle_ladder_bottom,pat_candle_breakaway,pat_candle_homing_pigeon,pat_candle_last_engulfing_bottom
+  Rare ones (three stars in the south, unique three river, concealing baby swallow): fx:pat_candle_three_stars_in_the_south,pat_candle_unique_three_river,pat_candle_concealing_baby_swallow
+  High wave, spinning top: "cannot: the books read them as doubt, with no direction to trade"
+  Bearish candles (shooting star, hanging man, dark cloud cover): "cannot: they sell short"
+
+Volume:
+  Volume shock: fx:st_volume_shock
+  Accumulation and distribution (Chaikin, Klinger): fx:pat_ind_chaikin_money_flow,pat_ind_klinger
+  Force index, ease of movement: fx:pat_ind_force_index,pat_ind_ease_of_movement
+  Negative volume index: fx:pat_ind_negative_volume_index
+  Up and down volume: fx:pat_ind_up_down_volume
+  Volume-weighted average price: fx:pat_ind_vwap_cross
+  High-volume return premium (Gervais, Kaniel, Mingelgrin): "todo: unusually high volume on a flat day, bought for a month"
+  Market profile, volume profile: "needs: intraday volume by price for past years"
+  Order flow, order-book imbalance, tape reading: "needs: tick and order-book history"
+
+Value:
+  Book to market: fx:value_book
+  Earnings yield: fx:earnings_yield
+  Free cash flow yield: fx:fcf_to_price
+  Sales to price: fx:sales_to_price
+  Acquirer's multiple (Carlisle), enterprise value: fx:acquirers_multiple
+  Magic formula (Greenblatt), return on capital with cheapness: fx:roic_valuation
+  Net-net (Graham): fx:net_net
+  Defensive investor (Graham): fx:graham_defensive
+  Shareholder yield, dividends: fx:shareholder_yield,dividend,dividend_growth
+  PEG (Lynch): fx:peg
+  Value with quality, value with momentum: fx:value_quality,value_momentum,value_quality_momentum
+  Growth at a price: fx:growth_valuation
+  Intrinsic value, discounted cash flow: paper:value_fund
+  Buffett's alpha: run:buffett
+  Dogs of the Dow: "needs: the Dow's members on each past date"
+  Country value (cheap markets by CAPE): "needs: past CAPE by country"
+  Value spread timing: "todo: hold value only while the gap between cheap and dear is wide"
+
+Quality and accounting:
+  Gross profitability (Novy-Marx): fx:profitability
+  Return on assets, return on invested capital: fx:quality_roa,roic
+  Piotroski F-score: fx:quality_piotroski
+  Low accruals (Sloan): fx:low_accruals
+  Low investment, asset growth: fx:low_investment
+  Balance-sheet strength, falling debt: fx:balance_sheet,debt_reduction
+  Margin expansion: fx:margin_expansion
+  Rule of forty: fx:rule_of_40
+  Research and development: fx:rd_intensity
+  Fundamental momentum: fx:fundamental_momentum,fundamental_price_momentum,quality_momentum
+  Sales and earnings growth: fx:revenue_growth,eps_growth
+  Distress risk (Altman, Campbell and others): kf:kf_quality
+  Earnings manipulation (Beneish M-score): "todo: eight ratios from two yearly filings; hold the clean ones"
+  Text of filings (changed 10-K wording, Lazy Prices): "todo: compare each 10-K's text with the year before; EDGAR has the text"
+  Tone of earnings calls: "needs: call transcripts"
+
+Size, risk and liquidity:
+  Small companies: fx:small_cap etf:january_small_stocks
+  Illiquid stocks: fx:liquidity_premium,january_illiquid
+  Low volatility: fx:low_volatility,quality_low_volatility etf:sector_low_volatility
+  High volatility: fx:high_volatility
+  Low beta (betting against beta): kf:kf_low_volatility
+  Lottery stocks, skewness, idiosyncratic risk: kf:kf_volatility
+  Volatility-managed exposure: etf:volatility_managed
+  Risk parity, minimum variance, hierarchical risk parity: "todo: ETF rule holding stocks, bonds and gold by equal risk"
+  Kelly sizing: "cannot: a slot is a fixed share of the account; the sizes are the owner's"
+
+Events:
+  Earnings surprise drift: fx:earnings_surprise,filing_growth_drift paper:pead
+  Buyback: fx:buyback
+  Insider buying: fx:insider_buying
+  Politicians' trades: fx:politician_buying
+  Short interest: fx:short_interest
+  Days before earnings (announcement premium): run:earnings_study_2026-10-19.md
+  Fed meeting drift: run:book151_2026-12-25.md
+  Option-expiry week: etf:option_expiry_week
+  Spin-offs (Greenblatt): "todo: Form 10-12B registrations in EDGAR, bought after the first month"
+  Activist stakes (13D): "todo: Schedule 13D filings in EDGAR, bought at the next open"
+  Famous investors' holdings (13F): "todo: 13F filings in EDGAR, bought after each filing date"
+  Splits: "todo: buy at the announcement or the split day (as_traded.py has the days)"
+  Dividend capture and ex-dividend drift: "todo: ex-dividend days from Yahoo"
+  Index additions and deletions: "needs: past announcement dates of index changes"
+  Merger arbitrage: "needs: deal terms and dates; a cash deal bought below its price fits a slot"
+  IPO first weeks and lock-up expiry: "todo: first trading day from prices, lock-up from the prospectus"
+  Analyst upgrades and estimate revisions: "needs: past analyst estimates"
+  Biotech approval dates: "needs: past FDA calendar"
+  News and social-media sentiment: "needs: dated news archive"
+  Google searches, web traffic, satellite, card spending: "needs: bought data"
+
+Calendar:
+  Turn of the month, payday: fx:turn_of_month,payday etf:turn_of_month,payday
+  Before holidays: fx:pre_holiday etf:before_holidays
+  Sell in May (Halloween): etf:halloween,best_six_months_macd
+  September, Santa Claus, January: etf:skip_september,santa_claus,january_small_stocks
+  Weekday effects: etf:turnaround_tuesday,skip_mondays
+  Presidential cycle: etf:presidential_cycle
+  Same month last year (Heston and Sadka): fx:seasonality_12m
+  Seasons of sectors: etf:cyclical_defensive_seasons
+  Seasons of commodities (natural gas, grains): "todo: ETF rule on UNG, CORN, SOYB by month of the year"
+  Weather: "cannot: no testable rule for a US stock fund that survives a day's delay"
+
+Economy and markets between them:
+  Credit spread, yield curve, jobless claims: etf:credit_spread,yield_curve,jobless_claims
+  VIX term structure: etf:vix_term_structure
+  Volatility carry (short VIX futures funds): run:book151_2026-12-25.md
+  Utilities and beta rotation, lumber and gold, discretionary and staples: etf:utilities_beta_rotation,lumber_gold,discretionary_staples
+  Permanent portfolio (Browne): etf:permanent_portfolio
+  Market regime (hidden states): paper:regimes
+  Currency and commodity carry: "cannot: no futures or currency pairs"
+  Dollar, oil and copper as signals for stocks: "todo: ETF rule on UUP, USO and CPER"
+  Money supply, central-bank balance sheets: "todo: ETF rule on FRED series that are never revised"
+  Commitments of traders: "todo: the CFTC's weekly file, large speculators at an extreme"
+  Put-call ratio, breadth, new highs and lows (McClellan, Zweig thrust): "todo: breadth from our own stocks; ETF rule"
+  Investor surveys (AAII, NAAIM): "needs: the survey history"
+
+Pairs and arbitrage:
+  Pairs trading (distance, cointegration, Kalman): "cannot: one side is sold short; the long side alone is kf:kf_kalman_e, on paper"
+  Statistical arbitrage, long and short baskets: "cannot: sells short"
+  ETF against its holdings, triangular and latency arbitrage: "cannot: needs milliseconds and short sales"
+  Closed-end fund discounts: "needs: past net asset values"
+  Holding-company and dual-class spreads: "cannot: sells short"
+
+Options:
+  Buying calls on momentum: run:option_momentum_2026-12-13.md
+  Rules on single contracts: run:options_rules_2026-12-23.md
+  Long-dated calls instead of shares: paper:options_lab
+  Unusual option flow: "needs: past option trades"
+  Covered calls, wheel, credit spreads, iron condor, straddles, butterflies: "cannot: more than one contract or a short option"
+  Dispersion, gamma scalping, volatility arbitrage: "cannot: more than one contract or a short option"
+
+Intraday:
+  Momentum of the first half hour, gap and go: run:intraday_replay_2026-10-19.md
+  Day's leaders (Runner): paper:intraday_runner
+  Leader of a twin pair of ETFs: paper:intraday_twin
+  Scalping, market making: "cannot: needs milliseconds and rebates"
+
+Crypto and prediction markets:
+  Crypto trend: run:crypto_trend
+  Crypto grid: run:crypto_grid
+  Crypto swing: run:crypto_swing_2026-10-21.md
+  Funding-rate and basis arbitrage: "cannot: needs futures"
+  Prediction-market ladders and market making: run:pm_maker_2026-12-25.md
+
+Rules written from papers and books:
+  Momentum papers: kf:kf_momentum
+  Value papers: kf:kf_value
+  Quality and fundamentals papers: kf:kf_quality,kf_fundamental
+  Earnings papers: kf:kf_earnings_surprise,kf_analyst_revision
+  Reversal papers: kf:kf_reversal,kf_mean_reversion
+  Trend and breakout papers: kf:kf_trend,kf_breakout
+  Low-risk papers: kf:kf_low_volatility,kf_volatility
+  Size and liquidity papers: kf:kf_size,kf_liquidity
+  Calendar papers: kf:kf_seasonality
+  Regime papers: kf:kf_regime
+  Several factors together: kf:kf_hybrid,kf_factor,kf_other
+
+Machine-made:
+  Gradient-boosted trees: paper:predict_service
+  Nearest past pattern (analog): fx:analog_top,analog_stop
+  101 formulaic alphas: run:alpha101_2026-12-25.md
+  Evolved rules (genetic search): run:evolve
+  Random combinations of everything above: run:combine
+  Many signals in one score: fx:multi_signal,five_part_score
+  A language model choosing stocks: paper:claude_fund
+  Deep learning on prices (LSTM, transformers): "todo: one small network on the same columns the trees read"
+  Reinforcement learning: "todo: an agent that chooses which contender to hold; needs years of daily contender returns first"
+  Self-adjusting averages of many rules (stacking): "todo: average the votes of all contenders of a family"
+
+Money rules:
+  Averaging down, martingale: "cannot: it removes the stop, which the owner requires"
+  Adding to winners (pyramiding): "todo: a second buy half an ATR up, inside the slot's size"
+  Dollar-cost averaging, value averaging: "cannot: a deposit plan, not a rule for when to buy and sell"
+  Rebalancing between two assets (Shannon's demon): "todo: ETF rule, half stocks and half cash or gold, evened each month"
+  Buying and holding: paper:baselines
