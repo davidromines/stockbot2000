@@ -111,6 +111,8 @@ rate them like any other. They can only ever hold the metals slot.
 **The owner's choice.** (a) Leave the slot empty and let the paper funds build a record. (b) Put a rule in it without a pass, by setting
 `slots.metals.holder` in `config.yaml` (for example `"pair:gold_mom24"`); it buys at the next 10:00 ET.
 
+**Decided 2026-12-26: (a).** Owner: "leave empty and keep testing". The seven paper funds keep running every night.
+
 ## Sources
 
 - London market guide (LBMA; 2017 edition): https://www.lbma.org.uk/publications/the-otc-guide/futures-markets-and-exchange-traded-products

@@ -6,6 +6,10 @@ under this line.
 
 ---
 
+## 2026-12-26 — Slot 6 stays empty (owner)
+
+Owner: "leave empty and keep testing". `slots.metals.holder` stays null; the seven metals rules keep running as paper funds.
+
 ## 2026-12-25 — A slot for precious metals, empty: none of seven rules passes (Stage AP)
 
 Owner: "Let's make a slot for precious metals." Slot 6 ($12.50) left the nightly rotation and holds a metals rule or cash

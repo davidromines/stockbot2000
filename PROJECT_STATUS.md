@@ -42,7 +42,7 @@ Newest figures: `reports/live_attribution_<date>.md`, `reports/ledger_check_<dat
 | second market | 12 of 18 hold; slots 1, 2 and 5 do not |
 | offers on both sides of 5-minute Bitcoin rounds | 0 of 8 pass |
 | eight rules from "151 Trading Strategies" | 0 of 8 pass |
-| seven precious metals rules | 0 of 7 pass; slot 6 is set aside for them and empty |
+| seven precious metals rules | 0 of 7 pass; slot 6 is set aside for them and stays empty (owner 12-26), the seven keep running on paper |
 
 ## Tests still running
 
@@ -62,7 +62,6 @@ Newest figures: `reports/live_attribution_<date>.md`, `reports/ledger_check_<dat
 2. How a shortlist strategy may enter a slot: wait for proof, or on its history.
 3. What the holders that fail the stress battery do, after the 20 nights.
 4. Make the GitHub repository private (roadmap row AN).
-5. Whether slot 6 (precious metals) stays empty or takes a rule that did not pass (`docs/METALS_PLAN.md`).
 
 ## Limits that will not go away
 
