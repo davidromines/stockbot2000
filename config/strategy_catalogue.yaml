@@ -190,7 +190,7 @@ Quality and accounting:
   Sales and earnings growth: fx:revenue_growth,eps_growth
   Distress risk (Altman, Campbell and others): kf:kf_quality
   Earnings manipulation (Beneish M-score): fx:low_manipulation
-  Text of filings (changed 10-K wording, Lazy Prices): "todo: compare each 10-K's text with the year before; EDGAR has the text"
+  Text of filings (changed 10-K wording, Lazy Prices): fx:lazy_prices,unchanged_risks,unchanged_and_rising,short_report
   Tone of earnings calls: "needs: call transcripts"
 
 Size, risk and liquidity:

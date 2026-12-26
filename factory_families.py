@@ -569,6 +569,24 @@ def _famous_investors():
         lambda p: and_(gt(c("guru_holders"), k(p["n"])), gt(sf.rank(c("pct_of_52w_high")), k(p["q"]))), {"n": [1, 3], "q": [0.5, 0.8]})
 
 
+def _report_wording():
+    # Stage AQ11: how much a company rewrote its annual report (wording_cols.py). The published effect is mostly a fall after changes,
+    # which needs a short sale; the rules below buy the companies that changed nothing.
+    c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
+
+    def add(name, league, why, entry, grid):
+        sf.family(name, league, why, {**grid, "hold": [20, 60], "stop": [5.0]},
+                  lambda p: sf.G(and_(lt(c("txt_since"), k(90)), entry(p)), None, p["stop"], p["hold"]), data=("features", "prices", "10-K text"))
+    add("lazy_prices", "value", "A company that repeats last year's report word for word has nothing new to hide (Cohen, Malloy and Nguyen 2020).",
+        lambda p: gt(sf.rank(c("txt_same")), k(p["q"])), {"q": [0.8, 0.95]})
+    add("unchanged_risks", "value", "The same for the risk factors alone, where the published effect was largest.",
+        lambda p: gt(sf.rank(c("txt_risk_same")), k(p["q"])), {"q": [0.8, 0.95]})
+    add("unchanged_and_rising", "momentum", "An unchanged report from a company whose stock is already near its high.",
+        lambda p: and_(gt(sf.rank(c("txt_same")), k(p["q"])), gt(sf.rank(c("pct_of_52w_high")), k(0.7))), {"q": [0.7, 0.9]})
+    add("short_report", "value", "Short annual reports are understood at once; long ones hide bad news (You and Zhang 2009; Loughran and McDonald 2014).",
+        lambda p: and_(lt(sf.rank(c("txt_words")), k(p["q"])), lt(c("txt_growth"), k(0.1))), {"q": [0.1, 0.25]})
+
+
 def _patterns():
     # Stage AQ9b: every chart and candlestick pattern, trader setup and classic indicator in pattern_rules.py is a family.
     import patterns
@@ -595,5 +613,5 @@ def link_library(conn):
 
 
 for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _dividends, _famous_investors,
-             _patterns):
+             _report_wording, _patterns):
     _add()

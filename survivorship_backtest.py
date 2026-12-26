@@ -251,7 +251,7 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, e
             rows["market_cap"] = np.nan
         rows = filing_ratios.attach(conn, rows, filed, cik=dead_ciks())
     for prefix, module in (("ind_", "industry_cols"), ("evt_", "event_cols"), ("div_", "dividend_cols"),
-                           ("guru_", "guru_cols")):
+                           ("guru_", "guru_cols"), ("txt_", "wording_cols")):
         mine = [c for c in extras or () if c.startswith(prefix)]
         if mine:
             import importlib
