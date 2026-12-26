@@ -103,7 +103,8 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 | `claude_research.py [--brief \| --add FILE \| --log TOPIC]` | The daily Claude research job's brief, and the checked way its new strategies come in |
 | `catalogue.py [--check \| --write]` | Every known kind of trading strategy, what covers it here and what is still to be built |
 | `combine.py --run \| --report` | New strategies made from the parts of old ones and random ideas |
-| `etf_rules.py --run \| --report` | 104 published rules on exchange-traded funds, 2 on new listings |
+| `etf_rules.py --run \| --report` | 104 published rules on exchange-traded funds, 2 on new listings, 3 on closed-end funds below the value of what they own |
+| `fund_navs.py --pull \| --daily` | what closed-end funds own per share, from Yahoo since 1999; pulled once, then nightly |
 | `market_breadth.py --build [--all]` | stocks rising, falling, at new highs and lows each day; nightly, read by five of those rules |
 | `industry_cols.py --build [--all]` | each industry's return, breadth of its large stocks and the gap between cheap and dear stocks; nightly |
 | `event_cols.py --load \| --daily --days N` | 13D filings and spin-off registrations from EDGAR, and split days; nightly |

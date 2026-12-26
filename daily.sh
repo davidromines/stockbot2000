@@ -189,6 +189,8 @@ run "[4a2/10] Market breadth" $PY market_breadth.py --build
 run "[4a3/10] Industry columns" $PY industry_cols.py --build
 run "[4a4/10] Filing events (13D, spin-offs)" $PY event_cols.py --daily --days 7
 run "[4a5/10] Futures positions" $PY cot.py --load
+# Stage AQ14: what closed-end funds own per share; the three discount rules read it.
+run "[4a5b/10] Closed-end fund values" $PY fund_navs.py --daily
 # Stage AQ12: each stock's odds of a 20% rise and of a 20% fall in 20 sessions. The first run of a year trains that year's model.
 run "[4a6/10] Big-run scores" bounded $PY run_model.py --score
 # Stage AQ11: the neural networks on past returns score the same days. The first run of a year trains that year's networks.

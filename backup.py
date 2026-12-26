@@ -141,6 +141,7 @@ GROUPS = {
         "market_cap_quotes", "freshness_log",
         "price_restatements",       # P1.4: every ticker whose history was replaced after a split or dividend
         "dividends",                # AQ11: cash dividends (the nightly top-up adds to the one-off pull)
+        "fund_navs",                # AQ14: closed-end funds' asset values with the close as traded that day
         "splits",                   # P1.4: split events seen by the top-up (market caps use them)
         "filing_prices",            # the traded close behind every market cap (prices are re-adjusted, so it cannot be rebuilt)
         "rotation_honest",          # P2.1: the nightly marked-to-market shadow verdicts beside the profit rotation

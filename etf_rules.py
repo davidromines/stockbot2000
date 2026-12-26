@@ -11,7 +11,8 @@ alone for 5 sessions, as in a live slot), and an exit after 252 sessions. Tests,
     2020-2022           the same
     2023 -> today       one look, stored in holdout_results; then paper (rotation_funds.evaluate)
 
-Two rules buy companies new to the market (`new_listings`); the same engine, but the list of names changes from day to day.
+Two rules buy companies new to the market (`new_listings`), three buy closed-end funds below the value of what they own (fund_navs.py);
+the same engine, but the list of names changes from day to day.
 
 Daily numbers from FRED count one session late (T-bills two), weekly ones six or seven days late: that is when they can be read.
 
@@ -31,6 +32,7 @@ import pandas as pd
 
 import cot
 import features
+import fund_navs
 import kalman_pair
 import trading_calendar as tc
 
@@ -49,20 +51,24 @@ BREADTH = {"rising": 0, "falling": 0, "highs": 0, "lows": 0, "above200": 0}     
 RULES = {}
 
 
-def rule(name, group, k, tickers, source, says, warm=252, years=LIVE_YEARS):
+def rule(name, group, k, tickers, source, says, warm=252, years=LIVE_YEARS, more=None):
     """`tickers`: the funds, or a function (conn, start, end) -> tickers for a rule whose list changes; each name then waits only for
-    its own `warm` sessions. `years`: the history `current` reads."""
+    its own `warm` sessions. `years`: the history `current` reads. `more` (conn, dates, tickers): what else the rule reads, as `p.more`."""
     def add(fn):
         RULES[name] = {"fn": fn, "group": group, "k": k, "tickers": tickers if callable(tickers) else list(tickers), "source": source,
-                       "says": says, "warm": warm, "years": years}
+                       "says": says, "warm": warm, "years": years, "more": more}
         return fn
     return add
 
 
 def load_for(conn, name: str, start: str, end: str):
     """The panel one rule reads."""
-    t = RULES[name]["tickers"]
-    return load(conn, t(conn, start, end) if callable(t) else t, start, end)
+    t, more = RULES[name]["tickers"], RULES[name]["more"]
+    t = t(conn, start, end) if callable(t) else t
+    p = load(conn, t, start, end)
+    if more and p.dates:
+        p.more = more(conn, p.dates, t)
+    return p
 
 
 # --- what a rule sees -----------------------------------------------------------------------------------------------------
@@ -1102,6 +1108,34 @@ def _(p, t):
     return ranked(between(high & (age >= 35) & (age <= 365), c < sma(c, 20)), -age)
 
 
+# --- closed-end funds below the value of what they own (fund_navs.py) -----------------------------------------------------
+def _fund_rule(name, source, says, **kw):
+    return rule(name, "fund_discount", 10, fund_navs.tickers, source, says, more=fund_navs.discounts, **kw)
+
+
+@_fund_rule("widest_fund_discounts", "Thompson 1978; Pontiff 1995", "the ten closed-end funds furthest below their assets, at least 10%, monthly",
+            warm=60, years=1)
+def _(p, t):
+    d = p.more[t]
+    return monthly(p, pick(-d.where(d <= -0.10), 10))
+
+
+@_fund_rule("unusual_fund_discount", "Patro, Piccotti & Wu 2017 (premiums return to their average)",
+            "closed-end funds whose discount is two standard deviations wider than over the last year, until it is back at that year's average; "
+            "the most unusual first", years=3)
+def _(p, t):
+    d = p.more[t]
+    z = (d - d.rolling(252, min_periods=200).mean()) / d.rolling(252, min_periods=200).std()
+    return ranked(between((z <= -2) & (d < 0), z >= 0), -z)
+
+
+@_fund_rule("fund_discount_in_uptrend", "our combination: Pontiff 1995 with Faber 2007",
+            "the ten widest discounts of at least 5% among closed-end funds above their 200-session average, monthly", years=2)
+def _(p, t):
+    d = p.more[t]
+    return monthly(p, pick(-d.where((d <= -0.05) & (p.c[t] > sma(p.c[t], 200))), 10))
+
+
 # --- one engine for tests, paper and slots --------------------------------------------------------------------------------
 def wants(p: Panel, name: str) -> pd.DataFrame:
     """Sessions x funds: above 0 = held, the highest first. Nothing before every fund has `warm` sessions of its own."""
@@ -1263,6 +1297,9 @@ def run(conn, cfg, names=None) -> list:
         if league.canonical(league.state(conn, so.key_for("etf_rotation", q), 1)) not in (league.DISCOVERED, None):
             continue
         p = load_for(conn, name, "2001-01-01", end)
+        if len(p.c.columns) < 2 and callable(RULES[name]["tickers"]):
+            log.warning(f"{name}: its data is not here yet")
+            continue
         w = wants(p, name)
         r = rf.evaluate(conn, cfg, q, p.c, p.o, end, backtest=lambda a, b: simulate(p, w, RULES[name]["k"], a, b))
         conn.execute("UPDATE paper_runs SET label=? WHERE run_id IN (SELECT run_id FROM factory_paper_link WHERE strategy_key=?)",

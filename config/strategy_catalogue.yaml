@@ -261,7 +261,7 @@ Pairs and arbitrage:
   Pairs trading (distance, cointegration, Kalman): etf:kalman_pair_cheap_side,kalman_six_pairs,distance_six_pairs
   Statistical arbitrage, long and short baskets: "cannot: sells short"
   ETF against its holdings, triangular and latency arbitrage: "cannot: needs milliseconds and short sales"
-  Closed-end fund discounts: "needs: past net asset values"
+  Closed-end fund discounts: etf:widest_fund_discounts,unusual_fund_discount,fund_discount_in_uptrend
   Holding-company and dual-class spreads: "cannot: sells short"
 
 Options:
