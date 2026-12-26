@@ -37,6 +37,9 @@ FUND_LABEL = "kalman_ewa_ewc"
 FUND_FAMILY = "kalman_pair"
 FUND_PAIR = ("EWA", "EWC")
 FUND_CAPITAL = 100.0
+# Every strategy carries a price stop and an exit limit (Addendum I, rule 7). Judged on the close, sold at the next open.
+# 2006 to 2026: 3 of 1,019 trades would have touched this stop and none the time limit, so the record stays comparable.
+FUND_RISK = {"stop_atr_multiple": 5.0, "max_hold_days": 60}
 
 DEFAULT_PARAMS = {"mode": "long_leg", "delta": 0.0001, "ve": 0.001,
                   "entry_z": 1.0}
@@ -283,8 +286,14 @@ def signal(conn, a, b, params=None):
     return None
 
 
+def _fund_strategy():
+    return {"pair": "%s/%s" % FUND_PAIR, "mode": "long_leg", "family": FUND_FAMILY,
+            "risk": FUND_RISK, "exit": "the spread is back at zero"}
+
+
 def open_fund(conn):
-    """Register the fund if it is not already registered. Idempotent.
+    """Register the fund if it is not already registered. Idempotent. A fund registered before it had a stop is given
+    the stop's description; its record is untouched.
 
     INSERT OR IGNORE rather than a check-then-insert: the name is UNIQUE, so
     a concurrent or repeated call cannot create a second fund, and re-running
@@ -299,10 +308,12 @@ def open_fund(conn):
         "(run_id, name, strategy, capital_usd, cash_usd, started_on, created_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (run_id, FUND_LABEL,
-         json.dumps({"pair": "%s/%s" % FUND_PAIR, "mode": "long_leg",
-                     "family": FUND_FAMILY}),
+         json.dumps(_fund_strategy()),
          FUND_CAPITAL, FUND_CAPITAL, today,
          datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S") + "Z"))
+    old = conn.execute("SELECT strategy FROM paper_runs WHERE run_id=?", (run_id,)).fetchone()
+    if old and json.loads(old[0] or "{}").get("risk") != FUND_RISK:
+        conn.execute("UPDATE paper_runs SET strategy=? WHERE run_id=?", (json.dumps(_fund_strategy()), run_id))
     conn.commit()
 
 
@@ -331,6 +342,16 @@ def _fresh_targets(pos, dates, started_on):
     return targets, starts
 
 
+def _atr(conn, ticker, day, n=14):
+    """Average true range of the n sessions up to `day`; None when a bar is missing (then nothing is bought)."""
+    rows = conn.execute("SELECT high, low, close FROM prices WHERE ticker=? AND date<=? ORDER BY date DESC LIMIT ?",
+                        (ticker, day, n + 1)).fetchall()
+    if len(rows) < n + 1 or any(v is None for r in rows for v in r):
+        return None
+    tr = [max(h - lo, abs(h - prev[2]), abs(lo - prev[2])) for (h, lo, _), prev in zip(map(tuple, rows), map(tuple, rows[1:]))]
+    return sum(tr) / n or None
+
+
 def _dollar_volume(conn, ticker, day):
     """20-day dollar volume for the cost tier; 0 (the widest tier) when unknown."""
     try:
@@ -354,6 +375,8 @@ def step_fund(conn, cfg):
     started_on: a run in progress when the fund opened is not inherited, and a
     missed entry is not made late. Exits are always honoured. One position of
     position_size_usd at a time. A missing open changes nothing and is retried.
+    A holding also leaves when the previous close was at or below its stop, or at
+    its time limit (FUND_RISK); the same run of the signal is not entered twice.
 
     entry_date and exit_date are the DECISION dates (the session before the fill)
     and fill_date / exit_fill_date the sessions filled, as in paper_trading.py:
@@ -383,11 +406,22 @@ def step_fund(conn, cfg):
     want = {1: b, -1: a}.get(int(targets[-2]))
 
     held = [tuple(r) for r in conn.execute(
-        "SELECT ticker, entry_date, entry_price, shares, COALESCE(fill_date, entry_date) "
+        "SELECT ticker, entry_date, entry_price, shares, COALESCE(fill_date, entry_date), stop_price, days_held "
         "FROM paper_positions WHERE run_id=?", (run_id,))]
-    leaving = [h for h in held if h[0] != want]
-    staying = [h for h in held if h[0] == want]
-    entering = want if (want and starts[-2] and not staying) else None
+    why = {}
+    for h in held:
+        if h[0] != want:
+            why[h[0]] = "e crossed zero" if want is None else "signal changed"
+        elif h[5] and float(close.at[decided, h[0]]) <= h[5]:
+            why[h[0]] = "stop_loss"
+        elif (h[6] or 0) >= FUND_RISK["max_hold_days"]:
+            why[h[0]] = "horizon_timeout"
+    leaving = [h for h in held if h[0] in why]
+    staying = [h for h in held if h[0] not in why]
+    entering = want if (want and starts[-2] and want not in [h[0] for h in held]) else None
+    atr = _atr(conn, entering, decided) if entering else None
+    if entering and not atr:
+        entering = None
 
     fills = {}
     for tk in [h[0] for h in leaving] + ([entering] if entering else []):
@@ -400,7 +434,7 @@ def step_fund(conn, cfg):
     size = float((cfg.get("risk") or {}).get("position_size_usd") or FUND_CAPITAL / 5.0)
     notes = []
     try:
-        for tk, entry_date, entry_px, shares, filled in leaving:
+        for tk, entry_date, entry_px, shares, filled, _, _ in leaving:
             px = fills[tk]
             gross = shares * (px - entry_px)
             cost = float(cost_model.round_trip(shares * entry_px, _dollar_volume(conn, tk, today),
@@ -412,7 +446,7 @@ def step_fund(conn, cfg):
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'next_open',?,?)",
                 (run_id, tk, entry_date, decided, entry_px, px, shares, gross, cost, gross - cost,
                  (px / entry_px - 1.0) * 100.0,
-                 "e crossed zero" if want is None else "signal changed", filled, today))
+                 why[tk], filled, today))
             conn.execute("DELETE FROM paper_positions WHERE run_id=? AND ticker=?", (run_id, tk))
             cash += shares * px - cost
             notes.append("EXIT %s %+.2f net" % (tk, gross - cost))
@@ -423,7 +457,8 @@ def step_fund(conn, cfg):
                     "INSERT INTO paper_positions (run_id, ticker, entry_date, entry_price, "
                     "shares, stop_price, days_held, fill_basis, fill_date) "
                     "VALUES (?,?,?,?,?,?,0,'next_open',?)",
-                    (run_id, entering, decided, px, size / px, None, today))
+                    (run_id, entering, decided, px, size / px,
+                     px - FUND_RISK["stop_atr_multiple"] * atr, today))
                 cash -= size
                 notes.append("ENTER %s @ %.2f" % (entering, px))
             else:

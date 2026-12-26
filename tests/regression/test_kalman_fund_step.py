@@ -242,8 +242,9 @@ def test_run_a():
     check("A: the entry note names the fill", r225 is not None and "ENTER EWC @ %.2f" % px in r225, r225)
     shares = SIZE / px
     check("A: sized at position_size_usd", len(pos) == 1 and near(pos[0][3] * px, SIZE))
-    check("A: no stop price, days_held 0 on entry day",
-          len(pos) == 1 and pos[0][4] is None and pos[0][5] == 0, pos)
+    atr = kp._atr(conn, "EWC", DATES[224])
+    check("A: the stop is 5 ATR below the fill, days_held 0 on entry day",
+          len(pos) == 1 and near(pos[0][4], px - 5.0 * atr, 1e-6) and pos[0][5] == 0, pos)
     check("A: entry cash is capital less the size", near(fund_row(conn)["cash_usd"], 100.0 - SIZE))
     e = equity_of(conn)[-1]
     check("A: 225 equity = cash + shares x close",
@@ -532,6 +533,34 @@ def test_signal_changed():
 
 
 # --------------------------------------------------------------------------- #
+def test_stop_and_time_limit():
+    """The +1 run that starts at 224 is still on at 226: a close at or below the stop, or the time limit, sells at the
+    next open; the same run is not bought again."""
+    held = [i for i in range(225, 600) if POS[224] == 1 and all(POS[224:i + 1] == 1)][-1]
+    for why, col, val in (("stop_loss", "stop_price", 1e9), ("horizon_timeout", "days_held", 60)):
+        conn = start_fund(223)
+        step_to(conn, 224)
+        step_to(conn, 225)
+        if held < 226:
+            check("N: the premise, a run of three sessions", False, held)
+            return
+        conn.execute("UPDATE paper_positions SET %s=? WHERE run_id=?" % col, (val, rid(conn)))
+        conn.commit()
+        step_to(conn, 226)
+        t = trades_of(conn)
+        check("N: %s sells at the next open" % why, len(t) == 1 and t[0]["exit_reason"] == why and
+              near(t[0]["exit_price"], opx("EWC", 226)), [tuple(x) for x in t])
+        check("N: ... and the run is not bought again", positions_of(conn) == [], positions_of(conn))
+    conn = start_fund(223)
+    conn.execute("UPDATE paper_runs SET strategy='{\"family\": \"kalman_pair\"}' WHERE run_id=?", (rid(conn),))
+    kp.open_fund(conn)
+    g = json.loads(fund_row(conn)["strategy"])
+    check("N: a fund registered without a stop gets it", g["risk"] == kp.FUND_RISK and g["family"] == "kalman_pair", g)
+    conn.execute("UPDATE prices SET high=NULL WHERE ticker='EWC' AND date=?", (DATES[220],))
+    check("N: no range, no purchase", kp._atr(conn, "EWC", DATES[223]) is None)
+
+
+# --------------------------------------------------------------------------- #
 def test_main_stepper_skips_fund():
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
@@ -596,6 +625,7 @@ def main():
     test_no_data_and_closed()
     test_no_cash_to_enter()
     test_signal_changed()
+    test_stop_and_time_limit()
     test_main_stepper_skips_fund()
 
     if FAILED:

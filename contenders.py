@@ -67,6 +67,23 @@ def exits_of(g: dict | None) -> tuple:
     return bool(kinds & (set(stop_plans.PRICE_STOPS) - {"option_expiry"})), bool(kinds & {"time", "take_profit", "strategy"})
 
 
+def rules_of(conn, cfg, key: str, version: int) -> tuple:
+    """(the strategy's rules, whether a slot can trade them). The score model's fund stores no rules: its stop and its limit
+    are the ones paper_trading gives it. The slots have no buying path for that fund or for the Kalman pair."""
+    try:
+        g = slots.genome_for(conn, key, version)
+    except Exception:                                        # noqa: BLE001 — unreadable rules cannot trade
+        g = None
+    if key.startswith("paper:") and not g:
+        r = conn.execute("SELECT strategy FROM paper_runs WHERE run_id=?", (key.split(":", 1)[1],)).fetchone()
+        if r and r[0] == "model":
+            k = cfg["risk"]
+            stop = {"stop_atr_multiple": k["stop_loss_atr_multiple"]} if k["stop_loss_type"] == "atr" else \
+                {"stop_pct": k["stop_loss_fixed_pct"]}
+            return {"risk": stop | {"max_hold_days": cfg["labeling"]["horizon_days"]}}, False
+    return g, (g or {}).get("family") != "kalman_pair"
+
+
 # --- the evidence, one loader per period; every per-trade figure is a FRACTION of the trade -----------------------------
 
 def _factory(conn, cfg) -> dict:
@@ -178,7 +195,7 @@ def _pairs(conn, s: dict, since: str) -> list:
     return out
 
 
-def judge(ev: dict, s: dict, stop: bool, limit: bool, battery=None, second=None) -> dict:
+def judge(ev: dict, s: dict, stop: bool, limit: bool, battery=None, second=None, tradable: bool = True) -> dict:
     """The verdict on one strategy's evidence. ev: period -> (per trade, trades or entry days), plus zero, hold and
     `scaled`, the periods already stated per 20 sessions."""
     hold = max(float(ev.get("hold") or PER), float(s["hold_floor"]))
@@ -198,7 +215,8 @@ def judge(ev: dict, s: dict, stop: bool, limit: bool, battery=None, second=None)
     why = ("no price stop" if not stop else "no exit limit" if not limit else
            "lost money on " + ", ".join(lost) if lost else
            "nothing measured yet" if not got else
-           f"{trades} trades measured (needs {s['min_trades']})" if trades < s["min_trades"] else "contender")
+           f"{trades} trades measured (needs {s['min_trades']})" if trades < s["min_trades"] else
+           "contender" if tradable else "the slots cannot trade this kind")
     zero = ev.get("zero")
     checks = (sum(1 for p in got if got[p][0] > 0) + (1 if zero and zero[0] > 0 else 0)
               + sum(0 if v is None else 1 if v else -1 for v in (battery, second)))
@@ -235,15 +253,12 @@ def build(conn, cfg) -> list:
             ev["paper"] = (p["mean"] / 100, p["dates"])      # the paper record is in per cent
         if lv:
             ev["live"] = (st.mean(x for x, _ in lv), len(lv))
-        try:
-            g = slots.genome_for(conn, r["key"], r["version"])
-        except Exception:                                    # noqa: BLE001 — unreadable rules cannot trade
-            g = None
+        g, tradable = rules_of(conn, cfg, r["key"], r["version"])
         if g and "hold" not in ev:
             ev["hold"] = min(float((g.get("risk") or {}).get("max_hold_days") or PER), 60.0)
         k, alias = (r["key"], r["version"]), (r["source"], link.get(r["key"].split(":", 1)[-1], (None, 1))[1])
         r["battery"], r["second"] = bat.get(k, bat.get(alias)), sec.get(k, sec.get(alias))
-        r |= judge(ev, s, *exits_of(g), r["battery"], r["second"])
+        r |= judge(ev, s, *exits_of(g), r["battery"], r["second"], tradable)
     rows.sort(key=lambda r: (not r["contender"], -r["checks"], -r["score"], r["key"]))
     for i, r in enumerate(rows, 1):
         r["rank"] = i if r["contender"] else None

@@ -87,6 +87,7 @@ for k in G:
     c.execute("INSERT INTO factory_paper_link VALUES (?,?,?,?)", (f"fx_{k}", 1, k, "2026-10-01"))
     c.execute("INSERT INTO survivorship_backtests VALUES (?,?,?,?,?,?,?)", (f"fx_{k}", 1, "as_is", 0.02, 100, 20, "2026-01-01"))
 c.execute("INSERT INTO paper_runs VALUES ('rr','replica',NULL,'replica','open','{}')")
+c.execute("INSERT INTO paper_runs VALUES ('mm','the score model',NULL,'model','open','model')")
 c.execute("INSERT INTO strategy_metrics (strategy_key, version, phase, net_usd, trades) VALUES ('fx_bb',1,'validation',20,100)")
 c.execute("INSERT INTO strategy_metrics (strategy_key, version, phase, net_usd, trades) VALUES ('fx_cc',1,'validation',-20,100)")
 c.execute("INSERT INTO stress_battery VALUES ('2026-12-24','paper:aa',1,'verdict',0,'{}',NULL,NULL)")
@@ -97,10 +98,15 @@ c.execute("INSERT INTO stress_battery VALUES ('2026-12-24','pair:gold',1,'verdic
 c.executemany("INSERT INTO slot_trades (mode, slot_id, symbol, action, price, strategy_key, reason, at) VALUES (?,?,?,?,?,?,?,?)", [
     ("LIVE", 2, "AAA", "OPEN", 10, "paper:bb", "", "2026-12-01"), ("LIVE", 2, "BBB", "OPEN", 10, "paper:bb", "", "2026-12-01"),
     ("LIVE", 2, "AAA", "CLOSE", 11, "paper:bb", "", "2026-12-05"), ("LIVE", 2, "BBB", "CLOSE", 9.5, "paper:bb", "", "2026-12-05")])
-CFG = {"risk": {"position_size_usd": 20}, "slots": {"count": 3}, "profit_rotation": {"since": "2026-09-28"}}
+CFG = {"risk": {"position_size_usd": 20, "stop_loss_type": "atr", "stop_loss_atr_multiple": 2.0, "stop_loss_fixed_pct": 8.0}, "slots": {"count": 3}, "labeling": {"horizon_days": 5}, "profit_rotation": {"since": "2026-09-28"}}
 pr.honest = lambda conn, cfg: {"aa": {"mean": 1.5, "dates": 5}}
 rows = {r["key"]: r for r in ct.build(c, CFG)}
-check("replicas are never listed; the pair fund is", set(rows) == {"paper:aa", "paper:bb", "paper:cc", "paper:dd", "pair:gold"}, set(rows))
+check("replicas are never listed; the pair fund is", set(rows) == {"paper:aa", "paper:bb", "paper:cc", "paper:dd", "paper:mm", "pair:gold"}, set(rows))
+check("the score model: its stop and limit are paper_trading's, and no slot can trade it",
+      ct.exits_of(ct.rules_of(c, CFG, "paper:mm", 1)[0]) == (True, True) and ct.rules_of(c, CFG, "paper:mm", 1)[1] is False
+      and ct.rules_of(c, CFG, "paper:aa", 1)[1] is True and rows["paper:mm"]["why"] == "nothing measured yet", rows["paper:mm"]["why"])
+check("good numbers do not list a kind no slot can trade", ct.judge(
+    {"history": (0.02, 500), "hold": 20}, ct.settings(CFG), True, True, tradable=False)["why"] == "the slots cannot trade this kind")
 check("dollars on $20 trades become a fraction", abs(rows["paper:bb"]["ev"]["validation"][0] - 0.01) < 1e-12)
 check("the paper mean, in per cent, becomes a fraction", rows["paper:aa"]["ev"]["paper"] == (0.015, 5))
 check("live trades of one slot are kept apart by symbol",
