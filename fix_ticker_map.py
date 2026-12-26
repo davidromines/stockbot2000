@@ -208,6 +208,7 @@ def again(conn, ciks=()) -> int:
     old = [r[0] for r in conn.execute(f"SELECT DISTINCT f.ticker {q}")]
     ph = ",".join("?" * len(ciks))
     names = sorted({r[0] for r in conn.execute(f"SELECT DISTINCT ticker FROM sec_filings WHERE ticker IS NOT NULL AND cik IN ({ph})", ciks)} | set(old))
+    value_metrics.load_traded(conn)                                                 # the closes as traded under the new ticker, or no market value
     value_metrics.build(conn, ciks=ciks)
     conn.execute("DELETE FROM fundamentals WHERE EXISTS (SELECT 1 FROM sec_filings s WHERE s.adsh=fundamentals.adsh AND s.ticker IS NOT fundamentals.ticker)")
     for table in ("daily_fundamentals", "daily_sue"):
