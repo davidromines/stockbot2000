@@ -197,6 +197,59 @@ def test_no_broker_import():
     check("factory_pipeline does not import execution", "import execution" not in src)
 
 
+def test_batch_and_fragile():
+    """The batch loads each window once, and a FRAGILE strategy that made money still gets its paper fund."""
+    import discovery
+    import research_queue as rq
+    import robustness
+    import simulator
+    conn = connect()
+    so.init(conn)
+    leagues.init(conn)
+    paper_trading.init(conn)
+    rq.init(conn)
+    cfg = {**CFG, "factory": {"backtest_window": ["2016-01-01", "2019-12-31"], "validation_window": ["2020-01-01", "2022-12-31"],
+                              "min_backtest_trades": 30, "max_backtests_per_run": 12}}
+    g = lambda c: {"entry": {"op": "gt", "args": [{"col": "rsi_14"}, {"const": float(c)}]},
+                   "exit": {"op": "gt", "args": [{"col": "rsi_14"}, {"const": 99.0}]},
+                   "risk": {"stop_atr_multiple": 2.0, "max_hold_days": 10}}
+    for i, key in enumerate(("fx_good", "fx_fragile", "fx_loser", "fx_fades")):
+        so.register(conn, {"strategy_key": key, "name": key, "family": key, "league": "momentum", "genome": g(10 + i),
+                           "source": "factory_template", "data_requirements": ["features"]}, author="test")
+    items = [{"id": i, "strategy_key": k, "version": 1, "family": k}
+             for i, k in enumerate(("fx_good", "fx_fragile", "fx_loser", "fx_fades"))]
+    loads, keep = [], (fp.panel, simulator.simulate, robustness.analyse, discovery.take, discovery.recycle, rq.set_status)
+
+    def panel(conn, cfg, window, fundamentals, cols=None):
+        loads.append(window[0][:4])
+        return window[0][:4]
+
+    def simulate(genome, p, cm, size, max_entries=None):
+        c = genome["entry"]["args"][1]["const"]
+        net = -5.0 if (c == 12 and p == "2016") or (c == 13 and p == "2020") else 5.0
+        return {"n_trades": 50, "net_pnl_usd": net, "gross_pnl_usd": net, "costs_usd": 0.0, "win_rate": 0.5, "avg_hold_days": 5}
+
+    done = {}
+    fp.panel, simulator.simulate = panel, simulate
+    robustness.analyse = lambda *a, **k: ({"verdict": "FRAGILE", "failures": ["costs"], "tests": {}} if "11.0" in repr(a) + repr(k)
+                                          else {"verdict": "ROBUST", "failures": [], "tests": {}})
+    discovery.take, discovery.recycle = lambda *a, **k: items, lambda *a, **k: []
+    rq.set_status = lambda conn, i, st, note=None: done.__setitem__(i, note)
+    try:
+        fp.run(conn, cfg, 4)
+    finally:
+        fp.panel, simulator.simulate, robustness.analyse, discovery.take, discovery.recycle, rq.set_status = keep
+    st = {k: league.canonical(league.state(conn, k, 1)) for k in ("fx_good", "fx_fragile", "fx_loser", "fx_fades")}
+    check("a strategy that made money on both windows is on paper", st["fx_good"] == league.PAPER, str(st))
+    check("FRAGILE is recorded, not a rejection (Addendum I)", st["fx_fragile"] == league.PAPER, str(st))
+    check("a loser on either window is rejected", st["fx_loser"] == st["fx_fades"] == league.REJECTED, str(st))
+    first_2020 = loads.index("2020") if "2020" in loads else -1
+    check("the whole batch finishes the first window before the second is loaded",
+          first_2020 > 0 and "2016" not in loads[first_2020:], str(loads))
+    check("every item in the batch is closed", {0, 1, 2, 3} <= set(done), str(done))
+    conn.close()
+
+
 def main():
     conn = connect()
     so.init(conn)
@@ -208,6 +261,7 @@ def main():
     test_demotion(conn)
     test_live_candidates(conn)
     test_no_broker_import()
+    test_batch_and_fragile()
     g_alpha = {"entry": {"op": "gt", "args": [{"op": "rank", "args": [{"col": "alpha_252"}]}, {"const": 0.8}]}}
     check("rules reading an attached column load the attached panel",
           fp._needs_fund({"data_requirements": ["features"]}, g_alpha)

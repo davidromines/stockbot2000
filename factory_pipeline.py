@@ -5,7 +5,8 @@ The factory pipeline. Phase 13 steps H11-H13; Addendum B §B3, B17, B22.
       -> SPECIFIED     the genome evaluates and carries a stop plan (§15, B13)
       -> BACKTESTED    enough trades on the backtest window
       -> VALIDATED     positive net on the backtest AND validation windows
-      -> PROMISING     robustness.py does not call it FRAGILE
+      -> PROMISING     robustness.py measured it. A FRAGILE verdict is recorded and lowers its place; since
+                       2026-12-26 it no longer rejects a strategy that made money (Addendum I)
       -> PAPER         enrolled as a paper fund, stepped daily like every other
       -> QUALIFIED     its league says ELIGIBLE / ESTABLISHED on forward evidence
       -> LIVE_CANDIDATE  within the family concentration limit; the slot engine
@@ -16,8 +17,9 @@ and the null are informational, never gates (B20). Every step writes a §37
 decision; every failure writes a failure record for discovery (B17). The
 sealed holdout is never touched: windows come from `factory` in config.
 
-Memory: one panel per (window, needs-fundamentals) per run, shared by every
-strategy in the batch. Run it through run_bounded.sh.
+Memory and time: one panel at a time. The whole batch runs on the backtest window,
+then whatever made money runs on the validation window, so a batch loads two panels
+however many strategies are in it. Run it through run_bounded.sh.
 
     python factory_pipeline.py --run          one pass: test a budget, evaluate forward
     python factory_pipeline.py --evaluate     forward evaluation only
@@ -139,6 +141,13 @@ def _reject(conn, key, ver, stage, reason, window=None, regimes=None, evidence=N
 
 def process(conn, cfg, key: str, ver: int) -> str:
     """Take one DISCOVERED strategy as far as the evidence allows. Returns its end state."""
+    end = backtest(conn, cfg, key, ver)
+    return end if isinstance(end, str) else validate(conn, cfg, key, ver, end)
+
+
+def backtest(conn, cfg, key: str, ver: int, fundamentals: bool | None = None):
+    """The first window. The end state when it stops there, else what validate() needs. `fundamentals`: the batch's
+    answer, so every strategy in it shares one panel."""
     fcfg = cfg.get("factory") or {}
     m = so.meta(conn, key, ver)
     fam = sf.F.get(m.get("family"), {})
@@ -155,8 +164,8 @@ def process(conn, cfg, key: str, ver: int) -> str:
     size = float(cfg["risk"]["position_size_usd"])
     cm = costs_mod.CostModel(cfg)
     cap = int(fcfg.get("max_entries_per_backtest", 5000))
-    bw, vw = tuple(fcfg["backtest_window"]), tuple(fcfg["validation_window"])
-    need = _needs_fund(m, g)
+    bw = tuple(fcfg["backtest_window"])
+    need = _needs_fund(m, g) if fundamentals is None else fundamentals
 
     p = panel(conn, cfg, bw, need)
     if p is None:
@@ -193,7 +202,15 @@ def process(conn, cfg, key: str, ver: int) -> str:
     so.record_metrics(conn, key, ver, "robustness", window=json.dumps(bw),
                       detail={"verdict": rob["verdict"], "failures": rob["failures"],
                               "regimes": rob["tests"].get("regimes")})
+    return {"m": m, "g": g, "bt": bt, "rob": rob, "need": need}
 
+
+def validate(conn, cfg, key: str, ver: int, first: dict) -> str:
+    """The second window, then a paper fund for a strategy that made money on both."""
+    m, g, bt, rob, need = (first[k] for k in ("m", "g", "bt", "rob", "need"))
+    fcfg = cfg.get("factory") or {}
+    size, cm = float(cfg["risk"]["position_size_usd"]), costs_mod.CostModel(cfg)
+    cap, vw = int(fcfg.get("max_entries_per_backtest", 5000)), tuple(fcfg["validation_window"])
     pv = panel(conn, cfg, vw, need)
     rv = simulator.simulate(g, pv, cm, size, max_entries=cap) if pv is not None else {}
     va = _metrics(rv)
@@ -207,11 +224,10 @@ def process(conn, cfg, key: str, ver: int) -> str:
     so.decide(conn, key, ver, "PROMOTE", f"validated out of sample: net ${va['net_usd']:+.2f}",
               to_state=league.VALIDATED, classification="PROFITABLE", evidence=va)
 
-    if rob["verdict"] != "ROBUST":
-        _reject(conn, key, ver, "robustness", f"FRAGILE: {', '.join(rob['failures'])}",
-                window=bw, regimes=rob["tests"].get("regimes"), evidence=rob)
-        return league.REJECTED
-    so.decide(conn, key, ver, "PROMOTE", "robust under the §28 perturbations",
+    # Owner 2026-12-26 (Addendum I): a strategy that made money goes on the list. FRAGILE is recorded, not a rejection.
+    so.decide(conn, key, ver, "PROMOTE",
+              "robust under the §28 perturbations" if rob["verdict"] == "ROBUST"
+              else f"made money on both windows; FRAGILE on {', '.join(rob['failures'])} (recorded)",
               to_state=league.PROMISING, classification="PROMISING", evidence={"failures": rob["failures"]})
     enroll(conn, cfg, key, ver, m, g)
     return league.PAPER
@@ -303,19 +319,34 @@ def run(conn, cfg, budget: int | None = None) -> dict:
     summary = {"plan": discovery.plan(conn, cfg), "processed": {}, "recycled": []}
     global _COLS
     batch = discovery.take(conn, cfg, budget)
-    gs = [so.genome(conn, it["strategy_key"], it["version"]) for it in batch if it.get("strategy_key")]
+    batch = [it for it in batch if it.get("strategy_key")]
+    gs = [so.genome(conn, it["strategy_key"], it["version"]) for it in batch]
     _COLS = storage.columns_read([g for g in gs if g]) if gs else None
-    for item in batch:
+    need = any(_needs_fund(so.meta(conn, it["strategy_key"], it["version"]) or {}, g) for it, g in zip(batch, gs) if g)
+
+    def step(item, fn, *a):
         key, ver = item["strategy_key"], item["version"]
         try:
-            end = process(conn, cfg, key, ver)
+            return fn(conn, cfg, key, ver, *a)
         except Exception as e:                                   # noqa: BLE001
             log.exception(f"{key} v{ver} failed in the pipeline")
             so.decide(conn, key, ver, "RESEARCH_MORE", f"pipeline error: {type(e).__name__}: {e}")
-            end = "ERROR"
+            return "ERROR"
+
+    def finish(item, end: str):
         rq.set_status(conn, item["id"], "done", end)
-        summary["processed"][f"{key} v{ver}"] = end
-        log.info(f"{key} v{ver} -> {end}")
+        summary["processed"][f"{item['strategy_key']} v{item['version']}"] = end
+        log.info(f"{item['strategy_key']} v{item['version']} -> {end}")
+
+    second = []
+    for item in batch:
+        got = step(item, backtest, need)
+        if isinstance(got, str):
+            finish(item, got)
+        else:
+            second.append((item, got))
+    for item, got in second:
+        finish(item, step(item, validate, got))
     _PANELS.clear()
     summary["recycled"] = discovery.recycle(conn, cfg)
     summary["forward"] = evaluate_forward(conn, cfg)
