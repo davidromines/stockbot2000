@@ -22,7 +22,36 @@ Addendum I holds the owner's words, answers and the list of rules removed.
 - **The 15 rules from papers, tested once:** 8 made money on every period (least net new shares and debt, most debt for its equity, trading dollars far
   below usual, cheapest on free cash flow, biggest rise in return on assets, best 3 and best 6 months skipping the last, unusually bad day). Six lost money
   on a period; "volume growth far below usual" was not tested: the history
-  panel has no column of shares traded (`storage.load_training_frame`). Two translated rules read it; the column is to be added, then both run. `reports/jkp_rules_2026-12-26.md`.
+  panel had no column of shares traded (added the same day, below). `reports/jkp_rules_2026-12-26.md`.
+- **The re-measurement, finished 12-26** (`remeasure.py --report`): with market values as they were known at the time, the mean per trade of the 296
+  strategies fell from +2.07% to +1.43% (2020-2022) and from +1.09% to +0.09% (2023 on). 198 of them still made money from 2023 on (255 before).
+  Of the rejected ones brought back, 67 are on paper and 56 were rejected again. Battery 9 PASS, 3 FAIL; second market 9 of 9 HOLD.
+- **Share volume, tested on every period** (`volume_cols.py`, 44 variants of six families; return per trade, companies that died included):
+
+  | family | made money on every period | also with dead companies taken to zero | per trade, 2023 on |
+  |---|---|---|---|
+  | `even_turnover` | 8 of 8 | 8 | +0.84% to +1.82% |
+  | `early_momentum` | 8 of 8 | 8 | +0.68% to +1.36% |
+  | `low_turnover` | 8 of 8 | 8 | +0.38% to +1.10% |
+  | `busy_winners` | 8 of 8 | 0 | +0.75% to +2.35% |
+  | `busiest_day` | 0 of 8 | 0 | -0.89% to -0.31% |
+  | `dried_up_volume` | 0 of 4 | 0 | -0.26%, -0.10% |
+
+  Two older rules read a bare `volume` that no panel had, so they could never trade. Their paper funds (`c91213e154a7`, `480a595ce595`) are closed with
+  0 trades, and their library entries now point at `low_turnover` and `busy_winners`.
+- **Dividends, tested on every period** (`dividend_cols.py`, 42 variants of six families): 19 made money on every period. `dividend_growers` 7 of 8
+  (+0.08% to +1.90% per trade from 2023 on), `dividend_raise` 4 of 8 (+1.57% to +2.79%, only when held 60 sessions), `before_ex_day` 4 of 8, `after_ex_day`
+  3 of 6, `first_dividend` 1 of 4, `dividend_capture` 0 of 8. **No dead company has dividends on file, so these read too high.**
+- **New fund rules:** 27 more kinds in `etf_rules.py` (106 rules now). On paper: buying a crash, copper against gold, oil, the dollar, the Federal Reserve's balance
+  sheet, four breadth rules, pyramiding, risk parity, Shannon's demon, a vote of trend rules, the most held fund, learning among rules. Rejected: four
+  commodity seasons, the breadth thrust, managed futures, minimum variance, two hedging rules, three pair rules.
+- **New listings:** 25 sessions after listing (+1.24% per trade to 2019, +0.04% in 2020-2022) and the first new high (+0.79%, then -2.02%): both rejected.
+  Only companies still listed today are in that test, so it reads too high.
+- **Exit limits:** every strategy on paper now has a stop and an exit limit; the last two without one were given theirs.
+- **Claude's part:** `claude_research.py` and the app task `daily-strategy-research` (11:00 UTC, only while the app is open); `ai_calls.py` stores the
+  "buy or wait" calls on paper, 13 cases after the 12-24 close, first look at 100 closed trades.
+- **Built, data or models still loading when this was written:** big runs (`run_model.py`), neural networks on past returns (`deep_model.py`), what 37 famous
+  investors held (`guru_cols.py`), how much each annual report changed (`wording_cols.py`).
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
 
