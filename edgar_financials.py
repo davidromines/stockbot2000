@@ -17,6 +17,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 import sec_fundamentals
+import sec_gate
 import storage
 
 DAILY_INDEX = "https://www.sec.gov/Archives/edgar/daily-index/{y}/QTR{q}/form.{d}.idx"
@@ -24,29 +25,17 @@ SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 COMPANYFACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 
 NY = ZoneInfo("America/New_York")
-# EDGAR's documented ceiling is 10 req/s; 8 leaves headroom for retries.
-MIN_INTERVAL = 1.0 / 8.0
-
-_last_request = [0.0]
 
 
-def _throttle():
-    now = time.monotonic()
-    wait = MIN_INTERVAL - (now - _last_request[0])
-    if wait > 0:
-        time.sleep(wait)
-    _last_request[0] = time.monotonic()
-
-
-def _http(url, as_json):
-    """GET with throttle, 3 retries and 404 -> None.
+def _http(url, as_json, strict=False):
+    """GET in turn, 3 retries and 404 -> None. A page that could not be had is None too, or raises OSError when `strict`.
 
     A 404 is a normal answer here (weekends and holidays have no daily index),
     so it must not be retried or raised.
     """
     last = None
     for attempt in range(3):
-        _throttle()
+        sec_gate.turn()
         req = urllib.request.Request(url, headers={"User-Agent": sec_fundamentals.UA,
                                                    "Accept-Encoding": "gzip"})
         try:
@@ -61,6 +50,8 @@ def _http(url, as_json):
         except urllib.error.HTTPError as exc:
             if exc.code == 404:
                 return None
+            if exc.code == 429:
+                sec_gate.refused()
             last = exc
         except Exception as exc:  # noqa: BLE001 - network layer, retry anything
             last = exc
@@ -68,11 +59,13 @@ def _http(url, as_json):
             time.sleep(2 ** attempt)
     if last is not None:
         print(f"  ! {url}: {last}", file=sys.stderr)
+        if strict:
+            raise OSError(f"{url}: {last}")
     return None
 
 
-def get_text(url):
-    return _http(url, as_json=False)
+def get_text(url, strict=False):
+    return _http(url, as_json=False, strict=strict)
 
 
 def get_json(url):

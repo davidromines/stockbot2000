@@ -32,6 +32,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `sec_fundamentals.py` | Pulls SEC company facts into `sec_filings` / `sec_facts`. |
 | `value_metrics.py` | Derives ~40 value/quality metrics per filing, including point-in-time `market_cap` = shares reported x the close as traded that day (`filing_prices`; `--traded` fills it from `as_traded.py`), unknown when the day's trading does not fit it. |
 | `fundamental_features.py` | Lags filings into `daily_fundamentals` so screens never see a filing before it existed. |
+| `sec_gate.py` | One pace (0.15 s between requests) for every program that reads from the SEC, across processes, and an 11-minute rest for all after a 429. A new reader uses `sec_gate.ask(session.get, url)`. |
 | `edgar_registry.py` | Point-in-time registry of every SEC annual filer, 1993-now. The only source reaching before 2008. |
 | `edgar_events.py` | 8-K item codes as an event taxonomy. |
 | `delistings.py` | The delisting registry. Reads its API key from `~/.alphavantage_key`, never the repo. |

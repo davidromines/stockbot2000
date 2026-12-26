@@ -25,16 +25,15 @@ import random
 import re
 import sqlite3
 import sys
-import time
 from pathlib import Path
 
 import item5
+import sec_gate
 
 log = logging.getLogger("item5_anchors")
 SUBS = Path("data/edgar/submissions")
 WIN = Path("data/edgar/item5")
 FORMS = ("10-K", "10-K405", "10-KSB", "10-KT")
-RATE = 0.15
 
 
 def init(conn) -> None:
@@ -76,8 +75,7 @@ def _session():
 def submissions(cik: int, s=None) -> dict:
     p = SUBS / f"CIK{int(cik):010d}.json"
     if not p.exists() and s is not None:
-        r = s.get(f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json", timeout=45)
-        time.sleep(RATE)
+        r = sec_gate.ask(s.get, f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json", timeout=45)
         if r.status_code != 200:
             return {}
         SUBS.mkdir(parents=True, exist_ok=True)
@@ -111,11 +109,10 @@ def window(cik: int, accession: str, doc: str, s) -> str | None:
         return p.read_text()
     url = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-', '')}/{doc}"
     try:
-        r = s.get(url, timeout=90)
+        r = sec_gate.ask(s.get, url, timeout=90)
     except Exception as e:                                   # noqa: BLE001 — retried on the next run
         log.warning(f"{cik} {accession}: {type(e).__name__}")
         return None
-    time.sleep(RATE)
     if r.status_code == 403:
         raise SystemExit("403 from the SEC — User-Agent rejected or rate exceeded; stopping")
     if r.status_code != 200:

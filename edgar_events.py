@@ -42,6 +42,7 @@ import time
 import numpy as np
 import requests
 
+import sec_gate
 import storage
 from universe import load_config
 
@@ -117,7 +118,7 @@ def fetch(conn, limit=None, rate=0.15, since="2015-01-01") -> None:
     for cik, ticker in rows:
         n += 1
         try:
-            r = s.get(f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json", timeout=45)
+            r = sec_gate.ask(s.get, f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json", timeout=45)
             if r.status_code != 200:
                 continue
             rec = r.json().get("filings", {}).get("recent", {})

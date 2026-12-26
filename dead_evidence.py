@@ -63,6 +63,8 @@ from pathlib import Path
 
 import pandas as pd
 
+import sec_gate
+
 log = logging.getLogger("dead_evidence")
 
 INDEX_DIR = Path("data/edgar")
@@ -171,7 +173,7 @@ def fetch(ciks: list, rate: float = 0.12) -> int:
             continue
         for attempt in range(4):
             try:
-                r = s.get(f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json", timeout=45)
+                r = sec_gate.ask(s.get, f"https://data.sec.gov/submissions/CIK{int(cik):010d}.json", timeout=45)
                 break
             except requests.RequestException:
                 time.sleep(rate * 4 ** attempt)

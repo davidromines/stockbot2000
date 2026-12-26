@@ -12,7 +12,6 @@ import io
 import logging
 import sqlite3
 import sys
-import time
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +19,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import requests
+
+import sec_gate
 
 log = logging.getLogger("insider")
 
@@ -82,11 +83,7 @@ def fetch(quarter, session=None, force=False):
     # The SEC moved newer quarters to a second path (2026q2 is under
     # datastandardsinnovation); try both before calling a quarter unpublished.
     for url in (URL.format(quarter=quarter), URL2.format(quarter=quarter)):
-        try:
-            r = s.get(url, headers={"User-Agent": UA}, timeout=120)
-        finally:
-            # SEC asks for <10 req/s; a fixed pause is simpler than a token bucket.
-            time.sleep(0.2)
+        r = sec_gate.ask(s.get, url, headers={"User-Agent": UA}, timeout=120)
         if r.status_code != 404:
             break
     if r.status_code == 404:

@@ -12,14 +12,14 @@ import runtime  # noqa: F401  (thread limits must be set before numpy/pandas)
 import datetime as _dt
 import re
 import sqlite3
-import time
 import xml.etree.ElementTree as ET
 
 import requests
 
+import sec_gate
+
 INDEX_URL = "https://www.sec.gov/Archives/edgar/daily-index/{year}/QTR{q}/form.{ymd}.idx"
 FILING_URL = "https://www.sec.gov/Archives/{path}"
-REQUEST_SLEEP = 0.12  # SEC allows 10 req/s; stay under it.
 
 # Fixed-width index columns: form, company, cik, date, file name. The company
 # name may contain spaces, so split from the right.
@@ -183,8 +183,7 @@ def parse_form4(xml_text, accession, filed_iso):
 
 
 def _default_get(url):
-    resp = requests.get(url, headers={"User-Agent": _ua()}, timeout=30)
-    time.sleep(REQUEST_SLEEP)
+    resp = sec_gate.ask(requests.get, url, headers={"User-Agent": _ua()}, timeout=30)
     return resp.status_code, resp.text
 
 

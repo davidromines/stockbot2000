@@ -111,6 +111,9 @@ Addendum I holds the owner's words, answers and the list of rules removed.
   Alone the networks earn little; with the big-run model all four hold up, best when held 60 sessions with a 10 ATR stop.
 - **The dead-company test ran out of memory each time the research loop started it:** one panel carried the 223 columns of all 595 waiting strategies.
   It now loads them in groups of at most 40 columns (`factory.max_columns_per_panel`).
+- **One pace for the SEC:** the 10-K reader and a trial of the foreign reports together asked for more than ten pages a second, and the SEC refused
+  this address (about 1,300 requests, all asked again later; no data lost). Every reader now takes its turn through `sec_gate.py`, one file for all
+  processes, and a refusal rests them all for 11 minutes.
 - **Built, data still loading when this was written:** how much each annual report changed (`wording_cols.py`).
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).

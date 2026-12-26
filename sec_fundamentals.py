@@ -46,6 +46,7 @@ from pathlib import Path
 
 import requests
 
+import sec_gate
 import storage
 from universe import load_config
 
@@ -183,7 +184,7 @@ def fetch(start_year: int = 2009, rate: float = 0.8, new: list | None = None) ->
         r = None
         for attempt in range(4):
             try:
-                r = s.get(url, timeout=180)
+                r = sec_gate.ask(s.get, url, timeout=180)
                 break
             except requests.RequestException as e:
                 wait = rate * (4 ** attempt)
@@ -207,7 +208,7 @@ def fetch(start_year: int = 2009, rate: float = 0.8, new: list | None = None) ->
 
 def listed_tickers() -> dict:
     """{cik: every ticker of the company}, in the SEC's order."""
-    r = requests.get("https://www.sec.gov/files/company_tickers.json",
+    r = sec_gate.ask(requests.get, "https://www.sec.gov/files/company_tickers.json",
                      headers={"User-Agent": UA}, timeout=60)
     r.raise_for_status()
     out = {}

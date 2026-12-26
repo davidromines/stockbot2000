@@ -21,11 +21,12 @@ import html
 import logging
 import re
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+import sec_gate
 
 log = logging.getLogger("guru_cols")
 PREFIX = "guru_"
@@ -152,8 +153,7 @@ def listed(text: str) -> list:
 def _get(path: str) -> str:
     import edgar_registry
     import requests
-    r = requests.get("https://www.sec.gov/Archives/" + path, headers={"User-Agent": edgar_registry.UA}, timeout=60)
-    time.sleep(0.2)
+    r = sec_gate.ask(requests.get, "https://www.sec.gov/Archives/" + path, headers={"User-Agent": edgar_registry.UA}, timeout=60)
     r.raise_for_status()
     return r.text
 

@@ -37,6 +37,7 @@ from pathlib import Path
 
 import requests
 
+import sec_gate
 import storage
 from universe import load_config
 
@@ -117,7 +118,7 @@ def fetch(start_year: int = 1993, end_year: int | None = None, rate: float = 0.3
             r = None
             for attempt in range(4):
                 try:
-                    r = session.get(url, timeout=90)
+                    r = sec_gate.ask(session.get, url, timeout=90)
                     break
                 except requests.RequestException as e:
                     wait = rate * (4 ** attempt)

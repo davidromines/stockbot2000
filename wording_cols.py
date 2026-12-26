@@ -23,7 +23,6 @@ import logging
 import re
 import sys
 import threading
-import time
 from collections import Counter
 from math import sqrt
 from pathlib import Path
@@ -32,11 +31,12 @@ import numpy as np
 import pandas as pd
 
 import guru_cols
+import sec_gate
 
 log = logging.getLogger("wording_cols")
 PREFIX = "txt_"
 COLS = ["txt_same", "txt_overlap", "txt_risk_same", "txt_words", "txt_growth", "txt_since"]
-KEEP, FROM, REST = 400, "2003-01-01", 0.15       # days a report stands; the first filings read; seconds between requests
+KEEP, FROM = 400, "2003-01-01"                   # days a report stands; the first filings read
 THREADS = 6                                         # reports read at the same time while loading
 YEAR = (250, 500)                                # days between two reports that are a year apart
 
@@ -93,7 +93,7 @@ def compare(new: tuple, old: tuple | None) -> tuple:
     return n, cosine(new[0], old[0]), both, float(np.log(n / sum(old[0].values()))), risk, None if far else cosine(new[1], old[1])
 
 
-_OWN, _TURN, _NEXT = threading.local(), threading.Lock(), [0.0]
+_OWN = threading.local()
 
 
 def fetch(path: str) -> str:
@@ -103,11 +103,8 @@ def fetch(path: str) -> str:
     if not hasattr(_OWN, "session"):
         _OWN.session = requests.Session()
         _OWN.session.headers.update({"User-Agent": edgar_registry.UA, "Accept-Encoding": "gzip, deflate"})
-    with _TURN:                                                     # one request every REST seconds, however many threads ask
-        time.sleep(max(0.0, _NEXT[0] - time.monotonic()))
-        _NEXT[0] = time.monotonic() + REST
     got = b""
-    with _OWN.session.get("https://www.sec.gov/Archives/" + path, stream=True, timeout=60) as r:
+    with sec_gate.ask(_OWN.session.get, "https://www.sec.gov/Archives/" + path, stream=True, timeout=60) as r:
         r.raise_for_status()
         for part in r.iter_content(1 << 17):
             at = max(0, len(got) - 20)

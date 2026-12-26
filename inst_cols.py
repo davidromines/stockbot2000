@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 import guru_cols
+import sec_gate
 
 log = logging.getLogger("inst_cols")
 PREFIX = "inst_"
@@ -146,7 +147,7 @@ def _get(url: str, to=None):
     import requests
 
     import edgar_registry
-    r = requests.get(url, headers={"User-Agent": edgar_registry.UA}, timeout=300, stream=to is not None)
+    r = sec_gate.ask(requests.get, url, headers={"User-Agent": edgar_registry.UA}, timeout=300, stream=to is not None)
     r.raise_for_status()
     if to is None:
         return r.text
