@@ -173,7 +173,7 @@ Value:
   Growth at a price: fx:growth_valuation
   Intrinsic value, discounted cash flow: paper:value_fund
   Buffett's alpha: run:buffett
-  Dogs of the Dow: "needs: the Dow's members on each past date"
+  Dogs of the Dow, small dogs, Foolish Four, the Dow's losers of the year: etf:dogs_of_the_dow,small_dogs_of_the_dow,foolish_four,dow_losers_of_the_year
   Country value (cheap markets by CAPE): "needs: past CAPE by country"
   Value spread timing: fx:value_spread_timing
 
@@ -230,7 +230,7 @@ Events:
   Splits: fx:split_drift
   Dividend capture and ex-dividend drift: fx:before_ex_day,dividend_capture,after_ex_day
   Dividend raises, first dividends: fx:dividend_raise,first_dividend,dividend_growers
-  Index additions and deletions: "needs: past announcement dates of index changes"
+  Index additions and deletions: etf:sp500_deletions_year,sp500_deletions_quarter,nasdaq100_deletions_year,sent_down_an_index,sp500_additions_before,small_index_additions_before
   Merger arbitrage (a pending sale with a calm price; no deal terms on file): fx:pending_takeover
   IPO first weeks (end of the quiet period, first new high): etf:quiet_period_end,new_issue_breakout
   IPO lock-up expiry: "cannot: the published effect is a fall, which needs a short sale; buying after it made money in no hold on all three periods"

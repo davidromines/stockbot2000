@@ -193,6 +193,8 @@ run "[4a4b/10] What companies told the SEC" $PY filing_events.py --daily --days 
 run "[4a5/10] Futures positions" $PY cot.py --load
 # Stage AQ14: what closed-end funds own per share; the three discount rules read it.
 run "[4a5b/10] Closed-end fund values" $PY fund_navs.py --daily
+# Stage AQ16: who joins and who leaves the S&P 500, 400 and 600 and the Nasdaq-100 (Wikipedia); six rules of etf_rules.py read it.
+run "[4a5c/10] Index members" $PY index_members.py --daily
 # Stage AQ12: each stock's odds of a 20% rise and of a 20% fall in 20 sessions. The first run of a year trains that year's model.
 run "[4a6/10] Big-run scores" bounded $PY run_model.py --score
 # Stage AQ11: the neural networks on past returns score the same days. The first run of a year trains that year's networks.

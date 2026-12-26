@@ -1,0 +1,22 @@
+# The Dow's members since 2004, by today's tickers (index_members.py). Source: Wikipedia, "Historical components of the Dow Jones
+# Industrial Average". When a company changed its ticker the present one stands here: MDLZ was Kraft Foods, RTX was United
+# Technologies, T was SBC, DD (2017-2019) was DowDuPont. Not in our prices, so never chosen: the old Alcoa (AA), the old General
+# Motors (GM.old), the old DuPont (DD.old), Walgreens (WBA). Add each change here; the nightly step says when one is missing.
+dow:
+  start: 2004-04-08
+  members: [MMM, AA.old, MO, AXP, AIG, BA, CAT, C, KO, DD.old, XOM, GE, GM.old, HPQ, HD, HON, INTC, IBM, JNJ, JPM, MCD, MRK, MSFT, PFE, PG,
+            T, RTX, VZ, WMT, DIS]
+  changes:
+    - {date: 2008-02-19, in: [CVX, BAC], out: [MO, HON]}
+    - {date: 2008-09-22, in: [MDLZ], out: [AIG]}
+    - {date: 2009-06-08, in: [TRV, CSCO], out: [GM.old, C]}
+    - {date: 2012-09-24, in: [UNH], out: [MDLZ]}
+    - {date: 2013-09-23, in: [GS, NKE, V], out: [AA.old, BAC, HPQ]}
+    - {date: 2015-03-19, in: [AAPL], out: [T]}
+    - {date: 2017-09-01, in: [DD], out: [DD.old]}
+    - {date: 2018-06-26, in: [WBA], out: [GE]}
+    - {date: 2019-04-02, in: [DOW], out: [DD]}
+    - {date: 2020-08-31, in: [AMGN, HON, CRM], out: [XOM, PFE, RTX]}
+    - {date: 2024-02-26, in: [AMZN], out: [WBA]}
+    - {date: 2024-11-08, in: [NVDA, SHW], out: [INTC, DOW]}
+    - {date: 2026-06-29, in: [GOOGL], out: [VZ]}

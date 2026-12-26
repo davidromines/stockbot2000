@@ -11,8 +11,9 @@ alone for 5 sessions, as in a live slot), and an exit after 252 sessions. Tests,
     2020-2022           the same
     2023 -> today       one look, stored in holdout_results; then paper (rotation_funds.evaluate)
 
-Two rules buy companies new to the market (`new_listings`), three buy closed-end funds below the value of what they own (fund_navs.py);
-the same engine, but the list of names changes from day to day.
+Two rules buy companies new to the market (`new_listings`), three buy closed-end funds below the value of what they own (fund_navs.py),
+ten trade around changes of the stock indexes or pick from the Dow once a year (index_members.py); the same engine, but the list of names
+changes from day to day.
 
 Daily numbers from FRED count one session late (T-bills two), weekly ones six or seven days late: that is when they can be read.
 
@@ -33,6 +34,7 @@ import pandas as pd
 import cot
 import features
 import fund_navs
+import index_members
 import kalman_pair
 import trading_calendar as tc
 
@@ -1134,6 +1136,110 @@ def _(p, t):
 def _(p, t):
     d = p.more[t]
     return monthly(p, pick(-d.where((d <= -0.05) & (p.c[t] > sma(p.c[t], 200))), 10))
+
+
+# --- companies that join or leave an index, and the Dow once a year (index_members.py) ------------------------------------
+def _index_rule(name, k, names, source, says, **kw):
+    return rule(name, "index", k, names, source, says, more=index_members.changed, **kw)
+
+
+def _change(p, t, lists, held, side="out", to=None, floor=5.0):
+    """Sessions x names: above 0 in the sessions `held` gives after a change of this `side`, the newest first. A stock under `floor`
+    dollars, as traded just before, is left out."""
+    q = p.more
+    q = q[(q["side"] == side) & q["index_name"].isin(lists) & (q["price"] >= floor)]
+    q = q[q["to"].isin(to)] if to else q
+    nxt = np.array([d.isoformat() for d in p.next])                   # the session a decision is traded in
+    w = np.zeros((len(p.dates), len(t)))
+    col = {x: j for j, x in enumerate(t)}
+    for r in q.itertuples():
+        i = int(np.searchsorted(nxt, r.effective))
+        if r.held in col and r.effective > p.dates[0]:
+            on = held(r, nxt, i)
+            w[on, col[r.held]] = np.maximum(w[on, col[r.held]], pd.Timestamp(r.effective).toordinal())
+    return pd.DataFrame(w, index=p.c.index, columns=t).where(p.c[t].notna(), 0.0)
+
+
+def _after(n):
+    """Bought at the open of the day the change takes effect, when the funds have sold, and held n sessions."""
+    return lambda r, nxt, i: slice(i, i + n)
+
+
+def _before(r, nxt, i):
+    """Bought at the open after the announcement, sold at the open of the day the change takes effect, when the funds have bought."""
+    return (nxt > r.announced) & (nxt < r.effective) if isinstance(r.announced, str) else slice(0, 0)
+
+
+@_index_rule("sp500_deletions_year", 10, index_members.movers("sp500"), "Research Affiliates 2024 (Nixed); Vijh & Wang 2022",
+             "companies that left the S&P 500 for their size, from the day they leave, for a year; the newest first", warm=60, years=2)
+def _(p, t):
+    return _change(p, t, ["sp500"], _after(252), to=["down", "out"])
+
+
+@_index_rule("sp500_deletions_quarter", 10, index_members.movers("sp500"), "Chen, Noronha & Singal 2004 (the fall after a deletion is made good)",
+             "the same, for 60 sessions", warm=60, years=2)
+def _(p, t):
+    return _change(p, t, ["sp500"], _after(60), to=["down", "out"])
+
+
+@_index_rule("nasdaq100_deletions_year", 10, index_members.movers("ndx"), "Research Affiliates 2024 (Nixed), here on the Nasdaq-100",
+             "companies that left the Nasdaq-100 without being bought, from the day they leave, for a year; the newest first", warm=60, years=2)
+def _(p, t):
+    return _change(p, t, ["ndx"], _after(252), to=["out"])
+
+
+@_index_rule("sent_down_an_index", 10, index_members.movers("sp500", "sp400"), "Vijh & Wang 2022",
+             "companies moved from the S&P 500 to the 400 or from the 400 to the 600, from that day, for 60 sessions: funds of the smaller index "
+             "now own more of them than those of the larger one did", warm=60, years=2)
+def _(p, t):
+    return _change(p, t, ["sp500", "sp400"], _after(60), to=["down"])
+
+
+@_index_rule("sp500_additions_before", 5, index_members.movers("sp500", side="in"), "Beneish & Whaley 1996 (the S&P game)",
+             "companies that will join the S&P 500, from the open after the announcement to the open of the day they join", warm=60, years=2)
+def _(p, t):
+    return _change(p, t, ["sp500"], _before, side="in")
+
+
+@_index_rule("small_index_additions_before", 10, index_members.movers("sp400", "sp600", side="in"), "Shleifer 1986; Shankar & Miller 2006, on the S&P 400 and 600",
+             "the same for the S&P 400 and 600", warm=60, years=2)
+def _(p, t):
+    return _change(p, t, ["sp400", "sp600"], _before, side="in")
+
+
+def _dow_rule(name, k, source, says):
+    return rule(name, "dow", k, index_members.dow_tickers, source, says, more=index_members.dow_facts, warm=200, years=3)
+
+
+def _yearly(p, w):
+    """Chosen at the last close of a year, held for the next one."""
+    return carry(p, w.reindex(columns=p.more["in"].columns).fillna(0.0))
+
+
+def _dogs(p):
+    return pick(p.more["yield"].where(p.more["in"]), 10)
+
+
+@_dow_rule("dogs_of_the_dow", 10, "O'Higgins 1991, Beating the Dow", "the ten Dow members with the highest dividend yield at the end of the year, for a year")
+def _(p, t):
+    return _yearly(p, _dogs(p))
+
+
+@_dow_rule("small_dogs_of_the_dow", 5, "O'Higgins 1991, Beating the Dow", "of those ten the five with the lowest price")
+def _(p, t):
+    return _yearly(p, pick(-p.more["price"].where(_dogs(p) > 0), 5))
+
+
+@_dow_rule("foolish_four", 4, "Gardner & Gardner 1996; McQueen & Thorley 1999", "of those five all but the one with the lowest price")
+def _(p, t):
+    five = pick(-p.more["price"].where(_dogs(p) > 0), 5)
+    return _yearly(p, five.where(five < 5, 0.0))
+
+
+@_dow_rule("dow_losers_of_the_year", 10, "De Bondt & Thaler 1985, here on the Dow", "the ten Dow members that fell most, or rose least, over the year, for the next one")
+def _(p, t):
+    who = p.more["in"]
+    return _yearly(p, pick(-(p.c / p.c.shift(252) - 1).loc[who.index, who.columns].where(who), 10))
 
 
 # --- one engine for tests, paper and slots --------------------------------------------------------------------------------
