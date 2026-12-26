@@ -110,6 +110,9 @@ run "[3a4/10] Filing ticker repair" $PY fix_ticker_map.py --run
 run "[3a5/10] First tradeable session" $PY pit_facts.py --annotate
 run "[3a6/10] Value metrics (recent filings)" bounded $PY value_metrics.py --build \
     --since "$(date -u -d '120 days ago' +%Y%m%d)"
+# Year-over-year growth, trailing-year figures and yields per filing (filing_ratios.py), for the strategies that read fil_ columns.
+run "[3a7/10] Filing ratios (recent filings)" bounded $PY filing_ratios.py --build \
+    --since "$(date -u -d '120 days ago' +%F)"
 run "[3b/10] Fundamental projection" $PY fundamental_features.py --build \
     --start "$(date -u -d '90 days ago' +%F)"
 # Earnings surprise (sue_features.py): new 10-Q/10-K EPS -> daily_sue, point-in-time.

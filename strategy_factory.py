@@ -130,16 +130,6 @@ family("relative_strength", "momentum",
        {"q": [0.85, 0.95], "hold": [20, 40], "stop": [2.5, 3.5]},
        lambda p: G(gt(rank(col("pct_of_52w_high")), k(p["q"])), lt(col("price_above_sma50"), k(0.5)),
                    p["stop"], p["hold"]))
-for nm, lg, why in (("low_volatility", "fundamental",
-                     "Low-volatility anomaly: leverage constraints make safe stocks underpriced."),
-                    ("high_volatility", "tactical",
-                     "Lottery demand: high-volatility names are overpriced — tested as a control.")):
-    family(nm, lg, why, {"q": [0.2]},
-           lambda p: G(lt(rank(col("atr_14")), k(p["q"]))), data=("features", "realized_volatility"),
-           available=False,
-           missing="needs a scale-free realized volatility; atr_14 is in dollars and ranks price, "
-                   "not risk. risk_metrics holds monthly idiosyncratic vol but is not on the panel.")
-
 # Classical — fundamentals (point-in-time, daily_fundamentals)
 FUNDS = ("features", "daily_fundamentals")
 family("value_book", "fundamental",
@@ -198,18 +188,9 @@ family("debt_reduction", "fundamental",
        {"n": [63, 126], "hold": [40, 60], "stop": [3.0, 5.0]},
        lambda p: G(and_(lt(delta(col("debt_to_equity"), p["n"]), k(-0.05)), gt(col("altman_z"), k(1.8))),
                    None, p["stop"], p["hold"]), data=FUNDS)
-for nm, why, need in (
-        ("fcf_yield", "Cash-flow yield: free cash flow is harder to manage than earnings.", "free cash flow"),
-        ("roic", "Return on invested capital: durable ROIC signals a moat (Greenblatt).", "invested capital"),
-        ("dividend", "Dividend yield and dividend initiation signal durable cash generation.", "dividends"),
-        ("revenue_growth", "Revenue acceleration: changing business expectations lead price.", "revenue"),
-        ("eps_growth", "Earnings acceleration: accelerating EPS growth is under-anticipated.", "EPS series"),
-        ("earnings_revision", "Analyst revisions drift (Chan, Jegadeesh & Lakonishok).", "estimates")):
-    family(nm, "fundamental", why, {"q": [0.8]},
-           lambda p: G(gt(rank(col("earnings_yield")), k(p["q"]))),
-           data=FUNDS + (need,), available=False,
-           missing=f"{need} is not projected into daily_fundamentals (statements.py holds it per "
-                   f"filing); the family is specified and waits for the daily projection")
+family("earnings_revision", "fundamental", "Analyst revisions drift (Chan, Jegadeesh & Lakonishok).", {"q": [0.8]},
+       lambda p: G(gt(rank(col("earnings_yield")), k(p["q"]))), data=FUNDS + ("estimates",), available=False,
+       missing="no free history of analyst estimates; the family is specified and waits for one")
 
 # Combinations — predefined templates only (§4B)
 family("value_momentum", "fundamental",
@@ -252,14 +233,6 @@ family("growth_valuation", "fundamental",
        lambda p: G(and_(gt(rank(col("asset_growth")), k(p["q"])), gt(rank(col("earnings_yield")), k(p["q"])),
                         gt(col("altman_z"), k(1.8))), None, p["stop"], p["hold"]),
        data=FUNDS, combo=True)
-for nm, why, need in (("quality_low_volatility", "Profitable, stable firms: two defensive premia.", "realized_volatility"),
-                      ("fcf_quality", "Free cash flow among quality firms.", "free cash flow"),
-                      ("roic_valuation", "High ROIC bought cheaply (Magic Formula shape).", "invested capital")):
-    family(nm, "fundamental", why, {"q": [0.8]},
-           lambda p: G(gt(rank(col("roa")), k(p["q"]))), data=FUNDS + (need,), available=False,
-           missing=f"{need} is not on the daily panel", combo=True)
-
-
 # The families added since (published signals, the Knowledge Library, short-term, composite, analogs)
 # live in their own module and register into F on import.
 # Run as a script this module is __main__: alias it, or the import below would load a

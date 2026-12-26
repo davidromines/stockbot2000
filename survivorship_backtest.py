@@ -155,11 +155,17 @@ def window_of(cfg) -> tuple:
 
 # --- the synthetic panel ------------------------------------------------------------
 
+def dead_ciks(path: str = "data/universe/dead_evidence.parquet") -> dict:
+    """{synthetic ticker: SEC company number} for the dead companies that have one."""
+    ev = pd.read_parquet(path, columns=["company_id", "cik"]).dropna()
+    return dict(zip(PREFIX + ev["company_id"].astype(str), ev["cik"].astype(int)))
+
+
 def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, extras=()) -> tuple:
     """
     (panel rows, exit prices) for the synthetic companies in `window` under `mode`,
     shaped like storage.load_training_frame(include_liquidity, include_open). `extras`: the
-    columns the rules read; the patterns among them are worked out from the companies' own bars.
+    columns the rules read; their patterns come from the companies' own bars, their filing ratios from their own filings.
     """
     import features
     import universe_loader as ul
@@ -230,6 +236,12 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, e
     if pats:
         import patterns
         rows = patterns.attach_bars(rows, f[["ticker", "date", "open", "high", "low", "close", "volume"]], pats)
+    filed = [c for c in extras or () if c.startswith("fil_")]
+    if filed:
+        import filing_ratios
+        if "market_cap" not in rows.columns:
+            rows["market_cap"] = np.nan
+        rows = filing_ratios.attach(conn, rows, filed, cik=dead_ciks())
     for c in FEATURE_COLS + ["close", "open"]:
         rows[c] = rows[c].astype("float32")
     return rows, exits

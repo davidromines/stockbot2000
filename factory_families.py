@@ -370,6 +370,70 @@ def _five_part():
         {"n": [4, 5], "hold": [10, 20]}, _g)
 
 
+def _filings():
+    # Stage AQ9c: the strategies that need a year-over-year growth rate, a trailing year or a yield (filing_ratios.py), and the
+    # volatility families that waited for a volatility in percent (patterns.vol60).
+    c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
+    rank = lambda name: sf.rank(c(name))                                                    # noqa: E731
+    FIL = ("features", "daily_fundamentals", "filing_ratios")
+    VOL = ("features", "prices")
+    long_hold = {"hold": [40, 60], "stop": [3.0, 5.0]}
+
+    def add(name, why, entry, grid, exit_=None, league="fundamental", data=FIL):
+        sf.family(name, league, why, grid, lambda p: sf.G(entry(p), exit_(p) if exit_ else None, p["stop"], p["hold"]), data=data)
+
+    def top(name, why, column, q=(0.8, 0.9), also=None, league="fundamental"):
+        """Buy the highest-ranked names on one column, sell when a name falls to the middle."""
+        add(name, why, lambda p: and_(gt(rank(column), k(p["q"])), also) if also else gt(rank(column), k(p["q"])),
+            {"q": list(q), **long_hold}, lambda p: lt(rank(column), k(0.5)), league)
+
+    add("low_volatility", "Low-volatility anomaly: investors who cannot borrow overpay for risky stocks, so calm ones are cheap (Ang et al. 2006).",
+        lambda p: lt(rank("pat_vol60"), k(p["q"])), {"q": [0.2, 0.1], **long_hold}, lambda p: gt(rank("pat_vol60"), k(0.5)), data=VOL)
+    add("high_volatility", "The other side of the low-volatility anomaly: the wildest stocks, held briefly.",
+        lambda p: gt(rank("pat_vol60"), k(p["q"])), {"q": [0.9], "hold": [5, 10, 20], "stop": [2.0, 3.0]}, league="tactical", data=VOL)
+    add("quality_low_volatility", "Profitable and calm: two defensive premia together.",
+        lambda p: and_(lt(rank("pat_vol60"), k(1 - p["q"])), gt(rank("roa"), k(p["q"]))), {"q": [0.7, 0.8], **long_hold},
+        lambda p: gt(rank("pat_vol60"), k(0.5)), data=("features", "prices", "daily_fundamentals"))
+    top("roic", "Return on invested capital: a business that keeps earning a lot on its capital has something others cannot copy.", "fil_roic")
+    add("roic_valuation", "Magic Formula: good businesses (return on capital) at low prices (operating income to enterprise value) (Greenblatt 2005).",
+        lambda p: and_(gt(rank("fil_roic"), k(p["q"])), gt(rank("fil_ebit_ev"), k(p["q"]))), {"q": [0.6, 0.7], **long_hold})
+    top("acquirers_multiple", "Acquirer's multiple: the lowest price for a dollar of operating income, debt included (Carlisle 2014).", "fil_ebit_ev")
+    top("sales_to_price", "Price to sales: sales are harder to flatter than earnings (Fisher 1984; O'Shaughnessy 1996).", "fil_sales_yield",
+        also=gt(c("fil_margin"), k(0)))
+    top("dividend", "High dividend yield from a company that has not cut the dividend.", "fil_div_yield", also=gt(c("fil_div_growth"), k(-0.01)))
+    top("dividend_growth", "Dividend growth: a board raises the dividend when it expects to keep paying it.", "fil_div_growth",
+        also=gt(c("fil_div_yield"), k(0.005)))
+    top("shareholder_yield", "Shareholder yield: dividends and buybacks together (Boudoukh et al. 2007; Faber 2013).", "fil_payout_yield")
+    add("net_net", "Graham's net-net: the shares cost less than current assets minus every liability (Graham 1934; Oppenheimer 1986).",
+        lambda p: gt(c("fil_ncav_yield"), k(p["ncav"])), {"ncav": [1.0, 1.5], **long_hold}, lambda p: lt(c("fil_ncav_yield"), k(0.75)))
+    add("graham_defensive", "Graham's defensive investor: strong balance sheet, growing earnings, a dividend, a modest price (Graham 1949).",
+        lambda p: and_(gt(c("fil_current"), k(p["current"])), gt(c("fil_eps_growth"), k(0)), gt(c("fil_div_yield"), k(0)),
+                       gt(c("earnings_yield"), k(1 / 15)), gt(c("book_to_market"), k(1 / 1.5))), {"current": [1.5, 2.0], **long_hold})
+    top("revenue_growth", "Accelerating sales: growth that is faster than in the last report.", "fil_rev_growth", also=gt(c("fil_rev_accel"), k(0)),
+        league="momentum")
+    add("eps_growth", "Accelerating earnings per share: investors expect growth to fade sooner than it does.",
+        lambda p: and_(gt(c("fil_eps_growth"), k(p["g"])), gt(c("fil_eps_accel"), k(0)), gt(c("price_above_sma200"), k(0.5))),
+        {"g": [0.25, 0.5], **long_hold}, lambda p: lt(c("fil_eps_growth"), k(0)), "momentum")
+    top("margin_expansion", "Rising operating margin: pricing power shows up in margins before it shows up in estimates.", "fil_margin_change",
+        also=gt(c("fil_rev_growth"), k(0)))
+    add("peg", "Growth at a reasonable price: price/earnings below the earnings growth rate (Lynch 1989).",
+        lambda p: and_(lt(c("fil_peg"), k(p["peg"])), gt(c("fil_eps_growth"), k(0.1)), lt(c("fil_eps_growth"), k(1.0)), gt(c("fil_rev_growth"), k(0.05))),
+        {"peg": [0.5, 1.0], **long_hold}, lambda p: gt(c("fil_peg"), k(2.0)))
+    add("rule_of_40", "Rule of 40: sales growth plus free cash flow margin above 40%, in a rising stock.",
+        lambda p: and_(gt(c("fil_rule40"), k(p["r"])), gt(c("fil_rev_growth"), k(0.1)), gt(c("price_above_sma200"), k(0.5))),
+        {"r": [0.4, 0.6], **long_hold}, lambda p: lt(c("fil_rule40"), k(0.2)))
+    add("canslim", "CANSLIM: fast earnings and sales growth in a market leader near its high, on rising volume (O'Neil 1988).",
+        lambda p: and_(gt(c("fil_eps_growth"), k(p["g"])), gt(c("fil_rev_growth"), k(0.2)), gt(rank("pat_ret252"), k(0.8)),
+                       gt(c("pct_of_52w_high"), k(0.9)), gt(c("vol_ratio"), k(1.4))),
+        {"g": [0.25, 0.5], "hold": [20, 60], "stop": [2.5, 4.0]}, lambda p: lt(c("price_above_sma50"), k(0.5)), "momentum")
+    add("growth_momentum", "Fast sales growth and a strong past year: the business and the price agree.",
+        lambda p: and_(gt(rank("fil_rev_growth"), k(p["q"])), gt(rank("pat_ret252"), k(p["q"]))),
+        {"q": [0.7, 0.8], "hold": [20, 40], "stop": [3.0, 5.0]}, lambda p: lt(c("price_above_sma50"), k(0.5)), "momentum")
+    add("filing_growth_drift", "Drift after the report: a fresh filing whose growth in sales and earnings both sped up.",
+        lambda p: and_(lt(c("fil_age"), k(6)), gt(c("fil_rev_accel"), k(p["a"])), gt(c("fil_eps_accel"), k(0)), gt(c("fil_eps_growth"), k(0))),
+        {"a": [0.0, 0.05], "hold": [20, 40], "stop": [3.0, 5.0]}, league="tactical")
+
+
 def _patterns():
     # Stage AQ9b: every chart and candlestick pattern, trader setup and classic indicator in pattern_rules.py is a family.
     import patterns
@@ -395,5 +459,5 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _patterns):
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _patterns):
     _add()

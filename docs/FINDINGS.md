@@ -5,6 +5,24 @@ changing fills, exits, the null, fundamentals or the universe.
 
 ---
 
+## The growth columns compare a filing with the one before it, not with a year earlier — 2026-12-26. Not changed; correct ones added
+
+`value_metrics.build` keeps each company's previous filing and measures change against that one, although its comments say "prior year".
+A 10-K's full year is set against a 10-Q's quarter and the next 10-Q against the 10-K:
+
+| Apple | 10-K for 2025 | the next 10-Q |
+|---|---:|---:|
+| `fundamentals.revenue_growth` | +343% | -65% |
+| `filing_ratios.rev_growth` (the same period a year earlier) | +6% | +16% |
+
+- **Affected:** `revenue_growth` and `earnings_growth` are unusable as growth rates. No rule can name them, but the quality score of `buffett.py` (the conviction funds) averages them in. `asset_growth`, `book_growth`
+  and `net_share_issuance` compare balance sheets, so they are changes over one quarter, not one year. The parts of `piotroski_f` that
+  measure change (margin, turnover, leverage) mix the two problems.
+- **No result is invalid:** history, paper and real money all read the same column, so a strategy that made money with it made money with
+  what it really reads. Its name and its paper describe something slightly different.
+- **Not changed:** those columns. Changing them would alter live holders overnight without a test.
+- **New strategies** read `filing_ratios.py` (`fil_*` columns): growth inside one filing, trailing years that add up, yields.
+
 ## The $5 floor of every backtest knows about later splits — 2026-12-25. It makes backtests slightly too pessimistic
 
 `prices` are adjusted for every later split and dividend. NVDA is stored near $0.80 in January 2016 and traded at $32, so the floor
