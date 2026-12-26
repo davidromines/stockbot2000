@@ -820,3 +820,15 @@ answers LONG, SHORT or WAIT with entry, stop, targets, size and why the trade co
 **Adopted, as Stage AR** (`docs/AI_CALL_PLAN.md`). (1) The five-part score, written by us on daily bars, through the same tests as every other strategy. (2) Claude's
 one-word call: before each day's paper buys Claude sees the numbers and answers BUY or WAIT; the calls are kept and scored later. That can
 only be judged forward, because the model has read about the past. No outside code, no webhook, no TradingView.
+
+## 2026-12-26 #31 — "Why can't our system find the big runs?" (owner)
+
+Asked in chat: stocks rise 5% in a day and 10-40% over weeks; why can no rule pick them out beforehand?
+
+**What our own data says.** The groups with three times the normal odds of a 20% rise in a month (wild, small, fallen stocks) had even more 20% falls.
+Only the strongest 12-month winners had more big rises than falls (8.5% against 7.5%). The live stock Runner chased moves under way: -0.10% a trade over
+461 signals, retired 12-12.
+
+**Adopted, as Stage AQ12.** Score every stock on both sides at once: its chance of +20% in the next 20 sessions, less its chance of -20%. Buy the
+highest, with a wide stop and no profit target, so that a big run is held to its time limit. Trained each year on earlier years only, then the same tests
+as every other strategy.
