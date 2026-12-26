@@ -1276,16 +1276,32 @@ def _(b):
     return ((d < 0).astype(float) - (d > 0).astype(float)).where(d.notna()).rolling(231).mean()
 
 
-@helper("slope90", 120, flag=False)
-def _(b):
-    """Clenow's trend score: the yearly slope of a line through 90 log closes, times how well it fits (R squared)."""
-    y = np.log(b.c)
-    n, t = 90, pd.Series(np.arange(len(y), dtype=float), index=y.index)
+def _trend(y, n):
+    """Slope per session of the straight line through the last n values, and how well it fits (R squared)."""
+    t = pd.Series(np.arange(len(y), dtype=float), index=y.index)
     sy, sty = y.rolling(n).sum(), y.mul(t, axis=0).rolling(n).sum()
     cov = sty.sub(sy.mul(t - (n - 1) / 2, axis=0)) / n
     vx = (n * n - 1) / 12
-    fit = (cov ** 2 / (vx * y.rolling(n).var(ddof=0)).replace(0, np.nan)).clip(0, 1)
-    return (np.exp(cov / vx * 252) - 1) * fit
+    return cov / vx, (cov ** 2 / (vx * y.rolling(n).var(ddof=0)).replace(0, np.nan)).clip(0, 1)
+
+
+@helper("slope90", 120, flag=False)
+def _(b):
+    """Clenow's trend score: the yearly slope of a line through 90 log closes, times how well it fits (R squared)."""
+    slope, fit = _trend(np.log(b.c), 90)
+    return (np.exp(slope * 252) - 1) * fit
+
+
+@helper("clarity", 280, flag=False)
+def _(b):
+    """How straight the price ran over the year without its last month: R squared of the close on time (trend clarity)."""
+    return s(_trend(b.c, 231)[1], 21)
+
+
+@helper("vol10", 25, flag=False)
+def _(b):
+    """Standard deviation of daily returns over 10 sessions."""
+    return np.log(b.c).diff().rolling(10).std()
 
 
 @helper("jump90", 120, flag=False)

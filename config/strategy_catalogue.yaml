@@ -109,6 +109,7 @@ Momentum and rotation:
   Industry momentum (Moskowitz and Grinblatt): fx:industry_momentum
   Momentum with a crash switch (Daniel and Moskowitz): fx:momentum_crash_switch
   Frog in the pan (smooth momentum, Da, Gurun, Warachka): fx:smooth_momentum
+  Trend clarity (momentum along a straight line): fx:clear_trend
   Lead and lag between large and small stocks (Lo and MacKinlay): fx:industry_lead_lag
   Connected firms and shared analysts: "needs: customer and supplier links, analyst coverage"
 

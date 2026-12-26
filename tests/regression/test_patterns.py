@@ -117,6 +117,21 @@ star[1] = (66.2, 66.5, 65.8, 66.25)
 check("with a doji in the middle it is the doji star instead", fires("candle_morning_doji_star", star) and not fires("candle_morning_star", star))
 check("three white soldiers", fires("candle_three_white_soldiers", [(68, 70.1, 67.9, 70), (69, 72.1, 68.9, 72), (71, 74.1, 70.9, 74)]))
 
+print("numbers")
+t, wave = np.arange(300.0), np.random.default_rng(3).normal(0, 6, 300)
+walk = pd.concat([pd.DataFrame({"ticker": n, "date": pd.bdate_range("2020-01-01", periods=300), "close": x}) for n, x in
+                  (("LINE", 50 + 0.2 * t), ("ZIGZAG", 50 + 0.2 * t + wave))], ignore_index=True)
+walk = walk.assign(open=walk["close"], high=walk["close"] + 1, low=walk["close"] - 1, volume=1e6)
+num = pt.attach_bars(walk[["ticker", "date"]], walk, ["pat_clarity", "pat_slope90", "pat_vol10"])
+z = walk.loc[walk["ticker"] == "ZIGZAG", "close"].to_numpy()
+last = num.iloc[[299, 599]]
+want = np.corrcoef(np.arange(231), z[299 - 21 - 230:299 - 21 + 1])[0, 1] ** 2
+check("trend clarity: 1 for a straight line, R squared of price on time without the last month otherwise",
+      np.allclose(last["pat_clarity"], [1, want], atol=1e-4), str((last["pat_clarity"].tolist(), want)))
+m, fit = np.polyfit(np.arange(90), np.log(z[-90:]), 1)[0], np.corrcoef(np.arange(90), np.log(z[-90:]))[0, 1] ** 2
+check("Clenow's score is the yearly slope times the fit", np.isclose(last["pat_slope90"].iloc[1], (np.exp(m * 252) - 1) * fit, atol=1e-4))
+check("ten-day volatility", np.isclose(last["pat_vol10"].iloc[1], np.diff(np.log(z[-11:])).std(ddof=1), atol=1e-5))
+
 print("as strategies")
 fams = {n: f for n, f in sf.F.items() if n.startswith("pat_")}
 check("one family per pattern", set(fams) == {"pat_" + n for n in pt.P})

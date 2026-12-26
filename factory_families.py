@@ -454,6 +454,10 @@ def _anomalies():
         "(Da, Gurun and Warachka 2014).",
         lambda p: and_(gt(rank("pat_ret12_1"), k(p["q"])), lt(rank("pat_steps"), k(0.2))),
         {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]}, lt(rank("pat_ret12_1"), k(0.5)))
+    add("clear_trend", "momentum", "A rise along a straight line is easy to see and draws buyers for longer than one that zigzags to the same place "
+        "(Trended Momentum, Journal of Financial and Quantitative Analysis).",
+        lambda p: and_(gt(rank("pat_ret12_1"), k(p["q"])), gt(rank("pat_clarity"), k(0.8))),
+        {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]}, lt(rank("pat_ret12_1"), k(0.5)))
     IND, EVT = ("features", "prices", "industry_daily"), ("features", "prices", "edgar_forms")
     calm = {"op": "or", "args": [gt(c("ind_mkt24"), k(0)), lt(c("ind_mktvol"), k(0.2))]}
     add("momentum_crash_switch", "momentum", "Momentum crashes come when a wild market turns up after a long fall; the rule stands aside then "
