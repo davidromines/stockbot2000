@@ -69,7 +69,7 @@ def main(argv=None) -> int:
     a.add_argument("--build", action="store_true")
     a.add_argument("--all", action="store_true")
     a = a.parse_args(argv)
-    conn = storage.connect(load_config()["data"]["db_path"])
+    conn = storage.connect(load_config()["database"]["market_data_path"])
     if a.build:
         n = build(conn, START if a.all else str(dt.date.today() - dt.timedelta(days=30)))
         log.info(f"{n} days written")
