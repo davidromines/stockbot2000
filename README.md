@@ -111,6 +111,7 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 | `deep_model.py --build \| --score \| --report` | deep learning on prices: neural networks that read only a stock's own past returns, trained a year at a time; nightly |
 | `dividend_cols.py --pull` | cash dividends since 1995 from Yahoo, once and resumable; the nightly price top-up adds the new ones |
 | `guru_cols.py --load \| --daily --days N` | what famous investors hold, from their quarterly 13F filings; nightly |
+| `inst_cols.py --load \| --build \| --daily` | what every large investor holds and which of them have the best record so far, from the SEC's 13F data sets; nightly when a new one is due |
 | `wording_cols.py --load \| --daily --days N` | how much each annual report changed its wording from the year before; the load takes hours and resumes; nightly |
 | `cot.py --load [--all]` | what hedgers and large speculators hold in 13 futures markets, weekly from the CFTC; nightly |
 | `remeasure.py --run \| --reopen \| --report` | Measures strategies again after the data behind their results was corrected; keeps the old results |

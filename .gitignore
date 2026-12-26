@@ -38,6 +38,8 @@ data/*.db-wal
 data/*.db-shm
 
 data/edgar/
+# The SEC's quarterly 13F data sets, one file per quarter (inst_cols.py --load rebuilds it)
+data/edgar13f/
 
 data/sec_fundamentals/
 
