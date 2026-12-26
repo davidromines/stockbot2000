@@ -40,7 +40,8 @@ LEGAL = {"inc", "incorporated", "corp", "corporation", "co", "cos", "company", "
          "stock", "ordinary", "shares", "sa", "nv", "ag", "lp", "llc", "and", "of", "com", "new", "de", "a", "b", "c"}
 PLAIN = LEGAL | {"group", "holdings", "holding", "trust", "international", "technologies", "industries", "financial", "energy", "american",
                  "national", "first", "united", "general", "resources", "systems", "health", "pharmaceuticals", "properties", "partners", "global", "bancorp", "services", "city"}
-FILED_FROM, NAMED = "2010-07-01", 400                    # reports are on file from 2009; days a name counts after a report under it
+FILED_FROM, FILED_ALL = "2010-07-01", "2011-08-31"       # reports are on file from 2009 for the largest companies, from mid-2011 for all
+NAMED = 400                                              # days a name counts after a report under it
 
 
 def init(conn) -> None:
@@ -179,9 +180,8 @@ class Ours:
         """The stock with this ticker and a name in common, or else the only one that reported under this very name at the time."""
         if any(alike(name, n) for n in self.names.get(ticker, [])) and self.traded(ticker, eff):
             return ticker
-        at = max(eff, FILED_FROM)
-        since = str(dt.date.fromisoformat(at) - dt.timedelta(days=NAMED))
-        same = {t for t, a, b in self.by.get(core(name, LEGAL), ()) if a <= at and b >= since}
+        since = str(dt.date.fromisoformat(max(eff, FILED_FROM)) - dt.timedelta(days=NAMED))
+        same = {t for t, a, b in self.by.get(core(name, LEGAL), ()) if a <= max(eff, FILED_ALL) and b >= since}
         same = [t for t in sorted(same) if self.traded(t, eff)]
         return same[0] if len(same) == 1 else None
 
