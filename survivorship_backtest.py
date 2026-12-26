@@ -236,6 +236,10 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, e
     if pats:
         import patterns
         rows = patterns.attach_bars(rows, f[["ticker", "date", "open", "high", "low", "close", "volume"]], pats)
+    traded = [c for c in extras or () if c.startswith("shr_")]
+    if traded:
+        import volume_cols
+        rows = volume_cols.attach_bars(rows, f[["ticker", "date", "close", "volume"]], traded)
     filed = [c for c in extras or () if c.startswith("fil_")]
     if filed:
         import filing_ratios

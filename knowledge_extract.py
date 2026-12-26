@@ -28,7 +28,7 @@ FAMILIES = ("MOMENTUM", "TREND", "MEAN_REVERSION", "VALUE", "QUALITY",
             "LIQUIDITY", "PAIRS", "RELATIVE_VALUE", "FACTOR", "REGIME",
             "EVENT", "FUNDAMENTAL", "HYBRID", "OTHER")
 ALLOWED_COLS = (
-    "close", "volume", "returns", "dollar_volume_20",
+    "close", "returns", "dollar_volume_20", "shr_volume", "shr_turn21", "shr_turn126", "shr_turn252", "shr_turnvar", "shr_turnchg", "shr_high50",
     "sma_50", "sma_200", "rsi_14", "roc_10", "adx_14", "macd", "macd_signal",
     "macd_hist", "bb_pct", "vol_ratio", "price_above_sma50",
     "price_above_sma200", "golden_cross", "atr_14", "stoch_k", "stoch_d",
@@ -154,6 +154,8 @@ asset_growth, accruals, net_share_issuance, debt_to_equity, piotroski_f (0-9), a
 sue = standardised unexpected earnings (earnings surprise); returns = one-day return; roc_10 = 10-day rate of change ONLY;
 a return over N months is {"op":"pct_change","args":[{"col":"close"}],"n":21*N} (12-1 momentum: lag that by 21);
 volatility has no column: use atr_14 relative to close, or zscore; rsi_14, bb_pct, stoch_k, willr_14, cci_20 are the usual oscillators;
+shr_volume = shares traded that day; shr_turn21, shr_turn126, shr_turn252 = shares traded a day over that many sessions / shares outstanding (turnover);
+shr_turnvar = how uneven volume is (126 sessions); shr_turnchg = volume of the last month against the last year; shr_high50 = part of the last 50 days with less volume;
 pct_of_52w_high = close / 52-week high; drawdown_200 = distance below the 200-day high.
 LONG-SHORT SOURCES: encode the LONG leg only and say so in assumptions — that is a valid translation, not a reason for data_available NO.
 

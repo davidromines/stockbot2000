@@ -482,6 +482,36 @@ def _anomalies():
         lambda p: gt(rank("pat_overnight21"), k(p["q"])), {"q": [0.9, 0.95], "hold": [10, 20], "stop": [3.0]})
 
 
+def _share_volume():
+    # Stage AQ9d: what trading volume says about a stock, now that volume_cols.py knows shares traded and shares outstanding.
+    c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
+    rank = lambda name: sf.rank(c(name))                                                    # noqa: E731
+    PX, TURN = ("features", "prices", "splits"), ("features", "prices", "splits", "fundamentals")
+    hold = {"hold": [40, 60], "stop": [3.0, 5.0]}
+
+    def add(name, league, why, entry, grid, exit_=None, data=PX):
+        sf.family(name, league, why, grid, lambda p: sf.G(entry(p), exit_, p["stop"], p["hold"]), data=data)
+
+    add("low_turnover", "tactical", "Stocks few people trade must pay their owners for being hard to sell (Datar, Naik and Radcliffe 1998; "
+        "Jensen, Kelly and Pedersen's turnover_126d).",
+        lambda p: lt(rank(f"shr_turn{p['n']}"), k(p["q"])), {"q": [0.1, 0.2], "n": [126, 252], **hold}, None, TURN)
+    add("even_turnover", "tactical", "Stocks whose trading swings from quiet to wild earn less afterwards; this buys the evenly traded ones "
+        "(Chordia, Subrahmanyam and Anshuman 2001).",
+        lambda p: lt(rank("shr_turnvar"), k(p["q"])), {"q": [0.1, 0.2], **hold})
+    add("early_momentum", "momentum", "Winners that few people trade yet are early in their rise; heavily traded winners are late "
+        "(Lee and Swaminathan 2000).",
+        lambda p: and_(gt(rank("pat_ret12_1"), k(p["q"])), lt(rank("shr_turn252"), k(p["v"]))), {"q": [0.7, 0.8], "v": [0.3, 0.5], **hold},
+        lt(rank("pat_ret12_1"), k(0.5)), TURN)
+    add("busy_winners", "momentum", "Last year's winners among the half of all stocks with the most shares traded: the rise is confirmed by many buyers.",
+        lambda p: and_(gt(rank("pat_ret252"), k(p["q"])), gt(rank("shr_volume"), k(0.5))),
+        {"q": [0.8, 0.9], "hold": [20, 40], "stop": [3.0, 5.0]})
+    add("busiest_day", "tactical", "A day with far more trading than usual puts a stock in front of new buyers, who keep coming for weeks "
+        "(Gervais, Kaniel and Mingelgrin 2001).",
+        lambda p: and_(gt(c("shr_high50"), k(p["h"])), gt(c("close"), c("sma_50"))), {"h": [0.9, 0.97], "hold": [20, 40], "stop": [3.0, 5.0]})
+    add("dried_up_volume", "tactical", "Trading that has dried up against the stock's own year means the sellers are done.",
+        lambda p: and_(lt(rank("shr_turnchg"), k(p["q"])), gt(c("price_above_sma200"), k(0.5))), {"q": [0.05, 0.1], "hold": [20, 60], "stop": [3.0]})
+
+
 def _patterns():
     # Stage AQ9b: every chart and candlestick pattern, trader setup and classic indicator in pattern_rules.py is a family.
     import patterns
@@ -507,5 +537,5 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _patterns):
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _patterns):
     _add()
