@@ -14,7 +14,7 @@ Nothing here places an order. New strategies reach real money only through the n
 It stays out of the way: nothing starts inside the daily job or market hours (`search.schedule.blocked_utc`), or when it could
 not finish before the next block, or without `min_free_gb` of free memory. One heavy job at a time, each under run_bounded.sh and
 its own time limit. Every run is a row in research_runs. A step that failed `max_failures` times today waits for tomorrow; a
-whole day without one finished step is a PROBLEM message. `touch data/STOP_LAB` stops it, or `research.enabled: false`.
+whole day without one finished step is a line in logs/events.log. `touch data/STOP_LAB` stops it, or `research.enabled: false`.
 
     ./venv/bin/python research_loop.py --run       # until the next block (cron)
     ./venv/bin/python research_loop.py --report    # what ran, how often, how long

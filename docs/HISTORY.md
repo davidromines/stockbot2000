@@ -19,6 +19,9 @@ Addendum I holds the owner's words, answers and the list of rules removed.
   (NVDA 2017: $2.0B, really $81.1B), and 433 companies had share counts in the wrong unit. Every value ratio was affected. Corrected with the prices as
   traded; values that cannot be right are now unknown. `remeasure.py` measures the 295 strategies that rest on them again and brings back
   122 rejected ones. FINDINGS has the detail.
+- **The 15 rules from papers, tested once:** 8 made money on every period (least net new shares and debt, most debt for its equity, trading dollars far
+  below usual, cheapest on free cash flow, biggest rise in return on assets, best 3 and best 6 months skipping the last, unusually bad day). Six lost money
+  on a period; "volume growth far below usual" made no trades and is still to be explained. `reports/jkp_rules_2026-12-26.md`.
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
 
