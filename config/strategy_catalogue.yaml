@@ -43,7 +43,7 @@ Trend following:
   Kalman filter trend: kf:kf_trend
   Trend following on futures in every market (managed futures): "cannot: no futures; the ETF version is time-series momentum above"
   Managed-futures funds held by trend (DBMF, KMLM, CTA): "todo: ETF rule once the funds have the years"
-  Linear-regression slope as trend: "todo: slope and fit of a 90-day log-price line (Clenow, Stocks on the Move)"
+  Linear-regression slope as trend: fx:clenow_slope
 
 Breakout:
   Turtle system one and two (Donchian 20 and 55): fx:pat_setup_turtle_20,pat_setup_turtle_55 etf:turtle_55_20,donchian_20_10
@@ -59,8 +59,8 @@ Breakout:
   Range filter (choppiness index): fx:pat_ind_choppiness
   On-balance-volume breakout: fx:pat_ind_obv_breakout
   Opening-range breakout: run:intraday_replay_2026-10-19.md
-  Breakout and first pullback (retest): "todo: 20-day high within 10 days, then a close back at the breakout level that holds"
-  All-time-high breakout: "todo: highest close in the whole history held, trailing ATR stop (Wilcox and Crittenden)"
+  Breakout and first pullback (retest): fx:pat_setup_first_pullback
+  All-time-high breakout: fx:pat_setup_highest_close
 
 Mean reversion:
   RSI under 30: fx:rsi_reversion,st_rsi_oversold
@@ -88,8 +88,8 @@ Mean reversion:
   Price channel of twenty days: etf:price_channel_20
   Long-term losers (De Bondt and Thaler): kf:kf_reversal etf:country_reversal,sector_reversal
   Ornstein-Uhlenbeck reversion: kf:kf_mean_reversion
-  Buying a market crash (index down 10, 20, 30%): "todo: ETF rule buying SPY in thirds at each fall from the high, sold at the old high"
-  Overnight return, bought at the close and sold at the open: "todo: ETF rule at the close, then the open; the live trader has no closing buy yet"
+  Buying a market crash (index down 10, 20, 30%): etf:buy_the_crash
+  Overnight return, bought at the close and sold at the open: fx:overnight_winners
 
 Momentum and rotation:
   Cross-sectional momentum (Jegadeesh and Titman): fx:xs_momentum,momentum_12_1,momentum_9_1
@@ -108,7 +108,7 @@ Momentum and rotation:
   Growth with momentum: fx:growth_momentum
   Industry momentum (Moskowitz and Grinblatt): "todo: stocks of the strongest of 49 industries (industry.py has the groups)"
   Momentum with a crash switch (Daniel and Moskowitz): "todo: 12-1 momentum off when the market is down over 2 years and swinging"
-  Frog in the pan (smooth momentum, Da, Gurun, Warachka): "todo: 12-1 momentum among stocks that rose in many small steps"
+  Frog in the pan (smooth momentum, Da, Gurun, Warachka): fx:smooth_momentum
   Lead and lag between large and small stocks (Lo and MacKinlay): "todo: small stocks of an industry after its large ones rose this week"
   Connected firms and shared analysts: "needs: customer and supplier links, analyst coverage"
 
@@ -151,7 +151,7 @@ Volume:
   Negative volume index: fx:pat_ind_negative_volume_index
   Up and down volume: fx:pat_ind_up_down_volume
   Volume-weighted average price: fx:pat_ind_vwap_cross
-  High-volume return premium (Gervais, Kaniel, Mingelgrin): "todo: unusually high volume on a flat day, bought for a month"
+  High-volume return premium (Gervais, Kaniel, Mingelgrin): fx:pat_setup_high_volume_flat
   Market profile, volume profile: "needs: intraday volume by price for past years"
   Order flow, order-book imbalance, tape reading: "needs: tick and order-book history"
 
@@ -233,7 +233,7 @@ Calendar:
   Presidential cycle: etf:presidential_cycle
   Same month last year (Heston and Sadka): fx:seasonality_12m
   Seasons of sectors: etf:cyclical_defensive_seasons
-  Seasons of commodities (natural gas, grains): "todo: ETF rule on UNG, CORN, SOYB by month of the year"
+  Seasons of commodities (natural gas, grains): etf:natural_gas_season,crude_oil_season,grain_season,gold_autumn
   Weather: "cannot: no testable rule for a US stock fund that survives a day's delay"
 
 Economy and markets between them:
@@ -244,10 +244,10 @@ Economy and markets between them:
   Permanent portfolio (Browne): etf:permanent_portfolio
   Market regime (hidden states): paper:regimes
   Currency and commodity carry: "cannot: no futures or currency pairs"
-  Dollar, oil and copper as signals for stocks: "todo: ETF rule on UUP, USO and CPER"
-  Money supply, central-bank balance sheets: "todo: ETF rule on FRED series that are never revised"
+  Dollar, oil and copper as signals for stocks: etf:weak_dollar,oil_last_month,copper_gold
+  Money supply, central-bank balance sheets: etf:fed_balance_sheet
   Commitments of traders: "todo: the CFTC's weekly file, large speculators at an extreme"
-  Put-call ratio, breadth, new highs and lows (McClellan, Zweig thrust): "todo: breadth from our own stocks; ETF rule"
+  Put-call ratio, breadth, new highs and lows (McClellan, Zweig thrust): etf:breadth_thrust,mcclellan_oscillator,new_highs_lows,breadth_majority,breadth_washout
   Investor surveys (AAII, NAAIM): "needs: the survey history"
 
 Pairs and arbitrage:

@@ -53,9 +53,17 @@ def market(conn, seed=1):
         conn.executemany("INSERT INTO prices VALUES (?,?,?,?,?,?,1e7)", zip([t] * len(DAYS), DAYS, o.tolist(), hi.tolist(), lo.tolist(), c.tolist()))
     for s, mid, sd in (("VIXCLS", 18, 3), ("VXVCLS", 19, 2), ("BAA10Y", 2.5, .3), ("T10Y3M", .5, 1), ("DGS3MO", 1, .1)):
         conn.executemany("INSERT INTO rates VALUES (?,?,?)", [(s, d, float(mid + rng.normal(0, sd))) for d in DAYS])
+    conn.execute("CREATE TABLE market_breadth (date TEXT PRIMARY KEY, stocks INTEGER, rising INTEGER, falling INTEGER, highs INTEGER, "
+                 "lows INTEGER, above200 INTEGER)")
+    swing = np.sin(np.arange(len(DAYS)) / 40)                              # slow waves, so that every breadth rule finds its moment
+    for i, d in enumerate(DAYS):
+        up = int(np.clip(500 + 330 * np.sin(i / 9) * abs(swing[i]) + rng.normal(0, 30), 20, 960))
+        conn.execute("INSERT INTO market_breadth VALUES (?,?,?,?,?,?,?)", (d, 1000, up, 980 - up, int(50 + 45 * swing[i]), int(50 - 45 * swing[i]),
+                                                                          int(500 + 420 * swing[i])))
     d, end = dt.date(2014, 1, 4), dt.date(2019, 12, 31)
     while d <= end:
         conn.execute("INSERT INTO rates VALUES ('ICSA', ?, ?)", (d.isoformat(), float(300 + rng.normal(0, 20))))
+        conn.execute("INSERT INTO rates VALUES ('WALCL', ?, ?)", (d.isoformat(), float(4000 + rng.normal(0, 200))))
         d += dt.timedelta(days=7)
 
 

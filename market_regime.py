@@ -42,7 +42,7 @@ import pandas as pd
 
 log = logging.getLogger("market_regime")
 
-SERIES = {"VIXCLS": 1, "BAA10Y": 1, "T10Y3M": 1, "ICSA": 7, "NFCI": 7}      # FRED id -> publication lag (days)
+SERIES = {"VIXCLS": 1, "BAA10Y": 1, "T10Y3M": 1, "ICSA": 7, "NFCI": 7, "WALCL": 7}      # FRED id -> publication lag (days)
 SIGNALS = ("trend", "vol", "vix", "credit", "curve", "breadth", "claims", "fci")
 ON, OFF = 0.25, -0.25
 COLS = ("date", "state", "r12", "r1", "dist200", "vol20", "vol_pct", "vix", "credit", "credit_chg6m", "curve",

@@ -101,7 +101,8 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 | `how_it_earns.py [--run \| --write]` | How each contender makes its money: win rate, size of wins and losses, time held, how trades end, years, kind of market, what each condition adds |
 | `catalogue.py [--check \| --write]` | Every known kind of trading strategy, what covers it here and what is still to be built |
 | `combine.py --run \| --report` | New strategies made from the parts of old ones and random ideas |
-| `etf_rules.py --run \| --report` | 77 published rules on exchange-traded funds |
+| `etf_rules.py --run \| --report` | 91 published rules on exchange-traded funds |
+| `market_breadth.py --build [--all]` | stocks rising, falling, at new highs and lows each day; nightly, read by five of those rules |
 | `remeasure.py --run \| --reopen \| --report` | Measures strategies again after the data behind their results was corrected; keeps the old results |
 | `research_loop.py --run \| --report` | One step of the research that never stops; `--report` shows the last runs. `touch data/STOP_LAB` stops it |
 | `pnl_report.py --daily \| --weekly [--day D] [--send]` | The owner's two phone messages: the day's (week's) P&L, the running P&L, each open position. `--due` is the cron entry (6 AM Pacific after each session; Saturdays for the week), each sent once |

@@ -40,7 +40,8 @@ TREND = ["SPY", "EFA", "EEM", "TLT", "GLD", "VNQ", "DBC", "UUP", "USO", "SLV"]
 COUNTRIES = ["EWA", "EWC", "EWD", "EWG", "EWH", "EWI", "EWJ", "EWK", "EWL", "EWM", "EWN", "EWO", "EWP", "EWQ", "EWS", "EWT",
              "EWU", "EWW", "EWY", "EWZ"]
 SERIES = {"VIXCLS": 1, "VXVCLS": 1, "BAA10Y": 1, "T10Y3M": 1, "DGS3MO": 2}       # sessions late
-WEEKLY = {"ICSA": 7}                                                           # days late
+WEEKLY = {"ICSA": 7, "WALCL": 7}                                                # days late
+BREADTH = {"rising": 0, "falling": 0, "highs": 0, "lows": 0, "above200": 0}      # shares of our liquid stocks (market_breadth.py)
 RULES = {}
 
 
@@ -89,7 +90,7 @@ class Panel:
         if name in WEEKLY:
             cut = [(d - dt.timedelta(days=WEEKLY[name])).isoformat() for d in self.days]
         else:
-            n = SERIES[name]
+            n = SERIES[name] if name in SERIES else BREADTH[name]
             cut = [self.dates[i - n] if i >= n else "" for i in range(len(self.dates))]
         have, out = list(s.index), []
         for c, j in zip(cut, np.searchsorted(have, cut, side="right")):
@@ -133,6 +134,12 @@ def load(conn, tickers, start: str, end: str) -> Panel:
         r = conn.execute("SELECT date, value FROM rates WHERE series=? AND date>=? AND date<=? ORDER BY date",
                          (s, str(int(start[:4]) - 2) + start[4:], end)).fetchall()
         raw[s] = pd.Series([x[1] for x in r], index=[str(x[0])[:10] for x in r], dtype=float)
+    try:
+        b = pd.read_sql_query(f"SELECT date, stocks, {', '.join(BREADTH)} FROM market_breadth WHERE date>=? AND date<=? ORDER BY date", conn,
+                              params=[start, end], index_col="date")
+        raw.update({x: b[x] / b["stocks"] for x in BREADTH})
+    except (sqlite3.OperationalError, pd.errors.DatabaseError):          # not built yet: the breadth rules want nothing
+        pass
     return Panel(f["open"], f["high"], f["low"], f["close"], raw)
 
 
@@ -788,6 +795,97 @@ def _(p, t):
 def _(p, t):
     x = p.c["XLY"] / p.c["XLP"]
     return monthly(p, either(x > sma(x, 210), all_in(p, "SPY"), all_in(p, "XLP")))
+
+
+# --- Stage AQ11: the kinds the catalogue still listed as not built -------------------------------------------------------
+@rule("buy_the_crash", "reversion", 1, ["SPY"], "the usual 20% line of a bear market; our reading", "SPY bought 20% under its high, kept until a new high")
+def _(p, t):
+    c = p.c[t]
+    fall = c / c.cummax() - 1
+    return between(fall <= -0.20, fall >= 0)
+
+
+@rule("gold_autumn", "calendar", 1, ["GLD"], "Baur, The autumn effect of gold, 2013", "gold in September and November")
+def _(p, t):
+    return only(p, "GLD", np.isin(p.month, (9, 11)))
+
+
+@rule("natural_gas_season", "calendar", 1, ["UNG"], "commodity almanacs; our reading", "natural gas in March, April, September and October")
+def _(p, t):
+    return only(p, "UNG", np.isin(p.month, (3, 4, 9, 10)))
+
+
+@rule("crude_oil_season", "calendar", 1, ["USO"], "commodity almanacs; our reading", "oil from February to May, before the driving season")
+def _(p, t):
+    return only(p, "USO", np.isin(p.month, (2, 3, 4, 5)))
+
+
+@rule("grain_season", "calendar", 2, ["CORN", "SOYB"], "commodity almanacs; our reading", "corn and soybeans from the harvest low (December) to planting (May)")
+def _(p, t):
+    on = np.isin(p.month, (12, 1, 2, 3, 4, 5))
+    return pd.concat([only(p, "CORN", on), only(p, "SOYB", on)], axis=1)
+
+
+@rule("copper_gold", "macro", 1, ["CPER", "GLD", "SPY", "IEF"], "Gundlach; our reading", "SPY while copper gains on gold (100-day average), else bonds")
+def _(p, t):
+    x = p.c["CPER"] / p.c["GLD"]
+    return monthly(p, either(x > sma(x, 100), all_in(p, "SPY"), all_in(p, "IEF")).where(sma(x, 100).notna(), 0.0))
+
+
+@rule("oil_last_month", "macro", 1, ["USO", "SPY", "SHY"], "Driesprong, Jacobsen & Maat 2008", "SPY in the month after oil fell, else short bonds")
+def _(p, t):
+    r = ret(p.m["USO"], 1)
+    return carry(p, either(r < 0, all_in(p, "SPY", r.index), all_in(p, "SHY", r.index)).where(r.notna(), 0.0))
+
+
+@rule("weak_dollar", "macro", 1, ["UUP", "EEM", "SPY"], "Avdjiev et al. 2019; our reading", "emerging markets while the dollar is under its 200-day average, else SPY")
+def _(p, t):
+    weak = p.c["UUP"] < sma(p.c["UUP"], 200)
+    return monthly(p, either(weak, all_in(p, "EEM"), all_in(p, "SPY")))
+
+
+@rule("fed_balance_sheet", "macro", 1, ["SPY"], "central-bank liquidity; our reading", "SPY while the Fed's balance sheet is larger than 13 weeks ago")
+def _(p, t):
+    return only(p, "SPY", p.known("WALCL", lambda s: (s > s.shift(13)).astype(float).where(s.shift(13).notna())) == 1)
+
+
+def _advances(p):
+    up, dn = p.known("rising"), p.known("falling")
+    return up / (up + dn)
+
+
+@rule("breadth_thrust", "breadth", 1, ["SPY"], "Zweig, Winning on Wall Street, 1986",
+      "10-day average share of rising stocks goes from under 40% to over 61.5% within ten sessions; held six months")
+def _(p, t):
+    x = ema(_advances(p), 10)
+    go = (x > 0.615) & (x.shift(1) <= 0.615) & (x.rolling(10).min() < 0.40)
+    return only(p, "SPY", go.astype(float).rolling(126, min_periods=1).max() > 0)
+
+
+@rule("mcclellan_oscillator", "breadth", 1, ["SPY"], "McClellan 1969", "bought when the oscillator turns up through -70, sold when it turns down through +70")
+def _(p, t):
+    a = 2000 * (_advances(p) - 0.5)
+    x = pd.DataFrame({"SPY": ema(a, 19) - ema(a, 39)})
+    return between((x > -70) & (x.shift(1) <= -70), (x < 70) & (x.shift(1) >= 70))
+
+
+@rule("new_highs_lows", "breadth", 1, ["SPY"], "the high-low index", "10-day average of new highs over new lows above one half")
+def _(p, t):
+    hi, lo = p.known("highs"), p.known("lows")
+    x = (hi / (hi + lo).replace(0, np.nan)).rolling(10, min_periods=5).mean()
+    return only(p, "SPY", x > 0.5)
+
+
+@rule("breadth_majority", "breadth", 1, ["SPY"], "Pring; percent above the 200-day average", "SPY while over half of all stocks stand above their 200-day average")
+def _(p, t):
+    return only(p, "SPY", p.known("above200") > 0.5)
+
+
+@rule("breadth_washout", "breadth", 1, ["SPY"], "Pring; percent above the 200-day average",
+      "bought when fewer than 20% of stocks stand above their 200-day average and the count turns up, sold above 70%")
+def _(p, t):
+    x = pd.DataFrame({"SPY": p.known("above200")})
+    return between((x.rolling(10).min() < 0.20) & (x > x.shift(5)), x > 0.70)
 
 
 # --- one engine for tests, paper and slots --------------------------------------------------------------------------------

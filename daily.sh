@@ -183,6 +183,8 @@ run "[3j/10] Multi-signal composite" bounded $PY composite.py --update
 # Stage AF (owner 2026-12-23): the market regime — FRED series (VIX, Baa spread, yield curve, claims, financial
 # conditions), the reading for the last 90 days (look-backs read further), and the shadow sizes per live slot.
 run "[4a/10] Market regime" $PY market_regime.py --load --build --start "$(date -u -d '90 days ago' +%F)" --shadow
+# Stage AQ11: how many of our stocks rose, fell and made new highs or lows; the breadth fund rules read it.
+run "[4a2/10] Market breadth" $PY market_breadth.py --build
 run "[4b/10] Capital books" $PY books.py
 run "[5/10] Paper trading step" $PY paper_trading.py --step
 # Stage R (owner, 2026-09-27): public option prices for the newest sessions, then
