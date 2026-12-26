@@ -38,7 +38,8 @@ MANAGERS = {
     1549575: "Pabrai", 1418814: "ValueAct", 1345471: "Trian", 1159159: "Jana", 898382: "Cooperman", 1138995: "Glenview",
     1062589: "Blue Ridge", 1135730: "Coatue", 807985: "Southeastern", 728014: "Ruane Cunniff", 1720792: "Ruane Cunniff",
     1358706: "Abrams", 1112520: "Akre", 1535472: "Corvex", 1517137: "Starboard", 1107310: "Eminence", 1079563: "Highfields",
-    732905: "Tweedy Browne", 905567: "Yacktman", 1096343: "Markel", 1553733: "Brave Warrior", 1649339: "Scion"}
+    732905: "Tweedy Browne", 905567: "Yacktman", 1096343: "Markel", 1553733: "Brave Warrior", 1649339: "Scion",
+    1489933: "Greenlight", 1998597: "Jana", 2026053: "Pershing Square"}      # the same managers under the numbers they moved to
 FORMS = ("10-K ", "10-K405 ", "10-KSB ", "20-F ", "40-F ")
 
 
@@ -159,7 +160,7 @@ def load(conn, texts, get=None) -> int:
     init(conn)
     get = get or _get
     have = {r[0] for r in conn.execute("SELECT path FROM guru_filings")}
-    todo = sorted({x for t in texts for x in listed(t) if x[2] not in have}, key=lambda x: x[1])
+    todo = sorted({x for t in texts for x in listed(t) if x[2] not in have}, key=lambda x: (x[1], x[0], x[2]))
     n = 0
     for i, (cik, filed, path) in enumerate(todo, 1):
         try:

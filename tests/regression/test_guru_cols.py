@@ -83,6 +83,11 @@ with tempfile.TemporaryDirectory() as d:
           "13F-HR      THIRD POINT LLC   1040273  2015-05-20  o1\n13F-HR/A    THIRD POINT LLC   1040273  2015-06-20  am\n13F-HR      SOMEBODY ELSE   77  2015-05-20  zz\n"
     check("the wanted managers' filings, no corrections", [x[2] for x in g.listed(idx)] == ["b1", "b2", "o1"] and g.listed(idx)[1][1] == "2015-05-15")
     check("loading them, and nothing new the second time", (g.load(C, [idx], files.get), g.load(C, [idx], files.get)) == (3, 0))
+    two = "13F-HR      PERSHING SQUARE INC.   2026053  2025-08-14  p2\n13F-HR      PERSHING SQUARE CAPITAL   1336528  2025-08-14  p1\n"
+    T = sqlite3.connect(":memory:")
+    same = {"p1": TOP.format("20250630", *ko, 80), "p2": TOP.format("20250630", *axp, 80)}
+    check("one manager under two numbers on one day: the older number is read", (g.load(T, [two], same.get), T.execute(
+        "SELECT manager, path FROM guru_filings").fetchall()) == (1, [("Pershing Square", "p1")]))
     C.execute("INSERT INTO cusip_names VALUES ('191216100','D COCA COLA CO',9), ('191216100','TWIN CO',9), ('025816109','AT&T INC',1), ('025816109','AMERICAN EXPRESS',5)")
     check("every CUSIP named, by the most votes", g.name_companies(C, d) == (3, 3) and dict(C.execute("SELECT * FROM cusips"))["025816109"] == 4962, C.execute("SELECT * FROM cusips").fetchall())
 
