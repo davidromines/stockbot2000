@@ -30,6 +30,7 @@ Usage:
 """
 import runtime  # noqa: F401  — must precede numpy/pandas
 import argparse
+import calendar
 import logging
 import time
 from pathlib import Path
@@ -80,9 +81,17 @@ def init(conn) -> None:
     conn.commit()
 
 
+def complete(path: Path, year: int, q: int) -> bool:
+    """A cached index is complete when it was downloaded after its quarter ended; one taken during the quarter lacks the rest of it."""
+    if not path.exists() or path.stat().st_size <= 1000:
+        return False
+    end = calendar.timegm((year + (q == 4), q % 4 * 3 + 1, 1, 0, 0, 0))
+    return path.stat().st_mtime > end + 2 * 86400
+
+
 def fetch(start_year: int = 1993, end_year: int | None = None, rate: float = 0.35) -> int:
     """
-    Download the quarterly form indexes. Resumable — already-cached files are kept.
+    Download the quarterly form indexes. Resumable — already-cached files are kept, but for those taken before their quarter ended.
 
     Each index is a few megabytes of fixed-width text listing every filing that
     quarter. Roughly 135 quarters at 1993-2026, so this is a single-digit
@@ -97,7 +106,7 @@ def fetch(start_year: int = 1993, end_year: int | None = None, rate: float = 0.3
     for year in range(start_year, end_year + 1):
         for q in (1, 2, 3, 4):
             dest = CACHE / f"form_{year}_QTR{q}.idx"
-            if dest.exists() and dest.stat().st_size > 1000:
+            if complete(dest, year, q):
                 skipped += 1
                 continue
             url = f"{BASE}/{year}/QTR{q}/form.idx"
