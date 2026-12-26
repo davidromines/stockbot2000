@@ -60,11 +60,24 @@ Addendum I holds the owner's words, answers and the list of rules removed.
 
   Held 60 sessions beat 20: of the eight `big_run` and `big_run_trend` variants held 20, seven lost money in 2020-2022. Best: the highest 0.5% of scores, 60
   sessions, 10 ATR stop.
+- **What famous investors hold, tested on every period** (`guru_cols.py`: 3,345 quarterly 13F filings of 37 managers, counted from the day after filing;
+  32 variants): 28 made money on every period, all 28 also with dead companies taken to zero.
+
+  | family | made money on every period | per trade 2016-2019, dead companies in | 2020-2022 | 2023 on |
+  |---|---|---|---|---|
+  | `guru_on_sale` (a holding that has fallen) | 8 of 8 | +1.43% to +4.64% | +0.67% to +6.26% | +1.19% to +4.94% |
+  | `guru_consensus` (held by 3 or 5 of them) | 4 of 4 | +1.09% to +3.62% | +0.85% to +2.78% | +1.12% to +4.37% |
+  | `guru_trend` (a holding that is rising) | 8 of 8 | +0.79% to +2.87% | +1.01% to +3.88% | +0.82% to +3.75% |
+  | `guru_best_ideas` (a manager's largest) | 4 of 4 | +0.69% to +2.14% | +0.72% to +2.85% | +0.96% to +3.29% |
+  | `guru_new_buy` (new in a book) | 4 of 8 | +2.12% to +3.65% | +2.55% to +4.61% | +1.77% to +2.48% |
+
+  The four that failed bought new holdings and sold after 20 sessions. **These read too high: the 37 are famous because their stocks did well**, and part of
+  that fame was earned in the years tested.
 - **Exit limits:** every strategy on paper now has a stop and an exit limit; the last two without one were given theirs.
 - **Claude's part:** `claude_research.py` and the app task `daily-strategy-research` (11:00 UTC, only while the app is open); `ai_calls.py` stores the
   "buy or wait" calls on paper, 13 cases after the 12-24 close, first look at 100 closed trades.
-- **Built, data or models still loading when this was written:** neural networks on past returns (`deep_model.py`), what 37 famous
-  investors held (`guru_cols.py`), how much each annual report changed (`wording_cols.py`).
+- **Built, data or models still loading when this was written:** neural networks on past returns (`deep_model.py`), how much each annual
+  report changed (`wording_cols.py`).
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
 
