@@ -28,8 +28,7 @@ Rules that are load-bearing:
   - Lineage (§6-7): many papers on one idea are one lineage. Only an entry marked
     INDEPENDENT counts as independent evidence; the default for a later entry in a
     lineage is DERIVATIVE until someone records otherwise.
-  - The frozen evolutionary search is not touched (§21); this module never imports
-    evolve.py and the freeze-boundary test still holds.
+  - This module does not run the evolutionary search (evolve.py); research_loop.py starts that once a day.
 
     ./venv/bin/python knowledge_factory.py --cycle [--extract N]   (N > 0 calls DeepSeek: by hand only)
     ./venv/bin/python knowledge_factory.py --report
@@ -501,8 +500,8 @@ def queue_hybrid_seeds(conn) -> int:
     """Queue reproductions that passed their backtest as seeds for governed machine mutation.
 
     A seed is a passing knowledge genome that can be given to the evolutionary search
-    when the owner activates it (search.mode: ACTIVE; evolve.py --knowledge-seeds).
-    This function only queues — it never touches evolve.py or lifts the freeze.
+    (evolve.py --knowledge-seeds).
+    This function only queues.
     Use `knowledge_factory.py --seeds` to print the current queue as JSON.
     """
     if not conn.execute(

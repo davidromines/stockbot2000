@@ -1,6 +1,8 @@
 """
 Governed generation. Phase 8, item 23.
 
+Since 2026-12-26 (Addendum I) search.mode is ACTIVE and research_loop.py runs the search every day. This module only reports.
+
 WHAT "GOVERNED" MEANS, AND WHY IT IS NOT JUST UNFREEZING
 ----------------------------------------------------------
 Search was frozen on 2026-09-22 because 1.03M trials had created a severe

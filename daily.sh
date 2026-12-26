@@ -255,10 +255,7 @@ $PY value_fund.py --review --if-due --apply --mark >/dev/null 2>&1 || true
 run "[9b/10] Accounting" $PY accounting.py --restate --snapshot data/accounting.json
 
 # --- the Strategy Factory (Phase 13 H3-H14) ------------------------------
-# Templates, not search: the frozen evolutionary search is untouched (B16).
-# Backtests admit a strategy to PAPER; only forward evidence qualifies it.
-#
-# (bounded() is defined near the top: stages before the factory use it too.)
+# Backtests admit a strategy to PAPER and to the list of possible real-money strategies (contenders.py).
 run "[9c/10] Research library sync" $PY library_bridge.py --sync
 # O10: import JKP published factors as knowledge entries (seed library).
 run "[9c1/10] Knowledge Library: JKP factors" $PY knowledge_library.py --import published_factors
