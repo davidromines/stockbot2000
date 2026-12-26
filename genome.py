@@ -42,7 +42,7 @@ BASE_PRIMITIVES = ["close", "volume", "returns", "dollar_volume_20"]
 
 # Columns that are worked out only when a rule names them (storage.OWN). One that is absent is a loading
 # mistake, so it stops the run instead of reading as "never true".
-OWN_COLUMNS = ("pat_", "fil_", "ind_", "evt_", "shr_", "run_", "div_")
+OWN_COLUMNS = ("pat_", "fil_", "ind_", "evt_", "shr_", "run_", "div_", "guru_")
 
 TS_TRANSFORMS = ("lag", "delta", "zscore", "pct_change")   # within a ticker
 XS_TRANSFORMS = ("rank",)                                   # across tickers, same day

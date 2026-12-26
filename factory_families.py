@@ -551,6 +551,24 @@ def _dividends():
         {"n": [4, 9], "rsi": [40, 100], "hold": [20, 60], "stop": [5.0]})
 
 
+def _famous_investors():
+    # Stage AQ11: 13F filings of a fixed list of managers (guru_cols.py), read from the day after each was filed.
+    c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
+
+    def add(name, league, why, entry, grid):
+        sf.family(name, league, why, {**grid, "hold": [20, 60], "stop": [5.0]}, lambda p: sf.G(entry(p), None, p["stop"], p["hold"]),
+                  data=("features", "prices", "13F filings"))
+    add("guru_best_ideas", "value", "A good manager's largest holdings do better than the rest of the book (Cohen, Polk and Silli 2010).",
+        lambda p: gt(c("guru_top"), k(p["w"])), {"w": [0.08, 0.15]})
+    add("guru_new_buy", "value", "Copying famous investors' purchases after they are filed (Martin and Puthenpurackal 2008, on Berkshire Hathaway).",
+        lambda p: and_(lt(c("guru_new"), k(p["d"])), gt(c("guru_top"), k(p["w"]))), {"d": [5, 30], "w": [0.0, 0.03]})
+    add("guru_consensus", "value", "Several famous investors own it at once.", lambda p: gt(c("guru_holders"), k(p["n"])), {"n": [3, 5]})
+    add("guru_on_sale", "mean_reversion", "A large holding of a famous investor, bought on a deep dip: the price is below what the filing showed.",
+        lambda p: and_(gt(c("guru_top"), k(p["w"])), lt(c("rsi_14"), k(p["rsi"]))), {"w": [0.03, 0.08], "rsi": [30, 40]})
+    add("guru_trend", "momentum", "Owned by several famous investors and already rising.",
+        lambda p: and_(gt(c("guru_holders"), k(p["n"])), gt(sf.rank(c("pct_of_52w_high")), k(p["q"]))), {"n": [1, 3], "q": [0.5, 0.8]})
+
+
 def _patterns():
     # Stage AQ9b: every chart and candlestick pattern, trader setup and classic indicator in pattern_rules.py is a family.
     import patterns
@@ -576,5 +594,6 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _dividends, _patterns):
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _dividends, _famous_investors,
+             _patterns):
     _add()

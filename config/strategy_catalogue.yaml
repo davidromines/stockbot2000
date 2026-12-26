@@ -215,7 +215,7 @@ Events:
   Option-expiry week: etf:option_expiry_week
   Spin-offs (Greenblatt): fx:spin_off
   Activist stakes (13D): fx:activist_stake
-  Famous investors' holdings (13F): "todo: 13F filings in EDGAR, bought after each filing date"
+  Famous investors' holdings (13F): fx:guru_best_ideas,guru_new_buy,guru_consensus,guru_on_sale,guru_trend
   Splits: fx:split_drift
   Dividend capture and ex-dividend drift: fx:before_ex_day,dividend_capture,after_ex_day
   Dividend raises, first dividends: fx:dividend_raise,first_dividend,dividend_growers
