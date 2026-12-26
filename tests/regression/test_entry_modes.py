@@ -55,7 +55,8 @@ check("entries off: nothing is bought, and the pass says why", not any(x["action
 check("entries off: the slot stays flat", 1 not in st.open_positions(c, "SIMULATION"))
 
 live = load_config()
-check("live config: no real-money swing buys", not st.entries_allowed(live, "LIVE"))
+check("live config: every slot may buy with real money (owner 2026-12-26: no cash sitting idle)", st.entries_allowed(live, "LIVE")
+      and all(st.entries_allowed(live, "LIVE", s_) for s_ in range(1, 11)))
 check("live config: the SIMULATION slots keep trading on paper", st.entries_allowed(live, "SIMULATION"))
 
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")

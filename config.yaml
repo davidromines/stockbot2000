@@ -423,38 +423,21 @@ capital:
   stocks_usd: 100.0
 
 slots:
-  count: 6                 # owner 2026-12-08: Nasdaq + the five Lab strategies, ~$12.50 each (was 5 x $20)
-  capital_per_slot: 12.5
-  # Owner 2026-12-08: "stop real money on swing". Medium-term slots BUY only in the modes listed (slot_trader.
-  # entries_allowed); LIVE left out, so no new real-money swing positions. LIVE still runs stops, time limits, strategy
-  # exits, reconciliation and the Runner backstop, so held positions leave by their own rules. SIMULATION keeps trading
-  # the slots on paper. The Intraday Runners (intraday.stage / intraday_twin.stage) are separate. Add LIVE to resume.
-  entry_modes: [SIMULATION, SHADOW]
-  # Owner 2026-12-08: "turn those into real money slots and start trading them" — the two bull/bear switching funds
-  # that made money on paper (09-16 -> 12-04: Nasdaq +3.5%, Energy +3.4%, one switch each). A pinned slot belongs to
-  # the owner: the ranking never releases, replaces or refills it (slots.reserved), it may buy in LIVE although
-  # swing buys are off, it never takes a stand-in, and it keeps the ordinary risk checks: Energy waits in cash while
-  # its fund holds ERY (fund size $47M, under the $100M minimum; owner: wait for ERX). Stop: the slot's 3x ATR
-  # (slots.pair_risk) lifted to 6x by wide_stop. Remove an entry to unpin.
-  pinned:
-    # Owner 2026-12-10: slot 1 trades the Goulding-Harvey-Mazzoleni rule (pair:nasdaq_ghm, nasdaq_turning_points_v1:
-    # PSQ only when QQQ's 12-month AND 1-month returns are both down at a month-end; fewer switches). The old rule
-    # (pair:nasdaq_1x, roc 120 / min_hold 20) keeps its paper fund open so the two records can be compared later.
-    - {slot: 1, key: "pair:nasdaq_ghm", version: 1, reason: "owner chose the GHM turning-point rule (2026-12-10); old rule nasdaq_1x kept on paper for review"}
-    # Owner 2026-12-17 ("give factor a basket") and 2026-12-23 (market review #3: slot 3, the weakest holder, not slot 5):
-    # the factor basket fund (published_basket_v1 v2 PASS), 10 names at equal weight, $25 (capital_by_slot).
-    - {slot: 3, key: "paper:589c667aa545", version: 1, reason: "owner: the published-factor basket (published_basket_v1 v2 PASS) in slot 3, 2026-12-23"}
-    # Slots 2-6 were pinned to five Lab strategies on 12-08; since 12-09 the nightly profit rotation (below) owns them.
-    # slot 4 (Energy switching) removed by the owner later 12-08: pair_stop_study_v1 found the rule lost ~28%/yr from 2020
-  # Stage AP (owner 2026-12-25 "Let's make a slot for precious metals"): slot 6 holds one of metals.py's rules (a metal
-  # fund or cash) and nothing else. `holder`: "pair:<rule>" once a rule has earned it (docs/METALS_PLAN.md, "Who gets
-  # the slot") or the owner chooses one; null = the slot stays in cash.
-  metals: {slot: 6, holder: null}
-  # Market review 2026-12-23 (owner "go"): the two sleeves with long-history evidence carry $25 (Nasdaq GHM slot 1, the
-  # factor basket slot 3); every other slot capital_per_slot. slots.current applies it.
-  capital_by_slot: {1: 25.0, 3: 25.0}
+  # Stage AQ (owner directive 2026-12-26, docs/ADDENDUM_I_OWNER_DIRECTIVE.md): ten slots, all filled nightly from the
+  # contender list (profit_rotation below), none pinned, none left in cash.
+  count: 10
+  capital_per_slot: 10.0   # the simulated books, and the fallback while no live account reading exists
+  # A slot is a share of the live account: equity x fraction, split by weight (1 for a slot not named). The same settings
+  # fit $77 and $1,000. Slot 3 carries two shares: the ten-name factor basket (it had $25 against $12.50 before).
+  share_of_account: {fraction: 0.98, weights: {3: 2}}
+  fill_idle: true          # money a slot's own strategy cannot spend buys the next best contenders' picks
+  standin_tries: 15        # contenders tried for each slot in one buying pass
+  run_off: true            # a slot that changes strategy keeps what it holds until each position's own stop, limit or exit
+  max_buys_per_pass: 15    # Robinhood throttles long passes (429 on 09-28); the next 5-minute poll carries on
+  entry_modes: [SIMULATION, SHADOW, LIVE]
   # ghm_cash_v1 PASS: in the down state the Nasdaq slot holds cash instead of PSQ (slot_trader._pair_signals).
   pair_cash_when_down: ["nasdaq_ghm"]
+  # From here to `review`: the older score ranking (slots.plan), which owns no slot while the rotation fills all ten.
   max_per_family: 1   # owner 2026-09-28: one slot per strategy family (was 4; two earnings-surprise variants at corr 0.65 got in)
   # Owner's rule 2026-09-24: slots always hold the top five of the ranking;
   # paper evidence moves strategies up and down continuously. A holder is
@@ -462,7 +445,7 @@ slots:
   # return per trade), after min_hold_sessions, at most max_replacements_per_day.
   min_advantage_score: 0.002
   min_hold_sessions: 999    # owner 2026-10-19 (Stage AD H2): holders keep their slot until their own stop/time/exit; was 3
-  entry_retry_minutes: 20   # owner 2026-09-28: retry the buying pass every 20 min while a slot is empty
+  entry_retry_minutes: 20   # owner 2026-09-28: retry the buying pass every 20 min while a slot has money to spend
   standins: 10              # stand-in strategies recorded daily for idle slots (was 5)
   max_replacements_per_day: 0   # owner 2026-10-19 (H2): no score-based replacement until the monthly review (AD2.3); was 2. Ineligibility releases still happen
   # Stage AD2.3 (owner H2, 2026-10-19): the monthly review. Score-based replacement only on the month's first session,
@@ -552,7 +535,7 @@ slots:
   # no tighter (slot_stops_v1) or wider width passed for any of them.
   stop_overrides:
     "pair:nasdaq_ghm@v1": 10.0
-    # Stage AP: the metals rules carry the same 10x, fixed in docs/METALS_PLAN.md before their battery ran with it
+    # The metals rules (metals.py; on paper, and candidates for any slot) carry the same 10x, fixed in docs/METALS_PLAN.md before their battery ran with it
     "pair:gold_mom24@v1": 10.0
     "pair:gold_ma36@v1": 10.0
     "pair:gold_mom12@v1": 10.0
@@ -579,32 +562,33 @@ pnl_report:
   cash_move_usd: 5.0
   cash_move_pct: 3.0
 
-# The nightly profit rotation (profit_rotation.py, daily.sh [9k8]; owner 2026-12-08: "a system that will always find the
-# next best model and move it into the real money system"). Each paper strategy is judged on its OWN closed paper
-# trades since `since` (next-open fills, after costs): it qualifies with >= min_trades trades on >= min_days separate
-# days, above zero overall and in both halves. The rotation slots hold the best qualifiers; a holder that stops
-# qualifying is replaced by the next best (at most max_changes releases a night); a holder that still qualifies is
-# never swapped for a slightly better one (forced selling was October's main loss). Every change goes to Telegram.
-# Rotation slots behave like pinned ones: they buy in LIVE, take no stand-ins, keep their strategies' own stops.
+# The nightly rotation (profit_rotation.py, daily.sh [9k8]; owner 2026-12-08: "a system that will always find the next best
+# model and move it into the real money system"). Rule `contenders` (owner directive 2026-12-26): every strategy that made
+# money on every period it was measured on, and has a stop and an exit limit, is a contender (contenders.py), ranked by how
+# many independent checks it survives, then by its worst period. The ten slots hold the best that are different from each
+# other. A holder leaves when it loses money on paper or live, or falls below keep_rank. Earlier rules, still in the
+# module for comparison: closed (12-08), honest (12-24, the luck bar: it left slots empty).
 profit_rotation:
   enabled: true
-  slots: [2, 4, 5]           # slot 3 holds the factor basket from 2026-12-23 (pinned); slot 6 precious metals from 12-25
-  # Market review 2026-12-23 #4 (owner "go"): from 12-24 the honest record decides (open positions marked, >= 20 entry
-  # dates, the luck bar for every candidate): a holder keeps its slot only while it clears the bar.
-  rule: honest
-  honest_from: "2026-12-24"
+  rule: contenders
+  slots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  max_changes: 3             # releases a night; empty slots are always filled
+  contenders:
+    keep_rank: 100           # a holder stays while it is a contender in the first 100
+    max_corr: 0.9            # nearly the same portfolio as a better one already in a slot
+    owner_keep: ["paper:589c667aa545"]   # owner 2026-12-26: slot 3's factor basket stays while it makes money
+  honest_from: "2026-12-24"  # the honest record is still computed and printed beside the list
   since: "2026-09-28"        # the Lab survivors' entries before this were a replay (audit A4)
   min_trades: 30
   min_days: 10
-  max_changes: 2
 
-# Stage AG3/AG4: the stress battery beside every slot decision (stress_gate.py, daily.sh [9k9]).
+# The stress battery (stress_gate.py, daily.sh [9k9]): tests the best-placed contenders without a verdict. A PASS moves a
+# strategy up the list and a FAIL down; it bars none (owner directive 2026-12-26).
 stress_gate:
-  block_newcomers: true      # owner 2026-12-24 "Yes for new comers": the rotation fills a slot only with a battery PASS;
-                             # untested or untestable = blocked. Holders and pinned slots are only recorded.
-  next_in_line: 5            # candidates closest behind the rotation's bar, tested before they qualify
-  max_tests: 6               # untested strategies a night
-  nights: 20                 # then the owner decides about holders that fail (AG4)
+  block_newcomers: false
+  next_in_line: 15           # contenders without a verdict looked at each night
+  max_tests: 15              # untested strategies a night
+  nights: 20
 
 # Sourced market-cap fallback (market_caps.py) for names the filings miss —
 # GEN and NWSA were refused as "unknown" on the first LIVE session. The filing

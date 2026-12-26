@@ -1,6 +1,6 @@
 """Stage AG3: the stress battery beside each night's slot decisions, in shadow (stress_gate.py). Pinned: who is recorded and
-as what, what the battery would say of each, a version is tested once, it changes no slot itself, and (AG4) the rotation lets
-a newcomer in only on a PASS while holders keep their slots whatever it says."""
+as what, what the battery would say of each, a version is tested once, it changes no slot itself, (AG4) with block_newcomers on
+a newcomer needs a PASS, and (AQ, the live setting) the best-placed contenders without a verdict are tested and none barred."""
 import runtime  # noqa: F401
 import json
 import sqlite3
@@ -140,7 +140,25 @@ check("if the verdicts cannot be read, no newcomer enters and holders are handle
       not p["assign"] and names(p, "release") == ["bad"] and p["keep"] == [(2, "paper:old")] and len(p["blocked"]) == 3, p["blocked"])
 c.execute("ALTER TABLE gone RENAME TO stress_battery")
 from universe import load_config
-check("it is on in config.yaml", sg.settings(load_config())["block_newcomers"] is True)
+check("config.yaml (owner 12-26): the battery ranks, it bars nobody", sg.settings(load_config())["block_newcomers"] is False)
+
+# --- AQ: under the contender rule the queue is the list's best-placed strategies without a verdict -----------------------
+RANKED = {**cfg, "profit_rotation": {**cfg["profit_rotation"], "rule": "contenders"},
+          "stress_gate": {"block_newcomers": False, "next_in_line": 2}}
+queue = lambda: [k.split(":")[1] for _, k, _, what in sg.decisions(c, RANKED, DAY) if what == "next"]   # noqa: E731
+check("no contender list yet: nothing is queued", queue() == [])
+import contenders
+contenders.init(c)
+for day, rows in (("2026-12-25", [("yesterday", 1, None)]),
+                  (DAY, [("spare", 1, 1), ("fresh1", 2, None), ("old", 3, None), ("fresh2", 4, None), ("fresh3", 5, None),
+                         ("money_loser", None, None)])):
+    for k, rank, bat in rows:
+        c.execute("INSERT INTO contenders (as_of, strategy_key, version, rank, battery) VALUES (?,?,1,?,?)", (day, f"paper:{k}", rank, bat))
+check("tested: tonight's list, best first; not a holder, not one with a verdict, not one that lost money",
+      queue() == ["fresh1", "fresh2"], queue())
+for d in ("2026-12-21", "2026-12-22", "2026-12-23"):
+    c.execute("INSERT INTO stress_gate_shadow (as_of, strategy_key, version, decision) VALUES (?, 'paper:fresh1', 1, 'next')", (d,))
+check("one that three nights could not test lets the next one through", queue() == ["fresh2", "fresh3"], queue())
 
 src = Path(sg.__file__).read_text()
 check("the gate imports no broker, execution or trader", not any(w in src for w in ("import execution", "import broker", "robinhood",

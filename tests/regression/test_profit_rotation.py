@@ -85,9 +85,10 @@ check("rotation slots behave like pinned ones", slots.owner_slots(CFG) == {2, 3,
       and st.entries_allowed(CFG, "LIVE", 3) and not st.entries_allowed(CFG, "LIVE", 1))
 check("disabled: no rotation slots", slots.rotation_slots({"profit_rotation": {"enabled": False, "slots": [2]}}) == set())
 live = load_config()
-check("live config (12-25): rotation on for slots 2, 4, 5 by the honest rule; Nasdaq pinned in 1, the factor basket in 3",
-      slots.rotation_slots(live) == {2, 4, 5} and set(slots.pinned(live)) - {6} == {1, 3}
-      and live["profit_rotation"].get("rule") == "honest")
+check("live config (owner 12-26): the contender rule fills all ten slots; only the factor basket keeps its slot while it makes money",
+      slots.rotation_slots(live) == set(range(1, 11)) and not slots.pinned(live)
+      and live["profit_rotation"].get("rule") == "contenders"
+      and live["profit_rotation"]["contenders"]["owner_keep"] == ["paper:589c667aa545"])
 
 print("\n  ALL PASS" if not FAILS else f"\n  FAILED: {FAILS}")
 raise SystemExit(1 if FAILS else 0)

@@ -555,7 +555,7 @@ def rotation_slots(cfg: dict | None) -> set:
 
 def owner_slots(cfg: dict | None) -> set:
     """Slots that follow the owner's rules rather than the ranking: pinned slots, the metals slot and profit-rotation
-    slots. They may buy in LIVE, never take stand-ins, and keep their strategies' own stops."""
+    slots. They may buy in LIVE, take stand-ins only with slots.fill_idle, and keep their strategies' own stops."""
     return set(pinned(cfg)) | metals_slot(cfg) | rotation_slots(cfg)
 
 

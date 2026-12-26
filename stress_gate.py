@@ -1,9 +1,10 @@
 """
 Stage AG3/AG4 — the stress battery beside every slot decision (plan: docs/STRESS_BATTERY_PLAN.md).
 
-NEWCOMERS (owner 2026-12-24: "Yes for new comers"): while `block_newcomers` is on, the profit rotation gives a slot only to
-a strategy whose newest battery (stress_battery.py) is a PASS: profit_rotation.battery_block reads verdict() below.
-HOLDERS and the owner's pins are only recorded: after `nights` of it the owner decides about them.
+Since the owner directive of 2026-12-26 (Stage AQ) the battery RANKS and does not bar: under profit_rotation.rule
+`contenders` a PASS adds a check to a strategy's place in the list and a FAIL takes one away (contenders.judge), and this
+module tests the best-placed contenders that have no verdict yet. `block_newcomers` (owner 2026-12-24) is off; while it is
+on, the older rules give a slot only to a strategy whose newest battery is a PASS (profit_rotation.battery_block).
 
 Every night, after the rotation has acted, this tests what has no verdict yet and records what the battery says about each
 strategy the decision touched. It changes no slot itself.
@@ -13,8 +14,9 @@ strategy the decision touched. It changes no slot itself.
     kept        a rotation holder that stays                                   keep it / flag it
     assigned    a strategy the rotation put in a slot tonight                  allow it / refuse it
     qualifies   clears the rotation's rule but holds no slot                   allow it / refuse it
-    next        the closest behind the bar: enough dates, above zero in both   allow it / refuse it
-                halves, ranked by t (`next_in_line` of them)
+    next        rule contenders: the best-placed contenders without a verdict   allow it / refuse it
+                (`next_in_line`); the older rules: the closest behind the bar,
+                enough dates, above zero in both halves, ranked by t
     released    left a slot tonight                                            (recorded only)
 
 A strategy version is tested once, the first night it appears, at most `max_tests` a night (about six minutes for the
@@ -63,6 +65,34 @@ def decisions(conn, cfg, as_of: str) -> list:
             "assigned" if (sl, h["strategy_key"]) in new else "kept") for sl, h in sorted(held.items())]
     out.sort(key=lambda x: x[3] == "assigned")
     seen = {k for _, k, _, _ in out}
+    if pr.settings(cfg).get("rule") == "contenders":
+        out += [(None, key, ver, "next") for key, ver in _untested_contenders(conn, seen)[:settings(cfg)["next_in_line"]]]
+    else:
+        out += _behind_the_bar(conn, cfg, seen)
+    seen = {k for _, k, _, _ in out}
+    for sl, action, key, ver in tonight:
+        if action == "RELEASE" and key not in seen:
+            seen.add(key)
+            out.append((sl, key, int(ver or 1), "released"))
+    return out
+
+
+def _untested_contenders(conn, seen: set) -> list:
+    """The stored contender list's strategies without a battery verdict, best first. One that three nights could not test
+    is passed over, so it cannot hold up the queue."""
+    import contenders
+    if not contenders.stored(conn, 1):
+        return []
+    stuck = {r[0] for r in conn.execute("SELECT strategy_key FROM stress_gate_shadow WHERE verdict IS NULL AND decision='next' "
+                                        "GROUP BY 1 HAVING COUNT(DISTINCT as_of) >= 3")}
+    return [(k, int(v)) for k, v in conn.execute(
+        "SELECT strategy_key, version FROM contenders WHERE as_of=(SELECT MAX(as_of) FROM contenders) AND rank IS NOT NULL "
+        "AND battery IS NULL ORDER BY rank").fetchall() if k not in seen | stuck and verdict(conn, k, int(v))[0] is None]
+
+
+def _behind_the_bar(conn, cfg, seen: set) -> list:
+    """The older rules' candidates: who qualifies without a slot, and who is closest behind."""
+    out = []
     ranked = sorted((r for r in pr.honest(conn, cfg).values() if r["key"] not in seen), key=lambda r: -r["t"])
     need = pr._honest_cfg(cfg)["min_dates"]
     close = [r for r in ranked if not r["qualifies"] and r["dates"] >= need and r["mean"] > 0
@@ -70,11 +100,6 @@ def decisions(conn, cfg, as_of: str) -> list:
     for what, rows in (("qualifies", [r for r in ranked if r["qualifies"]]),
                        ("next", close[:settings(cfg)["next_in_line"]])):
         out += [(None, r["key"], pr._version(conn, r["key"]), what) for r in rows]
-    seen = {k for _, k, _, _ in out}
-    for sl, action, key, ver in tonight:
-        if action == "RELEASE" and key not in seen:
-            seen.add(key)
-            out.append((sl, key, int(ver or 1), "released"))
     return out
 
 
@@ -124,7 +149,8 @@ def record(conn, cfg, as_of: str | None = None, test=sb.run) -> list:
 
 def _title(cfg) -> str:
     return "STRESS GATE (" + ("newcomers need a pass; holders only recorded)" if settings(cfg)["block_newcomers"] else
-                              "shadow; changes nothing)")
+                              "a pass or a fail moves a strategy up or down the contender list; it bars none)"
+                              if pr.settings(cfg).get("rule") == "contenders" else "shadow; changes nothing)")
 
 
 def render(rows: list, nights: int, cfg: dict) -> str:

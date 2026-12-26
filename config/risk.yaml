@@ -34,7 +34,7 @@ max_trade_dollars: 25.0          # one order
 max_position_dollars: 25.0       # one symbol, total
 max_position_percent: 30.0       # one symbol as % of portfolio
 max_portfolio_exposure: 100.0    # % of equity that may be deployed
-max_open_positions: 24           # owner 2026-12-08: 6 slots x up to 4 stocks (the plan the owner chose); was 5. Dollars unchanged (~$75)
+max_open_positions: 55           # owner 2026-12-26: ten slots (9 x 4 stocks + slot 3's 10 = 46, plus names left to run off); was 24. Dollars per position unchanged
 
 # --- loss limits -----------------------------------------------------------
 # Breaching either trips a kill switch; see killswitch.py. They are checked
@@ -52,7 +52,7 @@ drawdown_review_percent: 20.0    # new entries are refused; exits and stops stil
 # --- throttles -------------------------------------------------------------
 # A runaway loop is far more likely than a runaway strategy. These bound the
 # damage a bug can do in one session.
-max_orders_per_day: 20                # was 10; the Intraday Runner adds up to 6 orders a day to the medium-term slots (owner 2026-10-15)
+max_orders_per_day: 60                # owner 2026-12-26: ten slots fill with up to 46 purchases on the first day, sales besides; was 20
 max_orders_per_symbol_per_day: 2
 
 # --- signal quality --------------------------------------------------------

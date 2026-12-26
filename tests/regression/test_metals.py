@@ -135,9 +135,8 @@ check("held: it is assigned like a pin and may buy for real", (6, "pair:gold_mom
       and slots.current(s, CFG)[6]["strategy_key"] == "pair:gold_mom12" and st.entries_allowed(CFG, "LIVE", 6))
 check("no metals slot in the config: nothing changes", slots.metals_slot({}) == set() and slots.pinned({}) == {})
 live = load_config()["slots"]
-holder = live["metals"]["holder"]
-check("live config: slot 6, held by a metals rule or empty, each rule with the 10x stop its battery ran with",
-      live["metals"]["slot"] == 6 and (holder is None or holder in {mt.key(n) for n in mt.RULES})
+check("live config (12-26): no slot is set aside for metals; each rule keeps the 10x stop its battery ran with",
+      "metals" not in live and slots.metals_slot({"slots": live}) == set()
       and all(live["stop_overrides"].get(f"{mt.key(n)}@v1") == 10.0 for n in mt.RULES))
 
 print("\n  ALL PASS" if not failed else f"\n  {failed} FAILED")
