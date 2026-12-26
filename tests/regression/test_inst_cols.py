@@ -2,7 +2,6 @@
 import runtime  # noqa: F401  — must precede numpy/pandas
 import io
 import sqlite3
-import sys
 import tempfile
 import zipfile
 from pathlib import Path
