@@ -528,6 +528,29 @@ def _big_runs():
         lambda p: and_(gt(sf.rank(c("run_edge")), k(p["q"] - 0.03)), gt(sf.rank(c("run_up")), k(0.9))))
 
 
+def _dividends():
+    # Stage AQ11: the days around an ex-day (dividend_cols.py). The next one is expected from the past ones, not read from an announcement.
+    c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
+
+    def add(name, league, why, entry, grid, exit=None):
+        sf.family(name, league, why, grid, lambda p: sf.G(entry(p), exit and exit(p), p["stop"], p["hold"]), data=("features", "prices", "dividends"))
+    add("before_ex_day", "tactical", "Buyers who want the dividend bid the stock up in the weeks before its ex-day (Hartzmark and Solomon 2013). Sold as it arrives.",
+        lambda p: and_(lt(c("div_next"), k(p["d"])), and_(gt(c("div_next"), k(p["d"] - 8)), gt(c("div_yield"), k(p["y"])))),
+        {"d": [15, 30], "y": [0.0, 0.0075], "hold": [10, 20], "stop": [3.0]}, lambda p: lt(c("div_since"), k(2)))
+    add("dividend_capture", "tactical", "Bought days before the ex-day and sold after it: the price falls by less than the dividend (Elton and Gruber 1970).",
+        lambda p: and_(lt(c("div_next"), k(4)), and_(gt(c("div_next"), k(0)), gt(c("div_yield"), k(p["y"])))),
+        {"y": [0.005, 0.0125], "hold": [5, 10], "stop": [3.0, 5.0]})
+    add("after_ex_day", "mean_reversion", "Holders who only wanted the dividend sell on its ex-day, and the price recovers in the weeks after.",
+        lambda p: and_(lt(c("div_since"), k(3)), gt(c("div_yield"), k(p["y"]))), {"y": [0.0, 0.0075, 0.0125], "hold": [10, 20], "stop": [3.0]})
+    add("dividend_raise", "momentum", "A raise says what managers expect, and prices take months to follow (Michaely, Thaler and Womack 1995).",
+        lambda p: and_(lt(c("div_since"), k(5)), gt(c("div_growth"), k(p["g"]))), {"g": [0.1, 0.25], "hold": [20, 60], "stop": [3.0, 5.0]})
+    add("first_dividend", "momentum", "Stocks that start to pay keep rising for up to a year (Michaely, Thaler and Womack 1995).",
+        lambda p: lt(c("div_first"), k(p["d"])), {"d": [5, 60], "hold": [60], "stop": [3.0, 5.0]})
+    add("dividend_growers", "value", "Companies that raise their dividend every year are the steady ones; bought in a rising trend or on a dip in it.",
+        lambda p: and_(gt(c("div_raises"), k(p["n"])), and_(gt(c("price_above_sma200"), k(0.5)), lt(c("rsi_14"), k(p["rsi"])))),
+        {"n": [4, 9], "rsi": [40, 100], "hold": [20, 60], "stop": [5.0]})
+
+
 def _patterns():
     # Stage AQ9b: every chart and candlestick pattern, trader setup and classic indicator in pattern_rules.py is a family.
     import patterns
@@ -553,5 +576,5 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _patterns):
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _dividends, _patterns):
     _add()

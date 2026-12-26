@@ -108,6 +108,7 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 | `industry_cols.py --build [--all]` | each industry's return, breadth of its large stocks and the gap between cheap and dear stocks; nightly |
 | `event_cols.py --load \| --daily --days N` | 13D filings and spin-off registrations from EDGAR, and split days; nightly |
 | `run_model.py --build \| --score \| --report` | big runs: every stock's odds of a 20% rise and of a 20% fall in 20 sessions, one model a year; nightly |
+| `dividend_cols.py --pull` | cash dividends since 1995 from Yahoo, once and resumable; the nightly price top-up adds the new ones |
 | `cot.py --load [--all]` | what hedgers and large speculators hold in 13 futures markets, weekly from the CFTC; nightly |
 | `remeasure.py --run \| --reopen \| --report` | Measures strategies again after the data behind their results was corrected; keeps the old results |
 | `research_loop.py --run \| --report` | One step of the research that never stops; `--report` shows the last runs. `touch data/STOP_LAB` stops it |

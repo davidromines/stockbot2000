@@ -275,6 +275,21 @@ def record_splits(conn, long_df) -> int:
     return len(ev)
 
 
+def record_dividends(conn, long_df) -> int:
+    """Store the cash dividends a fetch returned (dividend_cols.py). Its closes are already marked down for them."""
+    import dividend_cols
+    import pandas as pd
+    if long_df is None or long_df.empty or "dividends" not in long_df.columns:
+        return 0
+    paid = pd.to_numeric(long_df["dividends"], errors="coerce").fillna(0) > 0
+    if not paid.any():
+        return 0
+    dividend_cols.init(conn)
+    d = long_df[long_df["ticker"].isin(set(long_df.loc[paid, "ticker"]))].dropna(subset=["close"]).sort_values(["ticker", "date"])
+    return dividend_cols.store(conn, [(t, *x) for t, g in d.groupby("ticker", sort=False)
+                                      for x in dividend_cols.found(g["date"].to_numpy(), g["close"], g["dividends"], adjusted=True) if x[2] is not None])
+
+
 def basis_ratio(conn, ticker: str, sub, n: int = 5) -> float | None:
     """Median of stored close / fetched close over the earliest `n` dates both hold: 1.0 when the source's adjustment
     basis is the one stored; None when nothing overlaps (a new ticker, or a gap wider than the window)."""
@@ -335,9 +350,10 @@ def fix_unadjusted(conn, df):
 
 
 def _ingest(conn, long_df):
-    """A fetched long frame, ready to compare and store: split events recorded first (the event row can carry no prices
+    """A fetched long frame, ready to compare and store: split and dividend events recorded first (the event row can carry no prices
     and would be dropped), rows without a close and in-progress bars dropped, splits the source left unadjusted fixed."""
     record_splits(conn, long_df)
+    record_dividends(conn, long_df)
     return fix_unadjusted(conn, completed_bars(long_df.dropna(subset=["close"])))
 
 

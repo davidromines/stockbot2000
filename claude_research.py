@@ -128,7 +128,8 @@ def brief(conn) -> str:
         ke._system_prompt().split("GENOME GRAMMAR")[1].strip(),
         "", "MORE COLUMNS A RULE MAY READ", *[f"{m}: {', '.join(c)}" for m, c in own.items()],
         "(pat_* are 0 or 1 on the day the pattern completes; ind_* belong to the stock's industry; evt_* count sessions since the event; "
-        "shr_* are share volume against shares outstanding; run_* are a model's odds of a 20% move in the next 20 sessions)",
+        "shr_* are share volume against shares outstanding; run_* are a model's odds of a 20% move in the next 20 sessions; "
+        "div_* are about a stock's cash dividends)",
         "", "KINDS STILL OPEN IN THE CATALOGUE", *[f"- {k}: {v}" for k, v in todo],
         "", "TOPICS ALREADY SEARCHED (newest first)", *([f"- {d} {t} ({n} added)" for d, t, n in log] or ["- none yet"]),
         "", "HOW THE LAST ONES ENDED", *([f"- {n}: {s}" for n, s in ended] or ["- none yet"]),
