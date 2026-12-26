@@ -194,8 +194,8 @@ def _obj(entry: dict, tr: dict, g: dict, key: str, name: str, source: str, paren
             "position_sizing": "$20 per position (slot rule)"}
 
 
-def reproduce(conn) -> list:
-    """Register the ORIGINAL REPRODUCTION of every translatable entry that has none."""
+def reproduce(conn, only: list | None = None) -> list:
+    """Register the ORIGINAL REPRODUCTION of every translatable entry (or of `only` these) that has none."""
     if not _has(conn, "knowledge_translations"):
         return []
     rows = conn.execute("""SELECT t.*, e.strategy_name, e.source_type AS stype, e.original_claim,
@@ -203,6 +203,7 @@ def reproduce(conn) -> list:
         LEFT JOIN knowledge_reproductions r USING (entry_id)
         WHERE r.entry_id IS NULL AND t.genome IS NOT NULL
           AND t.machine_translatable IN ('YES','PARTIAL') AND t.data_available LIKE 'YES%'""").fetchall()
+    rows = [r for r in rows if only is None or r["entry_id"] in only]
     head, data_v = _git_head(), conn.execute("SELECT MAX(date) FROM prices").fetchone()[0]
     out = []
     for r in rows:

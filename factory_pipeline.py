@@ -313,19 +313,16 @@ def live_candidates(conn, cfg) -> list:
             if league.canonical(r["state"]) in (league.LIVE_CANDIDATE, league.LIVE)]
 
 
-def run(conn, cfg, budget: int | None = None) -> dict:
-    so.init(conn)
-    discovery.init(conn)
-    summary = {"plan": discovery.plan(conn, cfg), "processed": {}, "recycled": []}
+def batch(conn, cfg, items: list, done=None) -> dict:
+    """Test [(key, version)] together: the first window for all, then the second for those that made money. One panel in
+    memory at a time. -> (key, version): end state; done(key, version, end) is called as each one finishes."""
     global _COLS
-    batch = discovery.take(conn, cfg, budget)
-    batch = [it for it in batch if it.get("strategy_key")]
-    gs = [so.genome(conn, it["strategy_key"], it["version"]) for it in batch]
+    gs = [so.genome(conn, k, v) for k, v in items]
     _COLS = storage.columns_read([g for g in gs if g]) if gs else None
-    need = any(_needs_fund(so.meta(conn, it["strategy_key"], it["version"]) or {}, g) for it, g in zip(batch, gs) if g)
+    need = any(_needs_fund(so.meta(conn, k, v) or {}, g) for (k, v), g in zip(items, gs) if g)
+    out = {}
 
-    def step(item, fn, *a):
-        key, ver = item["strategy_key"], item["version"]
+    def step(key, ver, fn, *a):
         try:
             return fn(conn, cfg, key, ver, *a)
         except Exception as e:                                   # noqa: BLE001
@@ -333,21 +330,33 @@ def run(conn, cfg, budget: int | None = None) -> dict:
             so.decide(conn, key, ver, "RESEARCH_MORE", f"pipeline error: {type(e).__name__}: {e}")
             return "ERROR"
 
-    def finish(item, end: str):
-        rq.set_status(conn, item["id"], "done", end)
-        summary["processed"][f"{item['strategy_key']} v{item['version']}"] = end
-        log.info(f"{item['strategy_key']} v{item['version']} -> {end}")
+    def finish(key, ver, end: str):
+        out[(key, ver)] = end
+        if done:
+            done(key, ver, end)
+        log.info(f"{key} v{ver} -> {end}")
 
     second = []
-    for item in batch:
-        got = step(item, backtest, need)
+    for key, ver in items:
+        got = step(key, ver, backtest, need)
         if isinstance(got, str):
-            finish(item, got)
+            finish(key, ver, got)
         else:
-            second.append((item, got))
-    for item, got in second:
-        finish(item, step(item, validate, got))
+            second.append((key, ver, got))
+    for key, ver, got in second:
+        finish(key, ver, step(key, ver, validate, got))
     _PANELS.clear()
+    return out
+
+
+def run(conn, cfg, budget: int | None = None) -> dict:
+    so.init(conn)
+    discovery.init(conn)
+    summary = {"plan": discovery.plan(conn, cfg), "processed": {}, "recycled": []}
+    ids = {(it["strategy_key"], it["version"]): it["id"]
+           for it in discovery.take(conn, cfg, budget) if it.get("strategy_key")}
+    ends = batch(conn, cfg, list(ids), lambda k, v, end: rq.set_status(conn, ids[(k, v)], "done", end))
+    summary["processed"] = {f"{k} v{v}": end for (k, v), end in ends.items()}
     summary["recycled"] = discovery.recycle(conn, cfg)
     summary["forward"] = evaluate_forward(conn, cfg)
     return summary

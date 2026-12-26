@@ -196,12 +196,13 @@ def sealed_holders(conn, cfg, apply_: bool = False) -> dict:
     return {"experiment": SEALED_EXP, "status": "COMPLETE", "window": [START, end], "holders": rows, "passed": n}
 
 
-def run(conn, cfg, limit: int | None = None) -> dict:
-    """Every candidate once. Panels are loaded once per kind (price-only / with the panel)."""
+def run(conn, cfg, limit: int | None = None, only: list | None = None) -> dict:
+    """Every candidate once (`only`: just these (key, version)). Panels are loaded once per kind (price-only / with the panel)."""
     import factory_pipeline as fp
     init(conn)
     end = conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()[0]
-    todo = candidates(conn)[:limit] if limit else candidates(conn)
+    todo = [c for c in candidates(conn) if only is None or (c[0], c[1]) in only]
+    todo = todo[:limit] if limit else todo
     out = {"evaluated": 0, "positive": 0, "negative": 0, "no_trades": 0, "errors": 0, "window": [START, end]}
     # The random-entry null for this window loads its own full panel; build it (it is
     # stored) BEFORE a strategy panel is in memory — together they passed 5 GB (OOM, 09-27).
