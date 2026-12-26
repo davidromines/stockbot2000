@@ -40,6 +40,10 @@ import pandas as pd
 # search also gets raw price, volume and liquidity, which the classifier does not.
 BASE_PRIMITIVES = ["close", "volume", "returns", "dollar_volume_20"]
 
+# Columns that are worked out only when a rule names them (storage.OWN). One that is absent is a loading
+# mistake, so it stops the run instead of reading as "never true".
+OWN_COLUMNS = ("pat_", "fil_")
+
 TS_TRANSFORMS = ("lag", "delta", "zscore", "pct_change")   # within a ticker
 XS_TRANSFORMS = ("rank",)                                   # across tickers, same day
 COMPARISONS = ("gt", "lt", "crosses_above", "crosses_below")
@@ -283,6 +287,8 @@ def _evaluate(node: dict, df: pd.DataFrame, memo: Memo | None) -> pd.Series:
         col = node["col"]
         if col not in df.columns and col.startswith("cal_") and "date" in df.columns:
             return _calendar_col(df, col)
+        if col not in df.columns and col.startswith(OWN_COLUMNS):
+            raise KeyError(f"{col} is not on this panel: load it with storage.attach_fundamentals(extras=...) or ensure_own")
         if col not in df.columns:
             return pd.Series(np.nan, index=df.index, dtype="float64")
         return df[col].astype("float64")

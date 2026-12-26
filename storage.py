@@ -726,12 +726,19 @@ ATTACHED_COLS = ("alpha_252", "short_volume_ratio_20", "analog_p_up", "analog_me
                  "composite", "insider_buy_usd_90", "insider_buyers_90", "opp_buyers_90",
                  "congress_buyers_90", "congress_sellers_90")
 PANEL_COLS = FUNDAMENTAL_PANEL_COLS + SUE_COLS + ATTACHED_COLS
+# Columns with a module of their own, worked out only when a rule names them (there are about 170): patterns.py.
+OWN = {"pat_": "patterns"}
+
+
+def own_columns(names) -> list:
+    """The columns among `names` that have a module of their own."""
+    return sorted(c for c in names if c.startswith(tuple(OWN)))
 
 
 def needs_panel(genome) -> bool:
     """True when a genome's rules read any column attach_fundamentals provides."""
     text = genome if isinstance(genome, str) else json.dumps(genome)
-    return any(f'"{c}"' in text for c in PANEL_COLS)
+    return any(f'"{c}"' in text for c in PANEL_COLS) or any(f'"{p}' in text for p in OWN)
 
 
 def columns_read(genomes) -> set:
@@ -741,6 +748,28 @@ def columns_read(genomes) -> set:
     for g in genomes:
         out |= set(re.findall(r'"col":\s*"([^"]+)"', g if isinstance(g, str) else json.dumps(g)))
     return out
+
+
+def attach_own(conn: sqlite3.Connection, df: "pd.DataFrame", names) -> "pd.DataFrame":
+    """Add the columns among `names` that have a module of their own (OWN)."""
+    import importlib
+    for prefix, module in OWN.items():
+        mine = [c for c in own_columns(names) if c.startswith(prefix)]
+        if mine:
+            df = importlib.import_module(module).attach(conn, df, mine)
+    return df
+
+
+def ensure_own(conn: sqlite3.Connection, df: "pd.DataFrame", genomes) -> None:
+    """The same for the columns these genomes read and `df` lacks, written INTO `df`, which others may share."""
+    import warnings
+    missing = [c for c in own_columns(columns_read(genomes)) if c not in df.columns]
+    if missing:
+        got = attach_own(conn, df[["ticker", "date"]].reset_index(drop=True), missing)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", pd.errors.PerformanceWarning)     # column by column on purpose: `df` is shared
+            for c in missing:
+                df[c] = got[c].to_numpy()
 
 
 def attach_fundamentals(conn: sqlite3.Connection, df: "pd.DataFrame",
@@ -763,7 +792,8 @@ def attach_fundamentals(conn: sqlite3.Connection, df: "pd.DataFrame",
     # not know). Each attached group is ~3M float32 values on a 4-year panel, and
     # attaching every group for every run took the survivorship backtest past its 6 GB
     # cap (OOM, 09-27 rehearsal) — so a caller that knows its strategies' columns asks for
-    # those only. Fundamentals are limited the same way through `cols`.
+    # those only. Fundamentals are limited the same way through `cols`. The pattern columns (OWN) are
+    # never part of "all": name them in `extras`, or add them afterwards with ensure_own.
     want = None if extras is None else set(extras)
 
     def wanted(*names):
@@ -817,7 +847,7 @@ def attach_fundamentals(conn: sqlite3.Connection, df: "pd.DataFrame",
     if wanted("congress_buyers_90", "congress_sellers_90"):
         import congress_trades
         out = congress_trades.attach(conn, out)                  # O-pol: House members' disclosed trades, 90 days
-    return out.drop(columns=["_t", "_d"])
+    return attach_own(conn, out.drop(columns=["_t", "_d"]), want or ())
 
 
 def _attach_alpha(conn, out, tickers, lo, hi):

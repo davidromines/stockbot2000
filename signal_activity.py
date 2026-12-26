@@ -12,6 +12,8 @@ import sys
 
 import pandas as pd
 
+import storage
+
 
 def measurable(genome) -> bool:
     """True only for a plain strategy genome with an entry rule.
@@ -98,6 +100,7 @@ def activity(conn, cfg, key, version, df=None, sessions=60) -> dict:
     if df is None:
         df = paper_trading._recent_frame(conn, cfg)
     try:
+        storage.ensure_own(conn, df, [g])
         gone = missing_columns(df, g)
         if gone:
             raise KeyError(f"frame lacks columns {gone}")

@@ -370,6 +370,14 @@ def _five_part():
         {"n": [4, 5], "hold": [10, 20]}, _g)
 
 
+def _patterns():
+    # Stage AQ9b: every chart and candlestick pattern, trader setup and classic indicator in pattern_rules.py is a family.
+    import patterns
+    for name, d in patterns.P.items():
+        sf.family(patterns.PREFIX + name, d["league"], f"{d['why']} ({d['source']})", {"hold": d["hold"], "stop": [d["stop"]]},
+                  lambda p, name=name: patterns.genome(name, p["hold"]), data=("features", "prices"))
+
+
 def link_library(conn):
     """Stamp strategy_library rows with the family that implements them.
 
@@ -387,5 +395,5 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part):
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _patterns):
     _add()

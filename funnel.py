@@ -378,6 +378,7 @@ _FAMILY_CAT = {
     "multi_signal": "Composite", "analog_top": "Composite", "analog_stop": "Composite",
     "kf_regime": "Regime", "kf_other": "Other", "lab_search": "Machine-Generated",
 }
+_PATTERN_CAT = {"pat_candle_": "Candlestick Pattern", "pat_chart_": "Chart Pattern", "pat_setup_": "Trader Setup", "pat_ind_": "Indicator"}
 
 
 def hypothesis_coverage(conn) -> dict:
@@ -396,7 +397,7 @@ def hypothesis_coverage(conn) -> dict:
     # Per-category aggregate
     cat_data: dict = {}
     for r in conn.execute("SELECT family, COUNT(*) n FROM strategy_meta GROUP BY family"):
-        cat = _FAMILY_CAT.get(r[0], "Other")
+        cat = _FAMILY_CAT.get(r[0]) or next((c for p, c in _PATTERN_CAT.items() if r[0].startswith(p)), "Other")
         cat_data[cat] = cat_data.get(cat, 0) + r[1]
     return {"lab": lab, "total_specs": total_specs, "total_families": total_fam,
             "kf_specs": kf, "non_kf_specs": total_specs - kf,

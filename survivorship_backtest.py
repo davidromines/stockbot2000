@@ -155,10 +155,11 @@ def window_of(cfg) -> tuple:
 
 # --- the synthetic panel ------------------------------------------------------------
 
-def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False) -> tuple:
+def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, extras=()) -> tuple:
     """
     (panel rows, exit prices) for the synthetic companies in `window` under `mode`,
-    shaped like storage.load_training_frame(include_liquidity, include_open).
+    shaped like storage.load_training_frame(include_liquidity, include_open). `extras`: the
+    columns the rules read; the patterns among them are worked out from the companies' own bars.
     """
     import features
     import universe_loader as ul
@@ -225,6 +226,10 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False) -
         else:
             for c in cols:
                 rows[c] = np.nan
+    pats = [c for c in extras or () if c.startswith("pat_")]
+    if pats:
+        import patterns
+        rows = patterns.attach_bars(rows, f[["ticker", "date", "open", "high", "low", "close", "volume"]], pats)
     for c in FEATURE_COLS + ["close", "open"]:
         rows[c] = rows[c].astype("float32")
     return rows, exits
@@ -342,7 +347,7 @@ def run(conn, cfg, only: list | None = None, refill: bool = False) -> dict:
             if mode == "exclude":
                 df, ex = real, real_ex
             else:
-                srows, sex = synthetic_frames(conn, cfg, window, mode, fundamentals=fund)
+                srows, sex = synthetic_frames(conn, cfg, window, mode, fundamentals=fund, extras=need_cols)
                 srows = _trim(srows, keep)
                 df, ex = _combine(real, srows), _combine(real_ex, sex)
                 del srows, sex                          # the combined copy is all that is needed now

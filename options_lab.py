@@ -939,6 +939,7 @@ def stock_signals(conn, cfg: dict, start: str, end: str, top: int = 5) -> dict:
                                      start_date=start, end_date=end, min_price=cfg["risk"].get("min_price"),
                                      min_dollar_volume=cfg["risk"].get("min_dollar_volume"), include_liquidity=True)
     df = storage.attach_fundamentals(conn, df).sort_values(["ticker", "date"])
+    storage.ensure_own(conn, df, [g for g in (so.genome(conn, r["strategy_key"], r["version"]) for r in rows) if g])
     out = {}
     for r in rows:
         g = so.genome(conn, r["strategy_key"], r["version"])

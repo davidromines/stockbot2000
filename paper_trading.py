@@ -267,6 +267,8 @@ def _recent_frame(conn, cfg: dict):
         # columns; without them they would silently never fire.
         df = storage.attach_fundamentals(conn, df)
         df = df.sort_values(["ticker", "date"])
+        # The pattern columns the open funds read, in one pass (_genome_signals adds any other when asked).
+        storage.ensure_own(conn, df, [r[0] for r in conn.execute("SELECT strategy FROM paper_runs WHERE status='open' AND strategy LIKE '{%'")])
         newest = (df["date"] == df["date"].max()).to_numpy()
         _FRAME.update(newest=newest, today=df[newest], memo=gn.Memo(), fires={})
     _FRAME["df"] = df
@@ -298,6 +300,7 @@ def _genome_signals(conn, cfg: dict, genome: dict):
     df = _recent_frame(conn, cfg)
     if df.empty:
         return df, set()
+    storage.ensure_own(conn, df, [genome])
     today = _FRAME["today"]
     cands = today[_fires(genome["entry"])].copy()
     # No score to rank on, so rank by liquidity: of the names that fired, the

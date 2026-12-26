@@ -324,7 +324,7 @@ def run(conn, cfg, strategies: dict, sink: Path = SINK) -> int:
             continue
         need = storage.columns_read(list(group.values()))
         real, real_ex = sb._real(conn, cfg, window, fund, need if fund else None, sb.SIM_COLS | need)
-        srows, sex = sb.synthetic_frames(conn, cfg, window, "as_is", fundamentals=fund)
+        srows, sex = sb.synthetic_frames(conn, cfg, window, "as_is", fundamentals=fund, extras=need)
         df, ex = sb._combine(real, sb._trim(srows, sb.SIM_COLS | need)), sb._combine(real_ex, sex)
         del real, real_ex, srows, sex
         gc.collect()
@@ -591,8 +591,9 @@ def slot_run(conn, cfg, holders: dict, sink: Path = SLOT_SINK, cells: dict = SLO
         if not todo:
             continue
         need = storage.columns_read(list(todo.values()))
-        real, real_ex = sb._real(conn, cfg, window, False, None, sb.SIM_COLS | need)
-        srows, sex = sb.synthetic_frames(conn, cfg, window, "as_is", fundamentals=False)
+        fund = any(storage.needs_panel(g) for g in todo.values())
+        real, real_ex = sb._real(conn, cfg, window, fund, need if fund else None, sb.SIM_COLS | need)
+        srows, sex = sb.synthetic_frames(conn, cfg, window, "as_is", fundamentals=fund, extras=need)
         df, ex = sb._combine(real, sb._trim(srows, sb.SIM_COLS | need)), sb._combine(real_ex, sex)
         del real, real_ex, srows, sex
         gc.collect()

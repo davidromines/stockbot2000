@@ -148,8 +148,9 @@ def judge(m: dict, rules: dict = RULES) -> dict:
 
 # --- the data ---------------------------------------------------------------------------------------------------------
 def price_only(g: dict) -> bool:
+    """True when the rules read prices and nothing about the company, so they work on a foreign share or a fund too."""
     import storage
-    return not storage.needs_panel(g)
+    return not any(c in storage.PANEL_COLS or (c.startswith(tuple(storage.OWN)) and not c.startswith("pat_")) for c in storage.columns_read([g]))
 
 
 def other_panel(conn, cfg, kind: str, a: str, b: str, cols: set):
@@ -166,7 +167,7 @@ def other_panel(conn, cfg, kind: str, a: str, b: str, cols: set):
         df["ticker"] = df["ticker"].cat.remove_unused_categories()
     if df.empty:
         return None
-    df = df[[c for c in df.columns if c in fp.SIM_COLS | set(cols)]]
+    df = storage.attach_own(conn, df[[c for c in df.columns if c in fp.SIM_COLS | set(cols)]], cols)
     end = (date.fromisoformat(b) + pd.Timedelta(days=fp.EXIT_MARGIN_DAYS)).isoformat()[:10]
     return simulator.Panel(df, exit_prices=storage.load_exit_prices(conn, df["ticker"].astype(str).unique(), a, end))
 
