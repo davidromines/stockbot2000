@@ -126,6 +126,7 @@ def brief(conn) -> str:
     ended = how_they_ended(conn)
     return "\n".join([
         ke._system_prompt().split("GENOME GRAMMAR")[1].strip(),
+        "", f"source_type is one of: {', '.join(kl.SOURCE_TYPES)}. `and` and `or` take exactly two arguments: nest them for more.",
         "", "MORE COLUMNS A RULE MAY READ", *[f"{m}: {', '.join(c)}" for m, c in own.items()],
         "(pat_* are 0 or 1 on the day the pattern completes; ind_* belong to the stock's industry; evt_* count sessions since the event; "
         "shr_* are share volume against shares outstanding; run_* are a model's odds of a 20% move in the next 20 sessions; "
