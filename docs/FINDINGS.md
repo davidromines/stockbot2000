@@ -5,6 +5,12 @@ changing fills, exits, the null, fundamentals or the universe.
 
 ---
 
+## AT&T's dividends before April 2022 read 1.32 times too high — 2026-12-26. Not changed
+
+Yahoo adjusts AT&T's closes for the WarnerMedia spin-off (2022-04-11, ratio 1.324) but not its dividend amounts, so its yield before that date reads
+1.324 times too high and its adjusted history a little too low. It is the only stock with an odd-ratio split where this happens. AT&T is among the Dow's ten
+highest yields either way, so `dogs_of_the_dow` buys the same names; a yield column compared across all stocks ranks it too high in those years.
+
 ## About 100 companies lost their reports from before a merger or a new holding company — 2026-12-26. Fixed
 
 A company that gets a new parent, or merges into a new shell, gets a new number at the SEC, and its older reports stay under the old

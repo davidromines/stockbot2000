@@ -89,7 +89,7 @@ Addendum I holds the owner's words, answers and the list of rules removed.
   | `neglected` (few hold it) | 0 of 4 | -2.76% to -0.64% | +0.45% to +0.77% | -3.48% to -0.74% |
 
   The families that follow the best records hold up without the hindsight that flatters the 37 famous names above. Measured before the
-  ticker repair below, so without its companies.
+  ticker repair below; measured again after it, further down.
 - **193 tradeable companies had no reports on file** (Alphabet, Bristol-Myers, Duke Energy, T-Mobile among them): their filings stood under a preferred share, a
   note or a warrant. Repaired: 14,331 filings of 689 tickers moved, 826 companies worked out again; 2,448 of 2,800 tradeable common stocks have
   report data now, 2,295 before. Detail in FINDINGS.
@@ -125,6 +125,52 @@ Addendum I holds the owner's words, answers and the list of rules removed.
 
   Any fund on any day made +1.72% to +2.19% over the same holding times, so about +1 to +1.4 points came from the choice. Funds that closed or merged
   before now are missing (Yahoo has no values for them); the best and worst trades were read and are real moves.
+- **Company events, tested on every period** (`filing_events.py`: 4,696,452 events of 38,605 companies, 1993-10 to 2026-12: 8-K items, late notices, share
+  sales, tender offers, takeovers, proxy contests; 11 families, 88 variants). 52 variants made money on both 2016-2019 and 2020-2022. Per trade, of those:
+
+  | family | made money on both | 2016-2019 | dead companies at zero | 2020-2022 | 2023 on |
+  |---|---|---|---|---|---|
+  | `results_reaction` (a strong move on results) | 8 of 8 | +1.12% to +3.00% | +1.14% to +2.88% | +0.62% to +3.15% | +0.60% to +2.84% |
+  | `results_streak` (four reports in a row that pleased) | 8 of 8 | +1.74% to +2.85% | +1.47% to +2.69% | +1.29% to +3.49% | +0.89% to +1.95% |
+  | `quiet_company` (few 8-Ks, and rising) | 8 of 8 | +1.10% to +2.29% | +0.59% to +1.28% | +2.18% to +4.19% | +1.32% to +2.65% |
+  | `restructuring` | 8 of 8 | +0.83% to +3.10% | +0.81% to +2.75% | +0.51% to +8.64% | -0.15% to +1.10% |
+  | `results_expected` (bought before results) | 6 of 8 | +0.21% to +0.77% | -0.35% to +0.48% | +0.63% to +1.76% | +0.09% to +0.48% |
+  | `results_expected_good_record` | 5 of 8 | +0.05% to +0.59% | -0.05% to +0.59% | +0.54% to +1.20% | +0.15% to +0.61% |
+  | `self_tender` (a company buying its own shares) | 4 of 8 | +0.64% to +1.79% | -1.31% to +0.88% | +1.13% to +4.46% | +1.12% to +1.53% |
+  | `news_burst` (many more 8-Ks than usual) | 4 of 8 | +0.37% to +0.71% | -0.71% to -0.19% | +0.97% to +2.01% | -1.55% to -0.85% |
+  | `new_management` | 1 of 8 | +0.03% | -0.22% | +1.04% | -1.69% |
+  | `proxy_contest`, `pending_takeover` | 0 of 16 | | | | |
+
+  Best: a move of 10% or more on results, held 60 sessions with a 5 ATR stop: +3.00%, +2.88%, +2.90%, +2.84%.
+- **Trend clarity** (momentum along a straight line; `clear_trend`, and as a filter in `clean_momentum`, `clean_value`): 24 of 24 variants made money on every period.
+
+  | family | 2016-2019 | dead companies at zero | 2020-2022 | 2023 on |
+  |---|---|---|---|---|
+  | `clean_momentum` | +1.40% to +2.81% | +0.87% to +1.86% | +1.35% to +2.90% | +1.48% to +2.91% |
+  | `clean_value` | +1.03% to +2.10% | +0.75% to +1.48% | +2.45% to +4.06% | +0.87% to +1.87% |
+  | `clear_trend` | +1.16% to +2.42% | -0.31% to +0.69% (6 of 8 above zero) | +1.89% to +4.83% | +1.95% to +3.60% |
+
+- **Index changes and the Dow** (`index_members.py`: 3,473 changes of the S&P 500, 400, 600 and Nasdaq-100 from the public member lists; Dow members since 2004 in
+  `config/index_members.yaml`; ten rules). Eight went to paper, seven made money on every period:
+
+  | rule | 2006-2019 | 2020-2022 | 2023 on | trades |
+  |---|---|---|---|---|
+  | `nasdaq100_deletions_year` (bought when it leaves, held a year) | +27.17% | +10.72% | +10.81% | 140 |
+  | `sp500_deletions_year` | +8.56% | +29.04% | +4.68% | 138 |
+  | `sp500_deletions_quarter` | +10.07% | +0.46% | +0.92% | 116 |
+  | `sent_down_an_index` | +9.76% | +5.91% | -1.64% | 223 |
+  | `dogs_of_the_dow` | +9.05% | +6.41% | +16.22% | 256 |
+  | `small_dogs_of_the_dow` | +9.76% | +5.74% | +16.33% | 127 |
+  | `foolish_four` | +9.39% | +7.74% | +12.61% | 102 |
+  | `dow_losers_of_the_year` | +5.39% | +4.83% | +10.29% | 277 |
+  | `sp500_additions_before`, `small_index_additions_before` | -0.49%, -0.67% | -0.95%, -0.69% | not opened | 184, 316 |
+
+  Most are held up to a year, so one trade ties money up four times as long as a 60-session one. **The 2006-2019 figures of the leavers read too high:** we hold prices
+  for only 32 of the 86 stocks that left the S&P 500 then (73 of 83 since 2020). Some of the missing were bought later at a gain, some went bankrupt.
+- **13F families measured again** after the ticker repair (60 strategies): hardly changed. 2016-2019 +2.17% to +2.22% a trade, 2020-2022 +2.03% to +2.00%, dead companies
+  at zero +1.42% to +1.47%, 2023 on +1.75% to +1.67% (54 of 60 above zero, as before).
+- **Dead companies at zero, all strategies:** the test that kept running out of memory finished: 595 strategies, peak 6.0 GB of the 6 GB allowed. Of 2,676 strategies measured, 2,330
+  made money in 2016-2019 as they were and 1,456 still did with every dead company taken to zero.
 - **Built, data still loading when this was written:** how much each annual report changed (`wording_cols.py`).
 - **How strategies earn:** `how_it_earns.py`.
 - **Declined:** the X post's webhook into this machine; Claude's BUY/WAIT call is kept on paper (AR2, `docs/AI_CALL_PLAN.md`).
