@@ -45,7 +45,7 @@ rows = bars[["ticker", "date"]].sample(frac=1, random_state=1).reset_index(drop=
 full = pt.attach_bars(rows, bars, cols)
 
 print("the columns")
-check("148 patterns in four groups", len(pt.P) == 148 and {n.split("_")[0] for n in pt.P} == {"candle", "chart", "setup", "ind"}, str(len(pt.P)))
+check("151 patterns in four groups", len(pt.P) == 151 and {n.split("_")[0] for n in pt.P} == {"candle", "chart", "setup", "ind"}, str(len(pt.P)))
 flags = [c for c in cols if pt.definition(c).get("flag", True)]
 check("a flag is 0 or 1", all(set(np.unique(full[c])) <= {0, 1} for c in flags))
 seen = sum(full[c].sum() > 0 for c in flags)

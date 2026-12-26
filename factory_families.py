@@ -434,6 +434,27 @@ def _filings():
         {"a": [0.0, 0.05], "hold": [20, 40], "stop": [3.0, 5.0]}, league="tactical")
 
 
+def _anomalies():
+    # Stage AQ11: published anomalies on prices alone that rank stocks (the numbers are helpers in pattern_rules.py).
+    c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
+    rank = lambda name: sf.rank(c(name))                                                    # noqa: E731
+    PX = ("features", "prices")
+
+    def add(name, league, why, entry, grid, exit_=None, data=PX):
+        sf.family(name, league, why, grid, lambda p: sf.G(entry(p), exit_, p["stop"], p["hold"]), data=data)
+
+    add("clenow_slope", "momentum", "A steep and even 90-day trend tends to go on; one-day jumps are news, not trend (Clenow, Stocks on the Move, 2015).",
+        lambda p: and_(gt(rank("pat_slope90"), k(p["q"])), lt(c("pat_jump90"), k(0.15)), gt(c("close"), c("sma_50"))),
+        {"q": [0.8, 0.9], "hold": [20, 40], "stop": [3.0, 5.0]}, lt(rank("pat_slope90"), k(0.5)))
+    add("smooth_momentum", "momentum", "Frog in the pan: a rise in many small steps draws less attention than one big jump, so it takes longer to be priced "
+        "(Da, Gurun and Warachka 2014).",
+        lambda p: and_(gt(rank("pat_ret12_1"), k(p["q"])), lt(rank("pat_steps"), k(0.2))),
+        {"q": [0.8, 0.9], "hold": [40, 60], "stop": [3.0, 5.0]}, lt(rank("pat_ret12_1"), k(0.5)))
+    add("overnight_winners", "tactical", "The buyers who trade at the open come back: stocks that gained overnight for a month keep doing so "
+        "(Lou, Polk and Skouras 2019).",
+        lambda p: gt(rank("pat_overnight21"), k(p["q"])), {"q": [0.9, 0.95], "hold": [10, 20], "stop": [3.0]})
+
+
 def _patterns():
     # Stage AQ9b: every chart and candlestick pattern, trader setup and classic indicator in pattern_rules.py is a family.
     import patterns
@@ -459,5 +480,5 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _patterns):
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _patterns):
     _add()

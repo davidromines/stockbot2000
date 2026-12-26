@@ -1256,3 +1256,65 @@ def _(b):
 @helper("ret252", 280, flag=False)
 def _(b):
     return b.c / s(b.c, 252) - 1
+
+
+@helper("ret12_1", 280, flag=False)
+def _(b):
+    """The year's return without its last month, the usual momentum measure (Jegadeesh and Titman 1993)."""
+    return s(b.c, 21) / s(b.c, 252) - 1
+
+
+@helper("steps", 280, flag=False)
+def _(b):
+    """Share of falling days less share of rising days over the same eleven months: low = a rise in many small steps."""
+    d = s(b.c.diff(), 21)
+    return ((d < 0).astype(float) - (d > 0).astype(float)).where(d.notna()).rolling(231).mean()
+
+
+@helper("slope90", 120, flag=False)
+def _(b):
+    """Clenow's trend score: the yearly slope of a line through 90 log closes, times how well it fits (R squared)."""
+    y = np.log(b.c)
+    n, t = 90, pd.Series(np.arange(len(y), dtype=float), index=y.index)
+    sy, sty = y.rolling(n).sum(), y.mul(t, axis=0).rolling(n).sum()
+    cov = sty.sub(sy.mul(t - (n - 1) / 2, axis=0)) / n
+    vx = (n * n - 1) / 12
+    fit = (cov ** 2 / (vx * y.rolling(n).var(ddof=0)).replace(0, np.nan)).clip(0, 1)
+    return (np.exp(cov / vx * 252) - 1) * fit
+
+
+@helper("jump90", 120, flag=False)
+def _(b):
+    """The biggest one-day move of 90 days, either way."""
+    return b.c.pct_change(fill_method=None).abs().rolling(90).max()
+
+
+@helper("overnight21", 40, flag=False)
+def _(b):
+    """The last month's return from each close to the next open."""
+    return np.log(b.o / s(b.c)).rolling(21).sum()
+
+
+# --- Stage AQ11: the kinds the catalogue still listed as not built ------------------------------------------------------
+@setup("first_pullback", "Raschke and Connors, Street Smarts (1995); our reading",
+       "The first return to the level a stock broke out of finds the buyers who missed the breakout.", hold=(10, 20))
+def _(b):
+    top = s(b.hh(20))
+    out = b.c > top
+    out &= ~(s(out.astype(float).rolling(10).max()) > 0)                 # the first close above in ten sessions
+    level = top.where(out).ffill(limit=10)
+    back = (b.l <= level * 1.01) & (b.c > level) & (b.c > b.o) & ~out
+    return back & ~(s(back.astype(float).rolling(10).max()) > 0)
+
+
+@setup("highest_close", "Wilcox and Crittenden, Does Trend Following Work on Stocks? (2005); five years for all time",
+       "Nobody who holds the stock has a loss to sell into, so a new high meets little supply.", hold=(60,), stop=10.0, look=1300)
+def _(b):
+    return first(b.c >= b.c.rolling(1250).max())
+
+
+@setup("high_volume_flat", "Gervais, Kaniel and Mingelgrin, The High-Volume Return Premium (2001)",
+       "Unusual volume without a price move puts a stock in front of new buyers, who arrive over the next month.", hold=(20,))
+def _(b):
+    heavy = b.v.rolling(50).rank(ascending=False) <= 5
+    return heavy & ((b.c - s(b.c)).abs() < 0.5 * s(b.atr(14)))
