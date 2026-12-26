@@ -40,6 +40,7 @@ MANAGERS = {
     1358706: "Abrams", 1112520: "Akre", 1535472: "Corvex", 1517137: "Starboard", 1107310: "Eminence", 1079563: "Highfields",
     732905: "Tweedy Browne", 905567: "Yacktman", 1096343: "Markel", 1553733: "Brave Warrior", 1649339: "Scion",
     1489933: "Greenlight", 1998597: "Jana", 2026053: "Pershing Square"}      # the same managers under the numbers they moved to
+PRICED = ("CREATE TABLE IF NOT EXISTS issuer_ciks (issuer TEXT, cik INTEGER, ticker TEXT, quarters INTEGER, PRIMARY KEY (issuer, cik)) WITHOUT ROWID")
 FORMS = ("10-K ", "10-K405 ", "10-KSB ", "20-F ", "40-F ")
 
 
@@ -50,6 +51,7 @@ def init(conn) -> None:
                  "PRIMARY KEY (manager, period, cusip)) WITHOUT ROWID")
     conn.execute("CREATE TABLE IF NOT EXISTS cusip_names (cusip TEXT, name TEXT, n INTEGER, PRIMARY KEY (cusip, name)) WITHOUT ROWID")
     conn.execute("CREATE TABLE IF NOT EXISTS cusips (cusip TEXT PRIMARY KEY, cik INTEGER) WITHOUT ROWID")
+    conn.execute(PRICED)                                                    # inst_cols.by_price: what the reported prices prove goes before a name
 
 
 # --- one filing -----------------------------------------------------------------------------------------------------------
@@ -292,12 +294,14 @@ def spans(conn) -> pd.DataFrame:
     """One row per company and filing: cik, first and last day it can be read, share of the book, new in it or not."""
     init(conn)
     stamp = (id(conn), *conn.execute("SELECT COUNT(*), MAX(filed_date) FROM guru_filings").fetchone(),
-             *conn.execute("SELECT COUNT(cik) FROM cusips").fetchone())
+             *conn.execute("SELECT COUNT(cik) FROM cusips").fetchone(), *conn.execute("SELECT COUNT(*), TOTAL(cik) FROM issuer_ciks").fetchone())
     if stamp in _SEEN:
         return _SEEN[stamp]
     f = pd.read_sql_query("SELECT manager, period, filed_date FROM guru_filings WHERE positions>0 ORDER BY manager, period", conn)
-    h = pd.read_sql_query("SELECT h.manager, h.period, c.cik, SUM(h.weight) AS weight FROM guru_holdings h JOIN cusips c USING (cusip) "
-                          "WHERE c.cik IS NOT NULL AND h.weight>0 GROUP BY 1, 2, 3", conn)
+    h = pd.read_sql_query("WITH c AS (SELECT cusip, cik FROM cusips WHERE cik IS NOT NULL AND substr(cusip, 1, 6) NOT IN (SELECT issuer FROM issuer_ciks) "
+                          "UNION SELECT cusip, i.cik FROM cusips JOIN issuer_ciks i ON i.issuer=substr(cusip, 1, 6) WHERE i.cik>0) "
+                          "SELECT h.manager, h.period, c.cik, SUM(h.weight) AS weight FROM guru_holdings h JOIN c USING (cusip) "
+                          "WHERE h.weight>0 GROUP BY 1, 2, 3", conn)
     day = lambda s: pd.to_datetime(s).to_numpy().astype("datetime64[D]").astype("int64")              # noqa: E731
     f["a"], f["q"] = day(f["filed_date"]) + 1, day(f["period"])
     f["n"] = f.groupby("manager").cumcount()

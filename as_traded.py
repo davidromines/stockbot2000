@@ -70,6 +70,12 @@ def load(start: str, end: str, folder: Path = DIR) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=COLS)
 
 
+def closes(dates: list, folder: Path = DIR) -> pd.DataFrame:
+    """ticker, date, close on these days only."""
+    parts = [pd.read_parquet(f, columns=["ticker", "date", "close"], filters=[("date", "in", list(dates))]) for f in sorted(folder.glob("part_*.parquet"))]
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["ticker", "date", "close"])
+
+
 def matrices(dates: list, tickers: list, folder: Path = DIR) -> dict:
     """close, volume and split as arrays (sessions x stocks); NaN where Yahoo has no bar."""
     df = load(dates[0], dates[-1], folder)

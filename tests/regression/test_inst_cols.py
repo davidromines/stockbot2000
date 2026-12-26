@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import guru_cols
 import inst_cols as ic
 
 FAILS = []
@@ -92,6 +93,42 @@ with tempfile.TemporaryDirectory() as t:
     ic.name_issuers(nm, t)
 check("a new listing is named from the list of stocks, a warrant is not", dict(nm.execute("SELECT issuer, cik FROM inst_issuers")) == {"000001": 77, "000002": None},
       nm.execute("SELECT * FROM inst_issuers").fetchall())
+
+# --- which company, from the prices its holders reported
+bp = sqlite3.connect(":memory:")
+ic.init(bp)
+bp.execute("CREATE TABLE sec_filings (ticker TEXT, cik INTEGER, first_tradeable TEXT)")
+bp.execute("CREATE TABLE symbols (ticker TEXT, name TEXT, security_type TEXT)")
+bp.execute("CREATE TABLE prices (ticker TEXT, date TEXT)")
+quarters = [str(d.date()) for d in pd.date_range("2016-03-31", periods=5, freq="QE")]
+bp.executemany("INSERT INTO prices VALUES ('SPY', ?)", [(d,) for d in quarters])
+bp.executemany("INSERT INTO symbols VALUES (?,?,'common_stock')", [("DHI", "D.R. Horton, Inc. Common Stock"), ("HDP", "Hortonworks, Inc."), ("DIS", "Walt Disney Company (The)"),
+                                                                   ("PACH", "Pioneer Acquisition I Corp"), ("SUI", "Sun Communities, Inc.")])
+bp.executemany("INSERT INTO sec_filings VALUES (?,?,'2016-01-01')", [("DHI", 1), ("HDP", 2), ("DIS", 3), ("DIS", 4), ("PACH", 5), ("SUI", 6)])
+bp.executemany("INSERT INTO inst_issuers VALUES (?,?,'2016-03-31','2017-03-31',?)", [
+    ("H00000", "D R HORTON INC", 2), ("D00000", "DISNEY WALT CO", 3), ("P00000", "PIONEER FLOATING RATE FUND", None), ("S00000", "SUN CMNTYS INC", None), ("X00000", "HORTONWORKS NOTES", 2)])
+level = {"DHI": 30.0, "HDP": 12.0, "DIS": 95.0, "PACH": 10.0, "SUI": 70.0}
+closes = pd.DataFrame([(k, d, v * (1 + .1 * i)) for k, v in level.items() for i, d in enumerate(quarters)], columns=["ticker", "date", "close"])
+with tempfile.TemporaryDirectory() as t:
+    for i, d in enumerate(quarters):
+        up = 1 + .1 * i
+        held = [("H00000", 30.01 * up), ("D00000", 95 * up), ("X00000", 101.0)] + ([("P00000", 10 * up), ("S00000", 70 * up)] if i == 4 else [])
+        pd.DataFrame([(m, k, "10", 1.0, .1, v, v) for m in range(3) for k, v in held],
+                     columns=["manager", "issuer", "line", "shares", "weight", "price", "value"]).to_parquet(Path(t) / f"{d}.parquet")
+    n = ic.by_price(bp, Path(t), closes)
+got = bp.execute("SELECT issuer, cik, quarters FROM issuer_ciks ORDER BY 1, 2").fetchall()
+check("prices tell D R Horton from Hortonworks; one quarter needs the name as well; other prices refute a name",
+      got == [("D00000", 3, 5), ("D00000", 4, 5), ("H00000", 1, 5), ("S00000", 6, 1), ("X00000", 0, 0)] and n == (3, 1), (n, got))
+check("a company with two numbers keeps both, a refuted name none", ic.companies(bp) == {"H00000": 1, "D00000": (3, 4), "S00000": 6}, ic.companies(bp))
+both = ic.stocks(None, pd.DataFrame({"manager": [1, 2, 2], "issuer": ["D00000", "D00000", "H00000"], "line": "10", "shares": 1.0, "weight": .5, "price": 1.0, "value": 1.0}),
+                 None, ic.companies(bp))[0]["holders"].to_dict()
+check("its holders stand under both", both == {3: 2, 4: 2, 1: 1}, both)
+guru_cols.init(bp)
+bp.execute("INSERT INTO guru_filings VALUES ('m', '2016-12-31', '2017-02-14', 'x', 2)")
+bp.executemany("INSERT INTO guru_holdings VALUES ('m', '2016-12-31', ?, 1, 1, .5)", [("D00000100",), ("H00000100",)])
+bp.executemany("INSERT INTO cusips VALUES (?,?)", [("D00000100", 3), ("H00000100", 2)])
+g = guru_cols.spans(bp)
+check("the famous managers' holdings use it too", sorted(g["cik"]) == [1, 3, 4], g)
 
 # --- the whole way, with one good manager
 with tempfile.TemporaryDirectory() as t:

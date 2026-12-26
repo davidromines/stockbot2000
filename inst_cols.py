@@ -50,6 +50,7 @@ SEEN = 3                                  # managers who must hold a stock befor
 SAME = 5                                  # managers who must hold a stock in both quarters before their share counts show a split
 JUMP = 10                                 # a larger change of breadth is a new CUSIP or a new listing, not a change of mind
 ENDS = ("03-31", "06-30", "09-30", "12-31")
+NEAR, SURE, SHARE = 0.002, 4, 0.8         # a reported price is a stock's close; quarters that prove it; of the quarters both are there
 
 
 def init(conn) -> None:
@@ -58,6 +59,7 @@ def init(conn) -> None:
                  "quality REAL, PRIMARY KEY (cik, period)) WITHOUT ROWID")
     conn.execute("CREATE TABLE IF NOT EXISTS inst_records (manager INTEGER, period TEXT, quarters INTEGER, mean REAL, record REAL, best INTEGER, "
                  "PRIMARY KEY (manager, period)) WITHOUT ROWID")
+    conn.execute(guru_cols.PRICED)
 
 
 # --- one data set ---------------------------------------------------------------------------------------------------------
@@ -213,6 +215,78 @@ def name_issuers(conn, folder="data/edgar") -> tuple:
 
 
 # --- records and stocks ---------------------------------------------------------------------------------------------------
+def by_price(conn, folder: Path = DIR, close: pd.DataFrame | None = None) -> tuple:
+    """Which stock an issuer is, from the prices its holders reported: the close of the quarter's last day, to the cent, quarter after quarter.
+    Names are typed in too many ways to tell D R Horton from Hortonworks. SURE quarters need no name; fewer must share its first word and the
+    first letter of the second. The company numbers of that ticker go to issuer_ciks, all of them: Disney changed its number in 2019 and
+    `owners` knows the days of each. An issuer whose name led to a listed company with other prices gets cik 0 there: it is not that company.
+    `close`: ticker, date, close as traded. Returns (issuers known by price, issuers whose name was wrong)."""
+    import as_traded
+    init(conn)
+    files = {f.stem: f for f in sorted(folder.glob("????-??-??.parquet"))}
+    ends = {p: conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY' AND date BETWEEN date(?, '-6 days') AND ?", (p, p)).fetchone()[0] for p in files}
+    if close is None:
+        close = as_traded.closes(sorted({d for d in ends.values() if d}))
+    by_day = {d: g.sort_values("close") for d, g in close[close["close"] > 0].groupby("date")}
+    hits, seen, days = {}, {}, {}
+    for t, d in zip(close["ticker"], close["date"]):
+        days.setdefault(t, set()).add(d)
+    for period, f in files.items():
+        g = by_day.get(ends[period])
+        if g is None:
+            continue
+        x = pd.read_parquet(f, columns=["issuer", "line", "price"]).groupby(["issuer", "line"])["price"].agg(["first", "size"])
+        x = x[(x["size"] >= SEEN) & (x["first"] > 0)]
+        c, t = g["close"].to_numpy(float), g["ticker"].to_numpy()
+        lo, hi = np.searchsorted(c, x["first"] * (1 - NEAR)), np.searchsorted(c, x["first"] * (1 + NEAR), side="right")
+        for key, a, b in zip(x.index, lo, hi):
+            seen.setdefault(key, set()).add(ends[period])
+            for k in t[a:b]:
+                hits[key, k] = hits.get((key, k), 0) + 1
+    rate = {}
+    for (key, t), n in hits.items():
+        both = len(seen[key] & days[t])
+        if n >= SHARE * both:
+            rate.setdefault(key[0], []).append((n, t))
+    spelled = {i: guru_cols.words(n or "") for i, n in conn.execute("SELECT issuer, name FROM inst_issuers")}
+    called = {t: guru_cols.words(n or "") for t, n in conn.execute("SELECT ticker, name FROM symbols")}
+    same = lambda a, b: bool(a and b) and (guru_cols.short_for(a[0], b[0]) or guru_cols.short_for(b[0], a[0])) and \
+        (len(a) < 2 or len(b) < 2 or a[1][0] == b[1][0])                                                         # noqa: E731
+    numbers = {}
+    for t, c in conn.execute("SELECT DISTINCT ticker, cik FROM sec_filings WHERE ticker IS NOT NULL"):
+        numbers.setdefault(t, set()).add(c)
+    found = {}
+    for i, x in rate.items():
+        x = [(n, same(spelled.get(i), called.get(t)), t) for n, t in x]
+        x = [r for r in x if r[0] >= SURE or r[1]]
+        if x:
+            n, named, t = max(x, key=lambda r: (r[1], r[0], r[2]))
+            if not any(r[1] and r[2] != t and r[0] == n and numbers.get(r[2]) != numbers.get(t) for r in x):
+                found[i] = (t, n)
+    tickers = {}
+    for t, cs in numbers.items():
+        for c in cs:
+            tickers.setdefault(c, set()).add(t)
+    quarters = {}
+    for (i, _), d in seen.items():
+        quarters.setdefault(i, set()).update(d)
+    best = {}
+    for ((i, _), t), n in hits.items():
+        best[i, t] = max(best.get((i, t), 0), n)
+    wrong = []
+    for i, c in conn.execute("SELECT issuer, cik FROM inst_issuers WHERE cik IS NOT NULL").fetchall():
+        if i in found:
+            continue
+        x = [(len(quarters.get(i, set()) & days[t]), best.get((i, t), 0)) for t in tickers.get(c, ()) if t in days]
+        if x and max(a for a, _ in x) >= SURE and all(n < a * (1 - SHARE) for a, n in x if a):
+            wrong.append(i)
+    conn.execute("DELETE FROM issuer_ciks")
+    conn.executemany("INSERT INTO issuer_ciks VALUES (?,?,?,?)", [(i, c, t, n) for i, (t, n) in found.items() for c in numbers.get(t, ())]
+                     + [(i, 0, None, 0) for i in wrong])
+    conn.commit()
+    return sum(t in numbers for t, _ in found.values()), len(wrong)
+
+
 def moves(a: pd.DataFrame, b: pd.DataFrame) -> pd.Series:
     """What each stock (issuer, line) did between two quarters, in the prices and share counts the managers reported."""
     pa, pb = (x.drop_duplicates(["issuer", "line"]).set_index(["issuer", "line"])["price"] for x in (a, b))
@@ -243,10 +317,25 @@ def records(past: pd.DataFrame) -> pd.DataFrame:
     return out[(n >= LEAST) & (sd > 0)]
 
 
+def companies(conn) -> dict:
+    """{issuer: its company number, or several}: what the prices prove, and the name for the rest."""
+    out = {i: (c,) for i, c in conn.execute("SELECT issuer, cik FROM inst_issuers WHERE cik IS NOT NULL")}
+    priced = {}
+    for i, c in conn.execute("SELECT issuer, cik FROM issuer_ciks ORDER BY issuer, cik"):
+        priced.setdefault(i, []).append(c)
+    out.update({i: tuple(c for c in cs if c) for i, cs in priced.items()})
+    return {i: c if len(c) > 1 else c[0] for i, c in out.items() if c}
+
+
 def stocks(before: pd.DataFrame | None, now: pd.DataFrame, rec: pd.DataFrame | None, cik: dict) -> tuple:
     """(one row per company, the best managers) for one quarter. Columns with nothing to go on are left empty."""
+    several = {i: c for i, c in cik.items() if isinstance(c, tuple)}
+    one, extra = {i: c[0] if i in several else c for i, c in cik.items()}, [(i, c) for i, cs in several.items() for c in cs[1:]]
+
     def by_company(x):
-        x = x.assign(cik=x["issuer"].map(cik)).dropna(subset=["cik"])
+        more = x.merge(pd.DataFrame(extra, columns=["issuer", "cik"]), on="issuer") if extra else None
+        x = x.assign(cik=x["issuer"].map(one)).dropna(subset=["cik"])
+        x = pd.concat([x, more]).astype({"cik": "int64"}) if more is not None and len(more) else x
         return x.groupby(["cik", "manager"], as_index=False)["weight"].sum()
     h = by_company(now)
     out = pd.DataFrame({"holders": h.groupby("cik").size()})
@@ -281,7 +370,7 @@ def stocks(before: pd.DataFrame | None, now: pd.DataFrame, rec: pd.DataFrame | N
 def build(conn, folder: Path = DIR, least: int = 1000) -> int:
     """Records and stock columns of every quarter on file, oldest first. Returns the quarters written."""
     init(conn)
-    cik = dict(conn.execute("SELECT issuer, cik FROM inst_issuers WHERE cik IS NOT NULL"))
+    cik = companies(conn)
     past, before, last, n = pd.DataFrame(), None, None, 0
     for path in sorted(folder.glob("????-??-??.parquet")):
         period, now = path.stem, pd.read_parquet(path)
@@ -354,6 +443,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--load", action="store_true")
     ap.add_argument("--build", action="store_true")
+    ap.add_argument("--names", action="store_true", help="only find out which company each issuer is")
     ap.add_argument("--daily", action="store_true")
     ap.add_argument("--newest", type=int, help="with --load: only the newest N data sets")
     a = ap.parse_args(argv)
@@ -364,9 +454,11 @@ def main(argv=None) -> int:
     if a.load or a.daily and due(conn):
         new = load(conn, newest=a.newest)
         log.info(f"{new} data sets read")
-    if a.build or a.daily and new:
+    if a.build or a.names or a.daily and new:
         known, every = name_issuers(conn)
         log.info(f"{known:,} of {every:,} issuers are a company we can name")
+        log.info("{:,} known by the prices their holders reported, {:,} names led to another company".format(*by_price(conn)))
+    if a.build or a.daily and new:
         build(conn)
     print("{:,} companies in {} quarters, {} to {}".format(*conn.execute("SELECT COUNT(DISTINCT cik), COUNT(DISTINCT period), MIN(period), MAX(period) "
                                                                         "FROM inst_stocks").fetchone()))

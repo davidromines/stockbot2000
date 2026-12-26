@@ -5,6 +5,18 @@ changing fills, exits, the null, fundamentals or the universe.
 
 ---
 
+## 252 stocks held by large investors stood under another company — 2026-12-26. Fixed
+
+A 13F names a stock as the manager typed it. Matching those names with EDGAR's list sent D R HORTON to Hortonworks, M & T BK and CREDIT ACCEP
+to strangers and GM to the General Motors that went bankrupt in 2009, and it missed Disney, SanDisk and Booz Allen altogether.
+
+- **The fix.** A 13F also gives the value and the number of shares, so the price on the quarter's last day. `inst_cols.by_price` looks for the
+  stock that closed at those prices, to 0.2%, over up to 55 quarters. Four equal quarters need no name. The result is in `issuer_ciks`, and it
+  goes before the name in `inst_cols` and `guru_cols`.
+- **Size of it.** 5,559 issuers are known by price. 252 had been taken for another company, 225 had no company, and for 195 the prices say the
+  name was wrong. In the books of the 37 famous managers 3% of the weight changed company and 1% got one for the first time.
+- **What it did.** `best_record_*`, `breadth_*`, `quality_of_holders`, `neglected` and `guru_*` were measured before this. They are measured again.
+
 ## 193 tradeable companies had no filings, Alphabet among them — 2026-12-26. Fixed
 
 A company can have twenty tickers at the SEC: the common stock, a second class, preferred shares, notes, warrants. `sec_fundamentals`
