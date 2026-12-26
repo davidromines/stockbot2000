@@ -29,6 +29,7 @@ import pandas as pd
 
 import cot
 import features
+import kalman_pair
 import trading_calendar as tc
 
 log = logging.getLogger("etf_rules")
@@ -1001,6 +1002,50 @@ def _(p, t):
 def _(p, t):
     x = _cot(p, t, "SPEC", lambda s: s.rolling(52).mean())
     return monthly(p, pick(x.where(x > 0), 3))
+
+
+# --- pairs, the cheap side only (the account cannot sell short) ------------------------------------------------------------
+PAIRS = kalman_pair.PAIRS                                    # declared there before any result
+SIX = [t for ab in PAIRS for t in ab]
+
+
+def _cheap_side(p, pairs, state):
+    """state(a, b) -> +1 (b is cheap), -1 (a is cheap) or 0 per session. Holds the cheap fund of each pair."""
+    w = pd.DataFrame(0.0, index=p.c.index, columns=[t for ab in pairs for t in ab])
+    for a, b in pairs:
+        both = p.c[[a, b]].dropna()
+        s = pd.Series(state(both[a], both[b]), index=both.index).reindex(p.c.index).fillna(0)
+        w[a], w[b] = (s < 0).astype(float), (s > 0).astype(float)
+    return w
+
+
+def _kalman(a, b):
+    q = kalman_pair.DEFAULT_PARAMS
+    return kalman_pair.positions(kalman_pair.kalman(a, b, q["delta"], q["ve"]), q["entry_z"]).to_numpy()
+
+
+def _ratio(a, b, n=60, z=2.0):
+    x = np.log(a / b)
+    x = (x - x.rolling(n).mean()) / x.rolling(n).std()
+    return between(pd.DataFrame({"v": x >= z}), pd.DataFrame({"v": x <= 0}))["v"].astype(int).to_numpy() - \
+        between(pd.DataFrame({"v": x <= -z}), pd.DataFrame({"v": x >= 0}))["v"].astype(int).to_numpy()
+
+
+@rule("kalman_pair_cheap_side", "reversion", 1, ["EWA", "EWC"], "Chan 2013, example 3.3",
+      "Australia or Canada, whichever is below the price a Kalman filter expects from the other; until it is back")
+def _(p, t):
+    return _cheap_side(p, [("EWA", "EWC")], _kalman)
+
+
+@rule("kalman_six_pairs", "reversion", 6, SIX, "Chan 2013, example 3.3", "the same in six pairs of related funds, a sixth of the money each")
+def _(p, t):
+    return _cheap_side(p, PAIRS, _kalman)
+
+
+@rule("distance_six_pairs", "reversion", 6, SIX, "Gatev, Goetzmann & Rouwenhorst 2006",
+      "the fund of each pair that has fallen two deviations behind the other over 60 sessions; until the gap is back at its average")
+def _(p, t):
+    return _cheap_side(p, PAIRS, _ratio)
 
 
 # --- one engine for tests, paper and slots --------------------------------------------------------------------------------
