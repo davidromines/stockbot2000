@@ -368,6 +368,8 @@ _FAMILY_CAT = {
     "kf_analyst_revision": "Analyst Revision", "earnings_revision": "Analyst Revision",
     "kf_volatility": "Volatility", "short_interest": "Volatility",
     "etf_rotation_sectors": "Pairs/ETF", "etf_rotation_assets": "Pairs/ETF",
+    "etf_rule_trend": "Pairs/ETF", "etf_rule_rotation": "Pairs/ETF", "etf_rule_reversion": "Pairs/ETF",
+    "etf_rule_calendar": "Seasonality", "etf_rule_macro": "Pairs/ETF",
     "kf_fundamental": "Fundamental", "kf_hybrid": "Fundamental",
     "kf_factor": "Factor", "capm_alpha": "Factor",
     "st_uptrend_pullback": "Short-Term", "st_stoch_oversold": "Short-Term",

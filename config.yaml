@@ -322,6 +322,7 @@ research:
     - {step: translate, minutes: 40, run: "knowledge_extract.py --run --limit 200 --workers 4 --max-usd 0.25"}
     - {step: library, minutes: 60, run: "knowledge_factory.py --cycle --extract 0"}
     - {step: templates, minutes: 10, run: "strategy_factory.py --generate"}
+    - {step: etf_rules, minutes: 30, run: "etf_rules.py --run"}
     - {step: paper, minutes: 20, run: "paper_all.py"}
     - {step: queue, minutes: 20, run: "discovery.py --plan"}
     - {step: search, minutes: 250, run: "lab_loop.sh --once"}

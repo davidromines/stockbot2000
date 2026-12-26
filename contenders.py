@@ -87,6 +87,12 @@ def _factory(conn, cfg) -> dict:
                               "ORDER BY id"):
             if r[3] and r[2] is not None:                    # dollars on trades of position_size_usd
                 out[(r[0], int(r[1]))]["validation"] = (float(r[2]) / int(r[3]) / size, int(r[3]))
+        # An ETF rule's history is its own 2006-2019 backtest: the dead-company runs are for stocks.
+        for r in conn.execute("SELECT m.strategy_key, m.version, m.net_usd, m.trades FROM strategy_metrics m JOIN strategy_meta s "
+                              "ON s.strategy_key=m.strategy_key AND s.version=m.version WHERE m.phase='backtest' AND "
+                              "s.source='etf_rotation' ORDER BY m.id") if _has(conn, "strategy_meta") else ():
+            if r[3] and r[2] is not None:
+                out[(r[0], int(r[1]))].setdefault("history", (float(r[2]) / int(r[3]) / size, int(r[3])))
     if _has(conn, "holdout_results"):
         for r in conn.execute("SELECT strategy_key, version, per_trade, trades FROM holdout_results"):
             if r[2] is not None and r[3]:

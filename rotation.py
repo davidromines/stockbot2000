@@ -244,6 +244,9 @@ def _equity_curve(close, open_, params, start, end, cost_bps, signals):
 
 def current(conn, params, as_of=None):
     """Today's target holdings and the ranking behind them."""
+    if params.get("rule"):                                    # a published ETF rule, not a momentum ranking
+        import etf_rules
+        return etf_rules.current(conn, params, as_of)
     if as_of is None:
         row = conn.execute("SELECT MAX(date) FROM prices WHERE ticker='SPY'").fetchone()
         as_of = row[0] if row else None

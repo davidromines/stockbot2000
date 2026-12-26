@@ -46,12 +46,28 @@ def variants() -> list:
 
 
 def genome(p: dict) -> dict:
+    if p.get("rule"):
+        import etf_rules
+        return etf_rules.genome(p)
     # A 3 x ATR price stop for the live plan (a plan needs one); no time exit that would
     # close a position the fund still holds — max hold far beyond a month's rebalance.
     return {"rotation": p, "risk": {"stop_atr_multiple": 3.0, "max_hold_days": 252}}
 
 
 def name(p: dict) -> str:
+    return describe(p)["name"]
+
+
+def describe(p: dict) -> dict:
+    """Name, family and hypothesis, for a momentum variant or a published rule (etf_rules.py)."""
+    if p.get("rule"):
+        import etf_rules
+        return etf_rules.describe(p)
+    return {"name": _variant_name(p), "family": f"etf_rotation_{p['universe']}",
+            "hypothesis": "Relative + absolute momentum across ETFs (Faber 2007; Antonacci 2014)."}
+
+
+def _variant_name(p: dict) -> str:
     return (f"ETF Rotation {p['universe']} {p['lookback']}d top{p['top_k']}"
             + (" +cash" if p["abs_filter"] else ""))
 
@@ -90,15 +106,20 @@ def record_holds(conn) -> int:
     return n
 
 
-def evaluate(conn, cfg, p: dict, close, open_, end: str) -> dict:
-    """Register one variant and take it through backtest -> validation -> unseen -> paper."""
+def _made_money(bt: dict) -> bool:
+    """Above zero per trade and for the whole window."""
+    return bool(bt["n_trades"]) and bt["mean_net"] > 0 and bt["cagr"] > 0
+
+
+def evaluate(conn, cfg, p: dict, close, open_, end: str, backtest=None) -> dict:
+    """Register one variant and take it through backtest -> validation -> unseen -> paper. `backtest(start, end)` measures a
+    published rule (etf_rules.simulate); without it, the momentum ranking."""
     import holdout
     import rotation
-    key = so.key_for("etf_rotation", p)
-    obj = {"strategy_key": key, "name": name(p), "family": f"etf_rotation_{p['universe']}",
-           "league": "etf_macro", "genome": genome(p), "parameters": p, "source": "etf_rotation",
-           "source_ref": "rotation_funds", "data_requirements": ["prices"],
-           "hypothesis": "Relative + absolute momentum across ETFs (Faber 2007; Antonacci 2014)."}
+    backtest = backtest or (lambda a, b: rotation.backtest(close, open_, p, a, b))
+    key, says, stop = so.key_for("etf_rotation", p), describe(p), genome(p)["risk"]["stop_atr_multiple"]
+    obj = {"strategy_key": key, **says, "league": "etf_macro", "genome": genome(p), "parameters": p, "source": "etf_rotation",
+           "source_ref": "etf_rules" if p.get("rule") else "rotation_funds", "data_requirements": ["prices"]}
     reg = so.register(conn, obj, author=ACTOR)
     ver = reg["version"]
     st = league.canonical(league.state(conn, key, ver))
@@ -106,10 +127,10 @@ def evaluate(conn, cfg, p: dict, close, open_, end: str) -> dict:
     if st != league.DISCOVERED:
         out["state"] = st
         return out
-    so.decide(conn, key, ver, "PROMOTE", "rotation rule specified with a 3 x ATR stop", to_state=league.SPECIFIED)
+    so.decide(conn, key, ver, "PROMOTE", f"rotation rule specified with a {stop:g} x ATR stop", to_state=league.SPECIFIED)
     res = {}
     for phase, (a, b) in WINDOWS.items():
-        bt = rotation.backtest(close, open_, p, a, b)
+        bt = backtest(a, b)
         m = _metrics(bt)
         so.record_metrics(conn, key, ver, phase, window=json.dumps([a, b]), **m,
                           detail={"cagr": bt["cagr"], "benchmark_cagr": bt["benchmark_cagr"]})
@@ -119,12 +140,12 @@ def evaluate(conn, cfg, p: dict, close, open_, end: str) -> dict:
     hold_period.record(conn, key, ver, avg_hold(res["backtest"], close), "rotation backtest")
     so.decide(conn, key, ver, "PROMOTE", f"backtested: {res['backtest']['n_trades']} trades",
               to_state=league.BACKTESTED, evidence=_metrics(res["backtest"]))
-    if res["backtest"]["mean_net"] <= 0:
+    if not _made_money(res["backtest"]):
         so.decide(conn, key, ver, "REJECT", f"backtest net {res['backtest']['mean_net']:+.3%}/trade",
                   to_state=league.REJECTED)
         out["state"] = "REJECTED"
         return out
-    if res["validation"]["mean_net"] <= 0 or not res["validation"]["n_trades"]:
+    if not _made_money(res["validation"]):
         so.decide(conn, key, ver, "REJECT", f"validation net {res['validation']['mean_net']:+.3%}/trade",
                   to_state=league.REJECTED)
         out["state"] = "REJECTED"
@@ -134,7 +155,7 @@ def evaluate(conn, cfg, p: dict, close, open_, end: str) -> dict:
     # One look at the unseen window, stored exactly as holdout.py stores it.
     holdout.init(conn)
     if not holdout.result(conn, key, ver):
-        u = rotation.backtest(close, open_, p, UNSEEN, end)
+        u = backtest(UNSEEN, end)
         n = u["n_trades"]
         spy = close["SPY"].dropna()
         spy = spy[(spy.index >= UNSEEN) & (spy.index <= end)]
@@ -147,7 +168,8 @@ def evaluate(conn, cfg, p: dict, close, open_, end: str) -> dict:
                       dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")))
         out["unseen"] = u["mean_net"]
         out["unseen_cagr"], out["spy_cagr"] = u["cagr"], u["benchmark_cagr"]
-    so.decide(conn, key, ver, "PROMOTE", "monthly ETF rule: the lookback grid is its parameter check",
+    so.decide(conn, key, ver, "PROMOTE", "a published ETF rule at its published setting" if p.get("rule") else
+              "monthly ETF rule: the lookback grid is its parameter check",
               to_state=league.PROMISING, classification="PROMISING")
     import factory_pipeline as fp
     fp.enroll(conn, cfg, key, ver, so.meta(conn, key, ver) or {}, genome(p))

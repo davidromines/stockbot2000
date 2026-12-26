@@ -375,6 +375,9 @@ def _rotation_step(conn, cfg, run, today, cost_model) -> bool:
     """
     import rotation
     params = _rotation_of(run)
+    if params.get("rule"):                        # a published rule: next-open fills, a stop (etf_rules.py)
+        import etf_rules
+        return etf_rules.step(conn, cfg, run, today, cost_model)
     size = cfg["risk"]["position_size_usd"]
 
     def close(t):
