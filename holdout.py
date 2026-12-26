@@ -77,13 +77,14 @@ def candidates(conn) -> list:
     return out
 
 
-def evaluate(conn, cfg, key: str, ver: int, p, end: str, genome: dict | None = None) -> dict:
+def evaluate(conn, cfg, key: str, ver: int, p, end: str, genome: dict | None = None, correction: str | None = None) -> dict:
     """Run one strategy on the loaded unseen panel and store it. Refuses a second look. `genome` for a strategy whose
-    rules live outside strategy_meta (a paper fund's own JSON)."""
+    rules live outside strategy_meta (a paper fund's own JSON). `correction`: the first look was at wrong data
+    (remeasure.py, which keeps the old row); the same rules are measured again and the row is replaced."""
     import costs as costs_mod
     import factory_pipeline as fp
     import simulator
-    if result(conn, key, ver):
+    if result(conn, key, ver) and not correction:
         raise RuntimeError(f"{key} v{ver} already had its one look at the unseen window")
     g = genome or so.genome(conn, key, ver)
     size = float(cfg["risk"]["position_size_usd"])
@@ -100,12 +101,12 @@ def evaluate(conn, cfg, key: str, ver: int, p, end: str, genome: dict | None = N
            "excess_vs_null_usd": fp._null_excess(conn, cfg, (START, end), r, g, size),
            "gap_loss_usd": float(r.get("gap_loss_usd") or 0),
            "evaluated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    conn.execute(f"INSERT INTO holdout_results ({','.join(row)}) VALUES ({','.join('?' * len(row))})",
+    conn.execute(f"INSERT {'OR REPLACE ' if correction else ''}INTO holdout_results ({','.join(row)}) VALUES ({','.join('?' * len(row))})",
                  tuple(row.values()))
     so.record_metrics(conn, key, ver, "holdout", window=json.dumps([START, end]), gross_usd=m["gross_usd"],
                       costs_usd=m["costs_usd"], net_usd=m["net_usd"], trades=m["trades"], win_rate=m["win_rate"],
                       excess_vs_null_usd=row["excess_vs_null_usd"], survivorship_status="SURVIVORSHIP_LIMITED",
-                      detail={"per_trade": per, "one_look": True})
+                      detail={"per_trade": per, "one_look": True} | ({"correction": correction} if correction else {}))
     conn.commit()
     if len(tf) > 2:
         from forward_stats import cluster_stats

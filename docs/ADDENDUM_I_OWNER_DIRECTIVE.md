@@ -97,7 +97,7 @@ Filled in as each one is changed (Stage AQ). The old text stays in `docs/HISTORY
 | Money a slot's strategy cannot spend stays in cash | 2026-09-24 | The next best contenders buy with it |
 | Slots of a fixed dollar size | 2026-09-24 | Slots are shares of the account, so they grow with it |
 | 24 positions, 20 orders a day | 2026-09-24 | 55 positions, 60 orders a day, for ten slots |
-| A strategy that made money but failed the pipeline's FRAGILE check is rejected | 2026-11 | The check is recorded; the strategy goes to paper |
+| A strategy that made money but failed the pipeline's FRAGILE check is rejected | 2026-11 | The check is recorded; the strategy goes to paper. `remeasure.py --reopen` tests the ones rejected for it again |
 | No new strategy candidates: templates, test queue, pipeline and paper funds for every idea switched off | 2026-12-23 | `research_loop.py` runs them all, outside the daily job and market hours |
 | `search.mode: FROZEN`, no evolutionary search | 2026-09-22 | ACTIVE, one run a day |
 | No strategy part may pass between the templates and the free search | 2026-09-24 | Gone with the freeze; `combine.py` mixes parts from every source |

@@ -271,13 +271,14 @@ def strategies(conn) -> list:
     return out
 
 
-def _done(conn, gen, window, refill: bool = False) -> set:
+def _done(conn, gen, window, refill: bool = False, since: str | None = None) -> set:
     """(strategy, version, mode) already computed for this build and window. With `refill`, a row computed before the
-    dispersion columns existed (sd_per_trade NULL with 2+ trades) counts as not done, so it is recomputed once."""
+    dispersion columns existed (sd_per_trade NULL with 2+ trades) counts as not done, so it is recomputed once. With
+    `since`, so does a row computed before that time (remeasure.py: the data behind it was corrected)."""
     extra = " AND NOT (sd_per_trade IS NULL AND trades > 1)" if refill else ""
     return {(k, v, m) for k, v, m in conn.execute(
-        "SELECT strategy_key, version, mode FROM survivorship_backtests WHERE generator=? AND window=?" + extra,
-        (gen, json.dumps(list(window))))}
+        "SELECT strategy_key, version, mode FROM survivorship_backtests WHERE generator=? AND window=? AND computed_at >= ?" + extra,
+        (gen, json.dumps(list(window)), since or ""))}
 
 
 SIM_COLS = {"ticker", "date", "close", "open", "atr_14", "dollar_volume_20", "returns"}
@@ -321,7 +322,7 @@ def _combine(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values(["ticker", "date"], ignore_index=True)
 
 
-def run(conn, cfg, only: list | None = None, refill: bool = False) -> dict:
+def run(conn, cfg, only: list | None = None, refill: bool = False, since: str | None = None) -> dict:
     """Compute every missing (strategy, mode) for the current generator and window. Resumable."""
     import bias_exposure as bias
     import costs as costs_mod
@@ -333,7 +334,7 @@ def run(conn, cfg, only: list | None = None, refill: bool = False) -> dict:
     window = window_of(cfg)
     wkey = json.dumps(list(window))
     todo = [s for s in (only or strategies(conn))]
-    done = _done(conn, gen, window, refill)
+    done = _done(conn, gen, window, refill, since)
     size = float(cfg["risk"]["position_size_usd"])
     cap = int((cfg.get("factory") or {}).get("max_entries_per_backtest", 5000))
     cm = costs_mod.CostModel(cfg)

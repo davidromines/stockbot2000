@@ -107,6 +107,7 @@ GROUPS = {
         # marks behind each exit, and the live account's equity snapshots.
         "slot_assignments", "slot_reviews", "slot_trades", "slot_marks", "live_equity",
         "contenders",               # Stage AQ1: the nightly list the live slots are filled from
+        "superseded_results",       # Stage AQ9e: results measured on data later corrected, kept when measured again
         # Stage Q3: free minute history reaches back only ~7 days, so every collected
         # bar is irreplaceable once it ages out of the source.
         "minute_bars", "minute_bars_log",
