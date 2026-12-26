@@ -317,7 +317,7 @@ run "[9k1/10] Capital gate (shadow)" bounded $PY capital_gate.py
 # Stage AD6: the evidence-gated allocator in SHADOW (allocator.py): what a skeptical, evidence-weighted choice would
 # hold against what does, appended to allocator_shadow. After [9k0] so it reads today's restated record. Places nothing.
 run "[9k2/10] Allocator (shadow)" bounded $PY allocator.py --record
-# Stage AD9: the live account trade by trade against SPY over the same days (reports/live_attribution_<date>.md).
+# Stage AD9: the live account trade by trade, money by exit and by strategy (reports/live_attribution_<date>.md).
 run "[9k3/10] Live attribution" $PY live_attribution.py --write
 # Stage AD7.4: the live Runners' logged signals against the pre-registered decision rule (INTERIM until the sample).
 run "[9k4/10] Runner signals (prospective)" bounded $PY intraday_replay.py --prospective --write

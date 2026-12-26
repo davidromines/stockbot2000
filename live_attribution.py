@@ -4,9 +4,7 @@ Live attribution (Stage AD9.1-9.4): where the real account's money went, trade b
 For every LIVE slot trade (OPEN paired with its CLOSE, or still open and marked at the last stored close):
 
     return       the trade's own price move (fill to fill; open trades to the last stored close)
-    spy          what SPY did over the same days (entry-day open to exit-day close): the counterfactual for the
-                 same dollars left in the market
-    excess       return - spy: the selection result, separated from the market's move
+    pnl          dollars made or lost
     exit         the recorded reason (strategy exit, stop, slot released or reassigned, intraday ...)
     days         calendar days held
     vol_pct      the name's ATR(14)/close percentile among liquid common stocks on its entry date
@@ -16,8 +14,8 @@ and, for the account: equity first / latest / peak, the drawdown, realised + unr
 between the ledger and the equity change, and the equal-weight beta of the open book (risk_metrics).
 
 The strategy-review alert at `strategy_review_percent` (drawdown_tiers.py, owner 2026-10-19) points at the report
-this writes. It answers the review's question with numbers: are losses coming from prediction (excess < 0 on the
-strategies' own exits), execution (fill vs quote), turnover (reassignment exits), or allocation (volatility / beta)?
+this writes. It answers the review's question with numbers: are losses coming from prediction (a mean below zero
+on the strategies' own exits), execution (fill vs quote), turnover (reassignment exits), or allocation (volatility / beta)?
 
     ./venv/bin/python live_attribution.py            # print
     ./venv/bin/python live_attribution.py --write    # also reports/live_attribution_<date>.md
@@ -90,15 +88,6 @@ def _last_close(conn, symbol: str, mode: str = "LIVE"):
     return (r[0], float(r[1])) if r else (None, np.nan)
 
 
-def _spy_over(spy: pd.DataFrame, a: str, b: str) -> float:
-    """SPY from the open of the first session >= a to the close of the last session <= b."""
-    s = spy[spy.index >= a]
-    e = spy[spy.index <= b]
-    if not len(s) or not len(e) or e.index[-1] < s.index[0]:
-        return np.nan
-    return float(e["close"].iloc[-1] / s["open"].iloc[0] - 1)
-
-
 def _vol_percentile(conn, symbol: str, day: str) -> float:
     """ATR(14)/close percentile of `symbol` among common stocks >= $5 and >= $1M/day on the last stored date <= day."""
     d = conn.execute("SELECT MAX(date) FROM features WHERE date <= ?", (day,)).fetchone()[0]
@@ -134,9 +123,7 @@ def _fill_vs_quote(conn, symbol: str, at: str, side: str) -> float:
 def build(conn, mode: str = "LIVE") -> dict:
     t = trades(conn, mode)
     if t.empty:
-        return {"trades": t, "account": {}, "by_exit": pd.DataFrame()}
-    spy = pd.read_sql("SELECT date, open, close FROM prices WHERE ticker='SPY' AND date >= ? ORDER BY date", conn,
-                      params=(t.entry_date.min(),)).set_index("date")
+        return {"trades": t, "account": {}, "by_exit": pd.DataFrame(), "by_strategy": pd.DataFrame()}
     marks = []
     for i, r in t.iterrows():
         if pd.isna(r.exit):
@@ -148,8 +135,6 @@ def build(conn, mode: str = "LIVE") -> dict:
     t["mark_date"] = marks
     t["ret"] = t.exit / t.entry - 1
     t["pnl"] = (t.exit - t.entry) * t.qty
-    t["spy"] = [np.nan if r.intraday else _spy_over(spy, r.entry_date, r.mark_date) for r in t.itertuples()]
-    t["excess"] = t.ret - t.spy
     t["days"] = [(pd.Timestamp(b) - pd.Timestamp(a)).days if b else np.nan for a, b in zip(t.entry_date, t.mark_date)]
     t["vol_pct"] = [_vol_percentile(conn, r.symbol, r.entry_date) for r in t.itertuples()]
     t["fill_vs_quote"] = [_fill_vs_quote(conn, r.symbol, r.entry_at, "BUY") for r in t.itertuples()]
@@ -158,8 +143,10 @@ def build(conn, mode: str = "LIVE") -> dict:
                                   np.where(t.exit_reason.str.startswith("intraday"), "intraday",
                                            np.where(t.exit_reason.str.contains("stop|take profit|time", case=False),
                                                     "stop/limit", "strategy exit"))))
-    by_exit = t.groupby("kind").agg(trades=("ret", "size"), mean_ret=("ret", "mean"), mean_excess=("excess", "mean"),
-                                    pnl=("pnl", "sum"), median_days=("days", "median"))
+    what = dict(trades=("ret", "size"), won=("ret", lambda x: (x > 0).mean()), mean_ret=("ret", "mean"), pnl=("pnl", "sum"),
+                median_days=("days", "median"))
+    by_exit = t.groupby("kind").agg(**what)
+    by_strategy = t.groupby("strategy").agg(**what).sort_values("pnl", ascending=False)
     eq = pd.read_sql("SELECT at, equity FROM live_equity ORDER BY at", conn)
     acct = {}
     if len(eq):
@@ -172,8 +159,7 @@ def build(conn, mode: str = "LIVE") -> dict:
         acct["ledger_gap"] = acct["change"] - (acct["realised"] + acct["unrealised"])
         held = t[t.kind == "open"]
         acct["book_beta"] = float(np.nanmean([_beta(conn, s) for s in held.symbol])) if len(held) else np.nan
-        acct["spy_since_first"] = _spy_over(spy, eq["at"].iloc[0][:10], eq["at"].iloc[-1][:10])
-    return {"trades": t, "account": acct, "by_exit": by_exit}
+    return {"trades": t, "account": acct, "by_exit": by_exit, "by_strategy": by_strategy}
 
 
 def verdict(r: dict) -> list:
@@ -185,11 +171,11 @@ def verdict(r: dict) -> list:
     own = t[t.kind.isin(["strategy exit", "stop/limit"])]
     if len(own):
         out.append(f"Prediction: {len(own)} trades closed by their own rule or stop, mean {own.ret.mean():+.2%}, "
-                   f"{own.excess.mean():+.2%} vs SPY over the same days.")
+                   f"{own.pnl.sum():+.2f} dollars.")
     if "reassignment" in b.index:
         x = b.loc["reassignment"]
         out.append(f"Turnover: {int(x.trades)} of {int((t.kind != 'open').sum())} closed trades were forced by slot "
-                   f"reassignment, mean {x.mean_ret:+.2%} ({x.mean_excess:+.2%} vs SPY), median hold "
+                   f"reassignment, mean {x.mean_ret:+.2%}, {x.pnl:+.2f} dollars, median hold "
                    f"{x.median_days:.0f} days.")
     fq = t.fill_vs_quote.dropna()
     if len(fq):
@@ -207,39 +193,34 @@ def render(r: dict) -> str:
     L = [f"# Live attribution — {date.today().isoformat()}", ""]
     if a:
         L += [f"Account ${a['latest']:.2f} (first ${a['first']:.2f}, peak ${a['peak']:.2f}): "
-              f"{a['change']:+.2f} ({a['change'] / a['first']:+.1%}); drawdown {a['drawdown_pct']:.1f}% from the peak. "
-              f"SPY over the same period {a['spy_since_first']:+.1%}.",
+              f"{a['change']:+.2f} ({a['change'] / a['first']:+.1%}); drawdown {a['drawdown_pct']:.1f}% from the peak.",
               f"Ledger: realised {a['realised']:+.2f}, unrealised {a['unrealised']:+.2f}; gap to the equity change "
               f"{a['ledger_gap']:+.2f} (dividends, cash interest and rounding are not in the trade ledger).", ""]
     L += ["## What the numbers say", ""] + [f"- {x}" for x in verdict(r)] + [""]
-    if not r["by_exit"].empty:
-        b = r["by_exit"].copy()
-        L += ["## By how the trade ended", "", "| ended by | trades | mean return | vs SPY | P&L $ | median days |",
-              "|---|---:|---:|---:|---:|---:|"]
-        for k, x in b.iterrows():
-            L.append(f"| {k} | {int(x.trades)} | {x.mean_ret:+.2%} | {x.mean_excess:+.2%} | {x.pnl:+.2f} | "
-                     f"{x.median_days:.0f} |")
-        L.append("")
+    for title, head, b in (("## By how the trade ended", "ended by", r["by_exit"]), ("## By strategy", "strategy", r["by_strategy"])):
+        if not b.empty:
+            L += [title, "", f"| {head} | trades | won | mean return | P&L $ | median days |", "|---|---:|---:|---:|---:|---:|"]
+            L += [f"| {k} | {int(x.trades)} | {x.won:.0%} | {x.mean_ret:+.2%} | {x.pnl:+.2f} | {x.median_days:.0f} |" for k, x in b.iterrows()]
+            L.append("")
     if not t.empty:
-        L += ["## Every trade", "", "| slot | symbol | entered | ended | days | return | SPY | vs SPY | vol pct | "
-              "stop width | ended by |", "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---|"]
+        L += ["## Every trade", "", "| slot | symbol | entered | ended | days | return | P&L $ | vol pct | stop width | ended by |",
+              "|---:|---|---|---|---:|---:|---:|---:|---:|---|"]
         f = lambda v, s="{:+.2%}": "n/a" if v != v else s.format(v)     # noqa: E731
         for x in t.itertuples():
             L.append(f"| {x.slot} | {x.symbol} | {x.entry_date} | {x.mark_date or ''} | {f(x.days, '{:.0f}')} | "
-                     f"{f(x.ret)} | {f(x.spy)} | {f(x.excess)} | {f(x.vol_pct, '{:.0f}')} | "
+                     f"{f(x.ret)} | {f(x.pnl, '{:+.2f}')} | {f(x.vol_pct, '{:.0f}')} | "
                      f"{f(x.stop_width, '{:.0%}')} | {x.kind} |")
-    L += ["", "SPY = entry-day open to exit-day close (open trades: to the last stored close). vol pct = ATR(14)/close "
+    L += ["", "Open trades are marked at the last stored price. vol pct = ATR(14)/close "
           "percentile among liquid common stocks on the entry date. Read-only; changes nothing."]
     return "\n".join(L) + "\n"
 
 
 def summary_line(r: dict) -> str:
-    """One line for the daily report: the account against SPY over the same period."""
+    """One line: the account since the first live day."""
     a = r.get("account") or {}
     if not a:
         return ""
-    return (f"Since {a['first_at'][:10]}: account {a['change'] / a['first']:+.1%}, SPY {a['spy_since_first']:+.1%} "
-            f"over the same days.")
+    return f"Since {a['first_at'][:10]}: account {a['change'] / a['first']:+.1%} ({a['change']:+.2f} dollars)."
 
 
 def main(argv=None) -> int:

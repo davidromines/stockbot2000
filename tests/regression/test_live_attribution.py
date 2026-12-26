@@ -1,4 +1,4 @@
-"""live_attribution: trade pairing, the SPY counterfactual, exit classification and the review's four answers (Stage AD9)."""
+"""live_attribution: trade pairing, P&L by exit and by strategy, exit classification and the review's four answers (Stage AD9)."""
 import runtime  # noqa: F401
 import json
 import sqlite3
@@ -22,8 +22,6 @@ CREATE TABLE risk_metrics (ticker TEXT, date TEXT, beta REAL, ivol REAL, alpha R
 CREATE TABLE orders (created_at TEXT, mode TEXT, symbol TEXT, side TEXT, avg_fill_price REAL, quote_price REAL);
 CREATE TABLE live_equity (at TEXT, session TEXT, equity REAL, buying_power REAL);
 """)
-for d, o, cl in (("2026-10-01", 100, 101), ("2026-10-02", 101, 102), ("2026-10-05", 102, 103), ("2026-10-06", 103, 104)):
-    c.execute("INSERT INTO prices VALUES ('SPY',?,?,?,?,?,1)", (d, o, cl, o, cl))
 for t, p in (("AAA", 50.0), ("BBB", 20.0), ("CCC", 10.0)):
     c.execute("INSERT INTO symbols VALUES (?, 'common_stock')", (t,))
     for d in ("2026-10-01", "2026-10-05"):
@@ -52,8 +50,9 @@ t = r["trades"].set_index("symbol")
 check("pairs OPEN with CLOSE per slot and symbol, LIVE only", set(t.index) == {"AAA", "BBB", "CCC"})
 check("trade return is fill to fill", abs(t.loc["AAA", "ret"] - (-0.10)) < 1e-12 and abs(t.loc["BBB", "ret"] - 0.10) < 1e-12)
 check("an open trade is marked at the newest live mark", t.loc["CCC", "kind"] == "open" and t.loc["CCC", "exit"] == 11.0)
-check("SPY counterfactual = entry-day open to exit-day close", abs(t.loc["BBB", "spy"] - (103 / 100 - 1)) < 1e-12, t.loc["BBB", "spy"])
-check("excess = return - SPY", abs(t.loc["AAA", "excess"] - (-0.10 - (102 / 100 - 1))) < 1e-12)
+b = r["by_strategy"]
+check("P&L by strategy, best first", list(b.index)[-1] == "fx_a" and abs(b.loc["fx_a", "pnl"] + 2.0) < 1e-9 and b.loc["fx_b", "won"] == 1.0, b)
+check("no comparison with the market (owner, 2026-12-26)", "SPY" not in la.render(r) + la.summary_line(r))
 check("exit kinds: reassignment, strategy exit, open",
       (t.loc["AAA", "kind"], t.loc["BBB", "kind"], t.loc["CCC", "kind"]) == ("reassignment", "strategy exit", "open"))
 check("stop width = 3 x ATR / entry", abs(t.loc["AAA", "stop_width"] - 0.21) < 1e-12)
@@ -66,7 +65,7 @@ check("ledger: realised + unrealised, and the gap to the equity change",
 check("book beta from risk_metrics", abs(a["book_beta"] - 1.5) < 1e-12)
 v = " ".join(la.verdict(r))
 check("the four review answers are stated", all(k in v for k in ("Prediction:", "Turnover:", "Execution:", "Allocation:")), v)
-check("render and the summary line work", "Live attribution" in la.render(r) and "SPY" in la.summary_line(r))
+check("render and the summary line work", "Live attribution" in la.render(r) and "account +1.8%" in la.summary_line(r), la.summary_line(r))
 empty = sqlite3.connect(":memory:")
 empty.executescript("CREATE TABLE slot_trades (id INTEGER PRIMARY KEY, at TEXT, mode TEXT, slot_id INT, strategy_key TEXT, "
                     "version INT, symbol TEXT, action TEXT, quantity REAL, price REAL, atr REAL, stop_plan TEXT, reason TEXT)")
