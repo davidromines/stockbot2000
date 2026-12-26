@@ -102,3 +102,5 @@ reports/research_integrity_report.*
 
 # prices as traded (as_traded.py): 5,500 stocks, rebuilt with --pull
 data/as_traded/
+# the big-run models, their samples and scores (run_model.py), rebuilt with --build
+data/run_model/

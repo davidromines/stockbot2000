@@ -216,7 +216,11 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, e
         rows = rows[rows["dollar_volume_20"] >= floor]          # the real panel's liquidity floor
     keep = ["ticker", "date", "close", "open", *FEATURE_COLS, "dollar_volume_20"]
     rows = rows[keep].copy()
-    if fundamentals:
+    scored = [c for c in extras or () if c.startswith("run_")]
+    if scored:
+        import run_model
+        extras = set(extras) | set(run_model.NEEDS)
+    if fundamentals or scored:
         # The dead companies' own filings, priced point-in-time (synthetic_fundamentals.py).
         # Without them no fundamental screen could ever buy a synthetic company.
         import storage
@@ -251,6 +255,8 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, e
         if mine:
             import importlib
             rows = importlib.import_module(module).attach(conn, rows, mine, cik=dead_ciks())
+    if scored:
+        rows = run_model.attach_rows(rows, scored)
     for c in FEATURE_COLS + ["close", "open"]:
         rows[c] = rows[c].astype("float32")
     return rows, exits

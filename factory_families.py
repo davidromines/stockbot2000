@@ -512,6 +512,22 @@ def _share_volume():
         lambda p: and_(lt(rank("shr_turnchg"), k(p["q"])), gt(c("price_above_sma200"), k(0.5))), {"q": [0.05, 0.1], "hold": [20, 60], "stop": [3.0]})
 
 
+def _big_runs():
+    # Stage AQ12: the stocks a model gives the best odds of a 20% rise in 20 sessions against a 20% fall (run_model.py).
+    # Wide stops and no profit target: a big run is held to the time limit.
+    c, k, gt, and_ = sf.col, sf.k, sf.gt, sf.and_
+    grid = {"q": [0.98, 0.995], "hold": [20, 60], "stop": [5.0, 10.0]}
+
+    def add(name, why, entry):
+        sf.family(name, "momentum", why, grid, lambda p: sf.G(entry(p), None, p["stop"], p["hold"]), data=("features", "prices", "run_model"))
+    add("big_run", "Big rises and big falls come from the same wild stocks, so this buys where the odds of a rise beat the odds of a fall by most.",
+        lambda p: gt(sf.rank(c("run_edge")), k(p["q"])))
+    add("big_run_trend", "The same, only in stocks already above their 200-day average: a run that has begun and has the odds behind it.",
+        lambda p: and_(gt(sf.rank(c("run_edge")), k(p["q"])), gt(c("price_above_sma200"), k(0.5))))
+    add("big_run_likely", "The same, only where a big rise is also common: among the tenth of stocks with the best odds of one.",
+        lambda p: and_(gt(sf.rank(c("run_edge")), k(p["q"] - 0.03)), gt(sf.rank(c("run_up")), k(0.9))))
+
+
 def _patterns():
     # Stage AQ9b: every chart and candlestick pattern, trader setup and classic indicator in pattern_rules.py is a family.
     import patterns
@@ -537,5 +553,5 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _patterns):
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _patterns):
     _add()
