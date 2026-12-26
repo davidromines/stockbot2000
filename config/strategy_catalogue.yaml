@@ -304,7 +304,7 @@ Machine-made:
   Many signals in one score: fx:multi_signal,five_part_score
   A language model choosing stocks: paper:claude_fund
   Odds of a big run (+20% against -20% in a month), trees trained year by year: fx:big_run,big_run_trend,big_run_likely
-  Deep learning on prices (LSTM, transformers): "todo: one small network on the same columns the trees read"
+  Deep learning on prices, a neural network on a stock's own past returns: fx:deep_week,deep_month,deep_trend,deep_and_trees
   Reinforcement learning: etf:learning_among_rules
   Self-adjusting averages of many rules (stacking): etf:vote_of_trend_rules,most_held_fund
 

@@ -244,6 +244,10 @@ def synthetic_frames(conn, cfg, window, mode: str, fundamentals: bool = False, e
     if traded:
         import volume_cols
         rows = volume_cols.attach_bars(rows, f[["ticker", "date", "close", "volume"]], traded)
+    net = [c for c in extras or () if c.startswith("dnn_")]
+    if net:
+        import deep_model
+        rows = deep_model.attach_bars(rows, f[["ticker", "date", "close"]], net)
     filed = [c for c in extras or () if c.startswith("fil_")]
     if filed:
         import filing_ratios

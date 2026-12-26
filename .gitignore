@@ -104,3 +104,5 @@ reports/research_integrity_report.*
 data/as_traded/
 # the big-run models, their samples and scores (run_model.py), rebuilt with --build
 data/run_model/
+# the neural networks on past returns (deep_model.py), rebuilt with --build
+data/deep_model/

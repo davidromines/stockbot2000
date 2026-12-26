@@ -191,6 +191,8 @@ run "[4a4/10] Filing events (13D, spin-offs)" $PY event_cols.py --daily --days 7
 run "[4a5/10] Futures positions" $PY cot.py --load
 # Stage AQ12: each stock's odds of a 20% rise and of a 20% fall in 20 sessions. The first run of a year trains that year's model.
 run "[4a6/10] Big-run scores" bounded $PY run_model.py --score
+# Stage AQ11: the neural networks on past returns score the same days. The first run of a year trains that year's networks.
+run "[4a6b/10] Neural network scores" bounded $PY deep_model.py --score
 # Stage AQ11: what the famous investors on the list hold, from their newest 13F filings.
 run "[4a7/10] Famous investors (13F)" $PY guru_cols.py --daily --days 7
 # How much the newest annual reports changed their wording.

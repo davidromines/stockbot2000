@@ -2,6 +2,7 @@ yfinance>=0.2.40
 pandas>=2.0.0
 xgboost>=2.0.0
 scikit-learn>=1.4.0
+threadpoolctl>=3.1.0  # deep_model.py: one thread while a network trains (already installed with scikit-learn)
 scipy>=1.11.0       # forward_stats.py: Student-t p-values (already installed with scikit-learn)
 pyyaml>=6.0
 requests>=2.31.0

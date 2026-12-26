@@ -528,6 +528,24 @@ def _big_runs():
         lambda p: and_(gt(sf.rank(c("run_edge")), k(p["q"] - 0.03)), gt(sf.rank(c("run_up")), k(0.9))))
 
 
+def _deep_learning():
+    # Stage AQ11: neural networks that read a stock's own past returns and nothing else (deep_model.py).
+    c, k, gt, and_ = sf.col, sf.k, sf.gt, sf.and_
+
+    def add(name, league, why, grid, entry):
+        sf.family(name, league, why, grid, lambda p: sf.G(entry(p), None, p["stop"], p["hold"]), data=("features", "prices", "deep_model"))
+    add("deep_week", "momentum", "A deep network sorted stocks by their past returns and its best picks beat the rest within days (Krauss, Do and Huck 2017).",
+        {"q": [0.95, 0.99], "hold": [5, 10], "stop": [3.0, 5.0]}, lambda p: gt(sf.rank(c("dnn_week")), k(p["q"])))
+    add("deep_month", "momentum", "The same network asked about the next month instead of the next week.",
+        {"q": [0.95, 0.99], "hold": [20, 40], "stop": [3.0, 5.0]}, lambda p: gt(sf.rank(c("dnn_month")), k(p["q"])))
+    add("deep_trend", "momentum", "The month's best picks, only in stocks already above their 200-day average.",
+        {"q": [0.95, 0.99], "hold": [20], "stop": [3.0, 5.0]},
+        lambda p: and_(gt(sf.rank(c("dnn_month")), k(p["q"])), gt(c("price_above_sma200"), k(0.5))))
+    add("deep_and_trees", "momentum", "Two kinds of model that read different things agree: the network on past returns and the trees on the odds of a big run.",
+        {"q": [0.9], "hold": [20, 60], "stop": [5.0, 10.0]},
+        lambda p: and_(gt(sf.rank(c("dnn_month")), k(p["q"])), gt(sf.rank(c("run_edge")), k(p["q"]))))
+
+
 def _dividends():
     # Stage AQ11: the days around an ex-day (dividend_cols.py). The next one is expected from the past ones, not read from an announcement.
     c, k, gt, lt, and_ = sf.col, sf.k, sf.gt, sf.lt, sf.and_
@@ -612,6 +630,6 @@ def link_library(conn):
     return updated
 
 
-for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _dividends, _famous_investors,
+for _add in (_knowledge, _published, _short_term, _combined, _analog, _five_part, _filings, _anomalies, _share_volume, _big_runs, _deep_learning, _dividends, _famous_investors,
              _report_wording, _patterns):
     _add()

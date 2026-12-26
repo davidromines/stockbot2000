@@ -99,8 +99,12 @@ def _file(kind: str, year: int) -> Path:
     return DIR / f"{kind}_{year}.{'json' if kind == 'model' else 'parquet'}"
 
 
+def make(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+
+
 def _write(df: pd.DataFrame, path: Path) -> None:
-    DIR.mkdir(parents=True, exist_ok=True)
+    make(path.parent)
     tmp = path.with_suffix(".tmp")
     df.to_parquet(tmp, index=False)
     tmp.replace(path)
@@ -206,25 +210,31 @@ def _add(df: pd.DataFrame, up, down, cols) -> pd.DataFrame:
     return df.assign(**{c: np.asarray(got[c], dtype="float32") for c in cols})
 
 
-def attach(conn, df: pd.DataFrame, cols, cik=None) -> pd.DataFrame:
-    """Add `run_` columns to a (ticker, date) frame from the stored scores. A day without a score stays unknown."""
-    cols = _known(cols)
-    up, down = np.full(len(df), np.nan, dtype="float32"), np.full(len(df), np.nan, dtype="float32")
-    if len(df) and cols:
+def stored(file_of, df: pd.DataFrame, names: dict) -> dict:
+    """{new column: values} for a (ticker, date) frame from the yearly score files; `names`: new column -> column in the files."""
+    got = {c: np.full(len(df), np.nan, dtype="float32") for c in names}
+    if len(df) and names:
         day, name = pd.to_datetime(df["date"]).to_numpy().astype("datetime64[ns]"), df["ticker"].astype(str)
         years = pd.DatetimeIndex(day).year
         for y in np.unique(years):
-            if not _file("scores", y).exists():
+            if not file_of("scores", y).exists():
                 continue
-            s, at = pd.read_parquet(_file("scores", y)), np.flatnonzero(years == y)
-            names = pd.Index(s["ticker"].unique())
-            whole = lambda t, d: names.get_indexer(t).astype("int64") * 1_000_000 + d.astype("datetime64[D]").astype("int64")   # noqa: E731
+            s, at = pd.read_parquet(file_of("scores", y)), np.flatnonzero(years == y)
+            known = pd.Index(s["ticker"].unique())
+            whole = lambda t, d: known.get_indexer(t).astype("int64") * 1_000_000 + d.astype("datetime64[D]").astype("int64")   # noqa: E731
             keys = pd.Index(whole(s["ticker"], s["date"].to_numpy()))
-            t = names.get_indexer(name.iloc[at])
-            k = keys.get_indexer(whole(name.iloc[at], day[at]))
-            ok = (k >= 0) & (t >= 0)
-            up[at[ok]], down[at[ok]] = s["up"].to_numpy()[k[ok]], s["down"].to_numpy()[k[ok]]
-    return _add(df, up, down, cols)
+            t = known.get_indexer(name.iloc[at])
+            i = keys.get_indexer(whole(name.iloc[at], day[at]))
+            ok = (i >= 0) & (t >= 0)
+            for c, n in names.items():
+                got[c][at[ok]] = s[n].to_numpy()[i[ok]]
+    return got
+
+
+def attach(conn, df: pd.DataFrame, cols, cik=None) -> pd.DataFrame:
+    """Add `run_` columns to a (ticker, date) frame from the stored scores. A day without a score stays unknown."""
+    got = stored(_file, df, {"up": "up", "down": "down"})
+    return _add(df, got["up"], got["down"], _known(cols))
 
 
 def attach_rows(df: pd.DataFrame, cols) -> pd.DataFrame:

@@ -129,6 +129,7 @@ def brief(conn) -> str:
         "", "MORE COLUMNS A RULE MAY READ", *[f"{m}: {', '.join(c)}" for m, c in own.items()],
         "(pat_* are 0 or 1 on the day the pattern completes; ind_* belong to the stock's industry; evt_* count sessions since the event; "
         "shr_* are share volume against shares outstanding; run_* are a model's odds of a 20% move in the next 20 sessions; "
+        "dnn_* are a neural network's chance that the stock ends the next 5 or 20 sessions in the better half; "
         "div_* are about a stock's cash dividends; guru_* are about what famous investors' 13F filings hold; "
         "txt_* are about the wording of the last annual report against the one before)",
         "", "KINDS STILL OPEN IN THE CATALOGUE", *[f"- {k}: {v}" for k, v in todo],

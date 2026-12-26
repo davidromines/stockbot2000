@@ -728,7 +728,7 @@ ATTACHED_COLS = ("alpha_252", "short_volume_ratio_20", "analog_p_up", "analog_me
 PANEL_COLS = FUNDAMENTAL_PANEL_COLS + SUE_COLS + ATTACHED_COLS
 # Columns with a module of their own, worked out only when a rule names them (there are about 190).
 OWN = {"pat_": "patterns", "fil_": "filing_ratios", "ind_": "industry_cols", "evt_": "event_cols", "shr_": "volume_cols",
-       "run_": "run_model", "div_": "dividend_cols",
+       "run_": "run_model", "dnn_": "deep_model", "div_": "dividend_cols",
        "guru_": "guru_cols", "txt_": "wording_cols"}
 
 
