@@ -78,6 +78,8 @@ GROUPS = {
         "paper_runs", "paper_equity", "paper_positions", "paper_trades", "paper_pending",
         "pair_funds", "pair_fund_equity",
         "picks", "claude_fund", "claude_fund_meta",
+        # Claude's BUY or WAIT on the buys the slots propose (ai_calls.py): made before the open, never remade
+        "ai_cases", "ai_calls",
         # what the system decided, and why, for money that actually moved
         "signals", "orders", "fills", "risk_events", "system_events",
         "experiments", "experiment_trades",

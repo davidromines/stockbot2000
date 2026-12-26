@@ -43,3 +43,6 @@ at 2023 on, paper.
   Forward only: Claude has read about the past, so a backtest would flatter it.
 - **Changes no order.** Whether it may block a buy is the owner's decision, with that number in hand. A WAIT would pass the money to the next
   contender, never to cash.
+
+Built 2026-12-26: `ai_calls.py` (`--cases`, `--record FILE`, `--report`), tables `ai_cases` and `ai_calls`, up to 4 names a slot and 25 a day
+(`config.yaml: ai_calls`). The case does not say which strategy asks. The result of a call is the paper trade the same strategy decided that day.

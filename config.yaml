@@ -571,6 +571,11 @@ pnl_report:
   cash_move_usd: 5.0
   cash_move_pct: 3.0
 
+# Claude's BUY or WAIT on the buys the slots propose (Stage AR2, docs/AI_CALL_PLAN.md). On paper: no order reads it.
+ai_calls:
+  per_slot: 4        # the first names each slot's strategy would buy next
+  max_cases: 25
+
 # The nightly rotation (profit_rotation.py, daily.sh [9k8]; owner 2026-12-08: "a system that will always find the next best
 # model and move it into the real money system"). Rule `contenders` (owner directive 2026-12-26): every strategy that made
 # money on every period it was measured on, and has a stop and an exit limit, is a contender (contenders.py), ranked by how

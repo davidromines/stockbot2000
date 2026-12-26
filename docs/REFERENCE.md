@@ -208,6 +208,7 @@ commit in `docs/CODE_REVIEW.md`.
 | `daily.sh` | Orchestrates the 7 daily stages. |
 | `research_loop.py` | **The research that never stops** (Stage AQ7): cron every 15 minutes, one step at a time from `config.yaml research:`, outside the daily job and market hours. `--report` shows what ran. |
 | `combine.py` | Makes new strategies from the parts of the old ones, the library and random ideas, and tests them (Stage AQ6). |
+| `ai_calls.py` | Claude's BUY or WAIT on each day's proposed buys (Stage AR2): prints the cases, stores the answers before the open in `ai_calls`, compares the paper results of BUY and WAIT after 100 closed trades. Changes no order. |
 | `contenders.py` | The list of possible real-money strategies, best first: made money on every period measured, with a stop and an exit limit (Stage AQ1). |
 | `lab_loop.sh` | The evolutionary search: `--once` from the research loop, one run a day. |
 

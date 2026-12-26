@@ -99,6 +99,7 @@ Settings live in `config/risk.yaml`; today's values are in `CLAUDE.md`.
 |---|---|
 | `contenders.py [--write \| --audit]` | The list the live slots are filled from: every strategy that made money on each period it was measured on and has a stop and an exit limit, best first. `--audit` names those without a stop or limit |
 | `how_it_earns.py [--run \| --write]` | How each contender makes its money: win rate, size of wins and losses, time held, how trades end, years, kind of market, what each condition adds |
+| `ai_calls.py [--cases \| --record FILE \| --report]` | Claude's BUY or WAIT on the buys the slots propose, made before the open and scored on paper; no order reads it |
 | `catalogue.py [--check \| --write]` | Every known kind of trading strategy, what covers it here and what is still to be built |
 | `combine.py --run \| --report` | New strategies made from the parts of old ones and random ideas |
 | `etf_rules.py --run \| --report` | 101 published rules on exchange-traded funds |

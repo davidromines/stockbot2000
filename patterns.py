@@ -275,6 +275,11 @@ def compute(b: Bars, cols) -> dict:
     return out
 
 
+def _add(df: pd.DataFrame, got: dict) -> pd.DataFrame:
+    """All the new columns in one step: one at a time slows a wide panel down."""
+    return pd.concat([df.drop(columns=[c for c in got if c in df.columns]), pd.DataFrame(got, index=df.index)], axis=1)
+
+
 def attach_bars(df: pd.DataFrame, bars: pd.DataFrame, cols) -> pd.DataFrame:
     """Add the pattern columns to a (ticker, date) frame from `bars` (ticker, date, open, high, low, close, volume), which
     must reach back far enough. A row whose stock has no bar that day gets 0, or NaN for a number."""
@@ -303,7 +308,7 @@ def attach_bars(df: pd.DataFrame, bars: pd.DataFrame, cols) -> pd.DataFrame:
             rows = at[ok].astype("int64")
             for c, x in done.items():
                 got[c][rows] = x.to_numpy()[i[ok], j[ok]]
-    return df.assign(**got)
+    return _add(df, got)
 
 
 def attach(conn, df: pd.DataFrame, cols) -> pd.DataFrame:
@@ -323,7 +328,7 @@ def attach(conn, df: pd.DataFrame, cols) -> pd.DataFrame:
         one = attach_bars(pd.DataFrame({"ticker": names[code[at]], "date": day.to_numpy()[at]}), bars, cols)
         for c in cols:
             got.setdefault(c, np.empty(len(df), dtype=one[c].dtype))[at] = one[c].to_numpy()
-    return df.assign(**got)
+    return _add(df, got)
 
 
 # --- as strategies ------------------------------------------------------------------------------------------------------
