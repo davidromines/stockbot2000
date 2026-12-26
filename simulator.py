@@ -80,6 +80,7 @@ class Panel:
         if "returns" not in df:
             df["returns"] = df.groupby("ticker", observed=True)["close"].pct_change()
         self.df = df
+        self.memo = None                # a genome.Memo when a batch of strategies shares its clauses (combine.py)
         self.max_hold = int(max_hold)
         self.n = len(df)
 
@@ -244,7 +245,7 @@ def simulate(genome: dict, panel: Panel, cost_model, position_size_usd: float,
     risk = genome["risk"]
     max_hold = min(int(risk.get("max_hold_days", 5)), panel.max_hold)
 
-    entry = gn._as_bool(gn.evaluate(genome["entry"], panel.df)).to_numpy()
+    entry = gn._as_bool(gn.evaluate(genome["entry"], panel.df, panel.memo)).to_numpy()
     valid = entry & np.isfinite(panel.close) & (panel.close > 0)
     idx = np.flatnonzero(valid)
     if idx.size == 0:
@@ -310,7 +311,7 @@ def simulate(genome: dict, panel: Panel, cost_model, position_size_usd: float,
     tp = risk.get("take_profit_pct")
     hit_tp = (fwd >= (entry_px * (1 + float(tp) / 100))[:, None]) if tp else np.zeros_like(hit_stop)
 
-    exit_sig = gn._as_bool(gn.evaluate(genome["exit"], panel.df)).to_numpy()
+    exit_sig = gn._as_bool(gn.evaluate(genome["exit"], panel.df, panel.memo)).to_numpy()
     exit_fwd = np.zeros_like(hit_stop, dtype=bool)
     for k in range(1, max_hold + 1):
         shifted = np.roll(exit_sig, -k)

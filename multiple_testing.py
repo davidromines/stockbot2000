@@ -84,6 +84,7 @@ def count(conn) -> dict:
     # not see them.
     pr = q("SELECT COUNT(*) FROM promotions")
     bt = q("SELECT COUNT(*) FROM experiments WHERE kind='backtest'")
+    bt += q("SELECT COUNT(*) FROM combo_trials WHERE kind<>'part'")      # machine-made combinations (combine.py)
     sw = q("SELECT COUNT(*) FROM experiment_registry WHERE status='COMPLETE'")
     uniq = q("SELECT COUNT(DISTINCT shape) FROM strategies", None)
     if uniq is None:

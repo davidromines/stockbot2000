@@ -128,7 +128,7 @@ GROUPS = {
         "intraday_runner_signals", "intraday_heartbeat", "intraday_state",
         # Stage AD4 / AD6: the signal registry, its append-only trial ledger (the multiple-testing denominator) and
         # the allocator's daily shadow decisions.
-        "alpha_signals", "alpha_trials", "allocator_shadow",
+        "alpha_signals", "alpha_trials", "combo_trials", "allocator_shadow",
         "paper_trades_restated",
         "timing_shadow", "prediction_log", "prediction_models",   # Stage AD4/AD5 shadow records    # Addendum F G1: the next-open restatement the decision layers now read
         # Team review 2026-12-16 (P1.9): dated, sourced market caps (Robinhood / yfinance quotes are not re-servable for
@@ -155,7 +155,7 @@ TABLES = [t for g in GROUPS.values() for t in g]
 MONTHLY = {"minute_bars": "ts", "fund_accounting": "as_of", "prediction_log": "date",
            "scoreboard_snapshots": "at", "degradation": "at", "ranking_history": "date",
            "capital_gate_shadow": "as_of", "league_standings": "as_of", "strategy_failures": "as_of",
-           "intraday_heartbeat": "at"}
+           "intraday_heartbeat": "at", "combo_trials": "at"}
 MONTHLY_DIR = OUT_DIR / "monthly"
 
 
